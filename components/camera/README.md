@@ -6,9 +6,9 @@ where it has one. Built for the iPhone 8 Plus running Omarchy A.
 
 Photos go to `~/Pictures/Camera`, videos to `~/Videos/Camera`.
 
-<img src="docs/screenshot.png" width="230" alt="The camera window with an empty viewfinder: lens chips, photo and video modes, the shutter and the zoom slider">
+<img src="docs/screenshot.png" width="230" alt="The camera window over a drawn night scene of blue mountains: lens chips, photo and video modes, the shutter and the zoom slider">
 
-The preview is drawn offscreen with an empty viewfinder and stand-in lenses.
+The preview shows a drawing, [docs/viewfinder.svg](docs/viewfinder.svg), in place of a camera's picture, with stand-in lenses.
 
 ## Using it
 

@@ -14,7 +14,7 @@ For an Intel XMM7480 on an A11 iPhone, see [Cellular](https://github.com/BLTs-Ic
 
 | [Phone](components/phone) | [Contacts](components/contacts) | [Messages](components/messages) | [Camera](components/camera) |
 |:---:|:---:|:---:|:---:|
-| <img src="components/phone/docs/call-controls.png" width="200" alt="Call controls"> | <img src="components/contacts/docs/card.png" width="200" alt="Contact details"> | <img src="components/messages/docs/screenshot.png" width="200" alt="SMS conversation"> | <img src="components/camera/docs/screenshot.png" width="200" alt="Camera controls with an empty viewfinder"> |
+| <img src="components/phone/docs/call-controls.png" width="200" alt="Call controls"> | <img src="components/contacts/docs/card.png" width="200" alt="Contact details"> | <img src="components/messages/docs/screenshot.png" width="200" alt="SMS conversation"> | <img src="components/camera/docs/screenshot.png" width="200" alt="Camera controls over a drawn night scene"> |
 
 ### [Mobile Data](components/mobile-data)
 
@@ -26,7 +26,7 @@ The top bar and Control Center adapt to the device profile and the provider's re
 
 <img src="components/messages/docs/sms-banner.png" width="332" alt="Incoming text message"> <img src="components/phone/docs/missed-banner.png" width="332" alt="Missed call">
 
-All previews use English demo data. The Camera preview has an empty viewfinder and stand-in lenses.
+All previews use English demo data. The Camera preview shows a drawing in place of a camera's picture.
 
 ## Languages
 

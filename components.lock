@@ -3,8 +3,8 @@
   "components": {
     "camera": {
       "repository": "https://github.com/BLTs-Ice/camera",
-      "commit": "fbe573a7b6b0c77dd9e8f3d34f08ffe398bec0ab",
-      "sha256": "6826522ebe26e0168d4748aa4b19933442ae26536a9059e8006ea5b676ca02ee"
+      "commit": "3985f77b76cdde58bb2d3d87c8720cca5046e81c",
+      "sha256": "cb91bafb4c61c25c1c5b8b1e8b63aaf039e191e7be2c6e4bfe0547fc8dc9d193"
     },
     "contacts": {
       "repository": "https://github.com/BLTs-Ice/contacts",
