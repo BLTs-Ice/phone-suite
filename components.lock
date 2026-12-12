@@ -1,6 +1,11 @@
 {
-  "version": "0.1.1",
+  "version": "0.1.2",
   "components": {
+    "camera": {
+      "repository": "https://github.com/BLTs-Ice/camera",
+      "commit": "fbe573a7b6b0c77dd9e8f3d34f08ffe398bec0ab",
+      "sha256": "6826522ebe26e0168d4748aa4b19933442ae26536a9059e8006ea5b676ca02ee"
+    },
     "contacts": {
       "repository": "https://github.com/BLTs-Ice/contacts",
       "commit": "c4e60bb64029ca4a523b53eb8af72fba1d540487",

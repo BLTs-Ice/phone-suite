@@ -16,7 +16,8 @@ jobs:
       - name: Install dependencies
         run: |
           pacman -Syu --noconfirm --needed git python base-devel cmake dbus qt6-base qt6-declarative \
-            qt6-svg qt6-imageformats ttf-dejavu alsa-lib libpulse systemd-libs webrtc-audio-processing-1
+            qt6-svg qt6-imageformats ttf-dejavu alsa-lib libpulse systemd-libs webrtc-audio-processing-1 \
+            ffmpeg pipewire
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false

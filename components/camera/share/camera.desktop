@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Name=Camera
+Name[tr]=Kamera
+Name[de]=Kamera
+Name[es]=Cámara
+Name[fr]=Appareil photo
+Name[it]=Fotocamera
+Name[pt]=Câmera
+Name[ru]=Камера
+Comment=Take photos and record video
+Comment[tr]=Fotoğraf çek ve video kaydet
+Comment[de]=Fotos aufnehmen und Videos aufzeichnen
+Comment[es]=Tomar fotos y grabar video
+Comment[fr]=Prendre des photos et enregistrer des vidéos
+Comment[it]=Scatta foto e registra video
+Comment[pt]=Tirar fotos e gravar vídeos
+Comment[ru]=Снимать фото и записывать видео
+Exec=camera
+Icon=camera
+Terminal=false
+Categories=AudioVideo;Video;Photography;
+StartupWMClass=camera

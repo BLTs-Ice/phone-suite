@@ -8,7 +8,7 @@ locales = {"en", "tr", "de", "es-MX", "fr", "it", "pt", "ru"}
 panel_locale_dir = "usr/share/omarchy/shell/plugins/panels/cellular/i18n"
 source = Path(__file__).resolve().parents[1] / "components"
 required = {
-    "usr/bin/contacts", "usr/bin/messages", "usr/bin/phone", "usr/bin/phone-voice",
+    "usr/bin/camera", "usr/bin/contacts", "usr/bin/messages", "usr/bin/phone", "usr/bin/phone-voice",
     "usr/lib/systemd/user/phone-agent.service", "usr/lib/systemd/user/phone-voice.service",
     "usr/share/omarchy/shell/plugins/panels/cellular/Devices.js",
     "usr/share/omarchy/shell/plugins/panels/cellular/BarSignal.qml",
@@ -18,7 +18,7 @@ required = {
     "usr/share/licenses/phone-suite/LICENSE.shell",
     "usr/share/licenses/phone-suite/LICENSE",
 }
-for app in ("contacts", "phone", "messages"):
+for app in ("camera", "contacts", "phone", "messages"):
     required.add(f"usr/share/applications/{app}.desktop")
     for icon_set in ("papercraft", "arcade"):
         required.add(f"usr/share/omarchy/icons/{icon_set}/{app}.svg.tpl")
@@ -41,7 +41,7 @@ with tarfile.open(sys.argv[1]) as archive:
         if name.startswith(panel_locale_dir + "/"):
             expected = source / "mobile-data/cellular/i18n" / path.name
             assert data == expected.read_bytes(), name
-        if name.startswith("usr/share/applications/") and path.stem in {"contacts", "phone", "messages"}:
+        if name.startswith("usr/share/applications/") and path.stem in {"camera", "contacts", "phone", "messages"}:
             text = data.decode()
             for lang in locales - {"en"}:
                 assert f"Name[{lang.split('-')[0]}]=" in text, (name, lang)
