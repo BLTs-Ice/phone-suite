@@ -4,7 +4,7 @@ Signal bars in the Omarchy A top bar and on the lock screen, plus a Mobile Data 
 
 <img src="docs/mobile-4g.png" alt="4G data with VoLTE and Wi-Fi Calling enabled" width="342"> <img src="docs/mobile-3g.png" alt="A modem offering only 2G and 3G" width="342">
 
-These are two simulated hardware profiles rendered with the actual Mobile Data page. The left provider reports LTE and both calling features. The right provider reports only 2G and 3G. Neither example reads a SIM or displays a real carrier.
+The Mobile Data page uses Omarchy A’s Style and Border components with the square-corner theme from the iPhone 8 Plus. The two radio profiles are simulated. The left provider reports LTE and both calling features. The right provider reports only 2G and 3G. Neither example reads a SIM or displays a real carrier.
 
 The [Phone](https://github.com/BLTs-Ice/phone), [Contacts](https://github.com/BLTs-Ice/contacts) and [Messages](https://github.com/BLTs-Ice/messages) applications live in their own repositories. This panel needs a local modem provider. It contains no firmware, SIM data or carrier credentials.
 

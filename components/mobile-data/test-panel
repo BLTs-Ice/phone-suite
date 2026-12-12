@@ -52,7 +52,7 @@ def main(work):
            QtObject { property string path; property string text: path.includes("compatible") ? Quickshell.board : Quickshell.state
                       function reread() {} }""",
         "Style":"""!QtObject {
-          readonly property int cornerRadius: 6
+          readonly property int cornerRadius: 0
           readonly property int normalBorderWidth: 1
           readonly property bool reduceMotion: true
           readonly property var easeOut: [0,0,0.2,1,1,1]
