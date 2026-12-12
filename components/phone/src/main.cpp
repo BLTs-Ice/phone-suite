@@ -1,0 +1,166 @@
+// Phone window and per-user telephony agent.
+
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QIcon>
+#include <QKeySequence>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QUrl>
+
+#include "agent.h"
+#include "appservice.h"
+#include "callstore.h"
+#include "keytones.h"
+#include "phoneclient.h"
+#include "backend.h"
+#include "contactbook.h"
+#include "modem/cellularlink.h"
+#include "modem/endpoints.h"
+#include "notifier.h"
+#include "store.h"
+#include "theme.h"
+#include "translator.h"
+
+namespace {
+
+// `phone agent`: no window. It runs as the user's phone-agent.service, which
+// has no display, so Qt draws (nothing) offscreen.
+int runAgent(QGuiApplication &app) {
+    Translator translator;
+    app.installTranslator(&translator);
+
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/phone";
+    Store store(qEnvironmentVariable("PHONE_STORE", data + "/phone.sqlite"));
+    QString error;
+    if (!store.open(&error)) {
+        qCritical("phone-agent: cannot open the store: %s", qPrintable(error));
+        return 1;
+    }
+    const auto endpoints = ModemEndpoints::load(&error);
+    if (!endpoints) {
+        qCritical("phone-agent: %s", qPrintable(error));
+        return 1;
+    }
+    CellularLink link(endpoints->control, endpoints->events);
+    Notifier notifier;
+    Ringer ringer;
+    Agent agent(&store, &link, &notifier, &ringer, endpoints->spool);
+    ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
+    agent.setNamer([&book](const QString &number) { return book.nameFor(number); });
+    if (!agent.registerOnBus()) {
+        qCritical("phone-agent: org.omarchy.Phone is taken; is another agent running?");
+        return 1;
+    }
+    agent.start();
+    qInfo("phone-agent: started");
+    return app.exec();
+}
+
+} // namespace
+
+int main(int argc, char *argv[]) {
+    const bool agentMode = argc > 1 && qstrcmp(argv[1], "agent") == 0;
+    if (agentMode)
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app(argc, argv);
+    app.setApplicationName("phone");
+    app.setApplicationVersion("0.1.0");
+
+    // Matches the window to phone.desktop, so the compositor (Wayland app_id)
+    // and the launcher pick up the installed icon. The compiled-in copy covers
+    // a run from build/, and needs qt6-svg's icon engine.
+    app.setDesktopFileName("phone");
+    app.setWindowIcon(QIcon::fromTheme("phone", QIcon(":/phone.svg")));
+
+    if (agentMode)
+        return runAgent(app);
+
+    QQuickStyle::setStyle("Material");
+
+    // Installed before anything is translated, and every qsTr() binding is
+    // re-evaluated when the Omarchy language changes.
+    Translator translator;
+    app.installTranslator(&translator);
+
+    // One window: a second start shows the first.
+    AppService service;
+    const QString startNumber = AppService::numberFrom(app.arguments().mid(1));
+    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") && !service.claim(startNumber))
+        return 0;
+
+    Theme theme;
+    CallStore store(qEnvironmentVariable("PHONE_STORE",
+        QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/phone/phone.sqlite"));
+    DBusPhoneClient client;
+    KeyTones keyTones;
+    Backend backend(&store, &client, &keyTones);
+    ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
+    backend.setContactBook(&book);
+
+    QQmlApplicationEngine engine;
+    QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+    engine.rootContext()->setContextProperty("translator", &translator);
+    engine.rootContext()->setContextProperty("theme", &theme);
+    engine.rootContext()->setContextProperty("backend", &backend);
+    engine.load(QUrl("qrc:/Main.qml"));
+    if (engine.rootObjects().isEmpty())
+        return 1;
+    // Asked to show (a second start, or the agent for an incoming call).
+    // QWindow::show() would turn a maximised window back into a normal one,
+    // and a minimised Wayland window can't bring itself back. So a window not
+    // already in front is mapped again, as a new window: the compositor puts
+    // it on top, maximised like any new one. A window this start has just
+    // opened is already that.
+    QElapsedTimer started;
+    started.start();
+    backend.setEntry(startNumber);
+    QObject::connect(&service, &AppService::dialRequested, &backend, &Backend::setEntry);
+    QObject::connect(&service, &AppService::callRequested, &backend, [&backend](const QString &number) {
+        backend.call(number);
+    });
+    QObject::connect(&service, &AppService::showRequested, &engine, [&engine, &started] {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        if (!window || started.elapsed() < 3000 || (window->isVisible() && window->isActive()))
+            return;
+        window->setVisible(false);
+        window->setVisible(true);
+        window->requestActivate();
+    });
+
+    // `omarchy agent look app` runs the app offscreen with these set, to see
+    // the window without a display: size it to OMARCHY_LOOK_SIZE when given,
+    // press the keys in OMARCHY_LOOK_KEYS through the window's Shortcuts,
+    // save it once it has settled, and quit.
+    if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
+        const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
+            window->resize(size[0].toInt(), size[1].toInt());
+        const QStringList keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
+        for (int i = 0; i < keys.size(); ++i) {
+            QTimer::singleShot(800 + i * 300, &app, [&engine, key = QKeySequence(keys[i])] {
+                for (QObject *shortcut : engine.rootObjects().constFirst()->findChildren<QObject *>()) {
+                    // inherits(): a Shortcut declared through a QML component (DigitShortcut) is a subclass.
+                    if (shortcut->inherits("QQuickShortcut")
+                        && shortcut->property("enabled").toBool()
+                        && QKeySequence(shortcut->property("sequence").toString()) == key) {
+                        QMetaObject::invokeMethod(shortcut, "activated");
+                        break;
+                    }
+                }
+            });
+        }
+        const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS") ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS") : 1500;
+        QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [&engine, shot] {
+            if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
+                window->grabWindow().save(shot);
+            QCoreApplication::quit();
+        });
+    }
+
+    return app.exec();
+}

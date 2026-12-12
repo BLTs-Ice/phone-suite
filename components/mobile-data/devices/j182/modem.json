@@ -1,0 +1,7 @@
+{
+  "name": "iPad (Cellular, 9th generation)",
+  "compatible": [
+    "apple,j182"
+  ],
+  "provider": "external"
+}

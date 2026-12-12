@@ -1,0 +1,150 @@
+import QtQuick
+import Quickshell
+import "Devices.js" as Devices
+import qs.Commons
+import qs.Commons as Commons
+
+// Mobile data state from the device-specific provider shared by
+// the status cluster, the control center's tile and the page. Commands go to
+// the service through its `cellular` client.
+Item {
+  id: root
+  visible: false
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  function t(key) { return strings.t(key) }
+
+  WatchedFile { id: deviceTree; path: "/sys/firmware/devicetree/base/compatible" }
+  readonly property var profile: Devices.lookup(deviceTree.text)
+  WatchedFile { id: file; path: root.profile.status || "" }
+  // Retry a missed atomic replacement. A board without a port needs no timer.
+  Timer { interval: 5000; running: file.path !== ""; repeat: true; onTriggered: file.reread() }
+
+  readonly property var s: {
+    if (file.path === "") return {}
+    try {
+      const data = JSON.parse(file.text)
+      return data && typeof data === "object" && !Array.isArray(data) ? data : {}
+    } catch (e) { return {} }
+  }
+  readonly property bool service: typeof s.hardware === "boolean"
+  readonly property bool hardware: s.hardware === true
+  readonly property bool modem: hardware && s.modem === true
+  // Only the trusted board description can select an executable. A provider
+  // may narrow a board's capabilities or supply them for an external modem.
+  readonly property var caps: s.capabilities && typeof s.capabilities === "object" ? s.capabilities : ({})
+  readonly property bool legacy: profile.legacy_ims === true && s.capabilities === undefined
+  readonly property string modeKey: {
+    if (!hardware) return ""
+    const supported = legacy ? profile.networks : caps.networks
+    if (!Array.isArray(supported)) return ""
+    return ["2g", "3g", "4g"].filter(m => supported.includes(m) &&
+      (profile.networks === null || (Array.isArray(profile.networks) && profile.networks.includes(m)))).join(",")
+  }
+  readonly property var networks: modeKey ? modeKey.split(",") : []
+  function supportsVoice(key) {
+    if (!hardware || s.ims_supported === false || profile[key] === false) return false
+    return legacy ? s.ims_supported === true && profile[key] === true : caps[key] === true
+  }
+  readonly property bool volteSupported: networks.includes("4g") && supportsVoice("volte")
+  readonly property bool wifiCallingSupported: supportsVoice("wifi_calling")
+  readonly property bool registered: s.registered === true
+  readonly property bool connected: s.data === true
+  readonly property bool imsSupported: volteSupported || wifiCallingSupported
+  readonly property bool voiceBusy: s.ims_stopping === true || (s.call || "idle") !== "idle"
+  readonly property bool volteOn: volteSupported && s.ims_volte === true
+  readonly property bool wifiCallingOn: wifiCallingSupported && s.ims_wifi === true
+  property string imsWaiting: ""
+  onVolteOnChanged: if (imsWaiting === "volte") imsWaiting = ""
+  onWifiCallingOnChanged: if (imsWaiting === "wifi") imsWaiting = ""
+  Timer { interval: 7000; running: root.imsWaiting !== ""; onTriggered: root.imsWaiting = "" }
+  readonly property bool canSetIms: imsSupported && service && !voiceBusy && imsWaiting === "" && busy === ""
+  function toggleIms(key) {
+    if (!canSetIms || (key !== "volte" && key !== "wifi")) return
+    if (key === "volte" ? !volteSupported : !wifiCallingSupported) return
+    imsWaiting = key
+    const checked = key === "volte" ? volteOn : wifiCallingOn
+    send(["ims", key, checked ? "off" : "on"])
+  }
+  function voiceText(key) {
+    const access = key === "volte" ? "volte" : "wificalling"
+    if (s.ims_stopping && (s.ims === access || s.ims_pending === access)) return t("busy.closing")
+    if (imsWaiting === key) return t("imsSaving")
+    if (s.ims_call === access) return t("imsInCall")
+    if (s.ims === access) return t("imsReady")
+    if (s.ims_pending === access) return t("busy.connecting")
+    if (!(key === "volte" ? volteOn : wifiCallingOn)) return t("off")
+    if (Array.isArray(s.ims_blocked) && s.ims_blocked.includes(access)) return t("imsRejected")
+    if (key === "wifi") return t("imsWifiWait")
+    return t(s.ims === "wificalling" ? "imsStandby" : "imsLteWait")
+  }
+  readonly property bool requested: typeof s.data_wanted === "boolean" ? s.data_wanted : connected
+  // The service publishes English text with a code ("busy_code", "error_code")
+  // and its parameters; the catalogs translate it as "busy.<code>" or
+  // "error.<code>", and uncoded text is shown as the service wrote it.
+  function message(prefix, text, code, args) {
+    if (typeof text !== "string" || text === "") return ""
+    if (typeof code !== "string" || code === "" || code === "unexpected") return text
+    let out = strings.t(prefix + code, text)
+    if (Array.isArray(args))
+      for (let i = 0; i < args.length; i++) out = out.split("%" + (i + 1)).join(String(args[i]))
+    return out
+  }
+  readonly property string busy: root.message("busy.", s.busy, s.busy_code, s.busy_arg).slice(0, 60)
+  readonly property string error: root.message("error.", s.error, s.error_code, s.error_arg).slice(0, 160)
+  readonly property string rat: ["2G", "3G", "4G"].indexOf(s.rat) >= 0 ? s.rat : ""
+  readonly property int bars: Math.max(0, Math.min(4, Number(s.bars) || 0))
+  readonly property int strength: Math.max(0, Math.min(100, Number(s.signal) || 0))
+  readonly property string maximumTechnology: {
+    if (["2g", "3g", "4g", "custom"].indexOf(s.max) >= 0) return s.max
+    if (typeof s.lte !== "boolean" || typeof s.umts !== "boolean") return ""
+    return s.lte ? (s.umts ? "4g" : "custom") : (s.umts ? "3g" : "2g")
+  }
+  readonly property string radioNote: {
+    if (!networks.includes(maximumTechnology)) return t("customLimit")
+    if (modeKey === "2g,3g,4g" || modeKey === "2g,3g" || maximumTechnology === "2g")
+      return t("limit" + maximumTechnology)
+    return t("limitSelected").arg(maximumTechnology.toUpperCase())
+  }
+  readonly property string radioError: root.message("error.", s.radio_error, s.radio_error_code, s.radio_error_arg).slice(0, 160)
+  // Optimistic: a pending command shows the state it asks for.
+  property string pending: ""
+  readonly property bool dataOn: pending === "on" ? true : pending === "off" ? false : requested
+  onRequestedChanged: pending = ""
+  onBusyChanged: if (busy === "") pending = ""
+  // A command the service finished between two reads leaves no busy state
+  // behind: drop the optimistic state once the service is idle.
+  Timer { interval: 15000; running: root.pending !== "" && root.busy === ""; onTriggered: root.pending = "" }
+
+  readonly property string barsGlyph: ["󰢿", "󰢼", "󰢽", "󰢾", "󰣺"][bars]
+  // The bar's glyph: shown while the modem is up.
+  readonly property string icon: !modem ? "" : (registered ? barsGlyph : "󰞃")
+  readonly property string barLabel: modem && connected ? rat : ""
+  readonly property string tileGlyph: !modem ? "󰞃" : (rat === "4G" ? "󰜔" : rat === "3G" ? "󰜓" : rat === "2G" ? "󰜒" : barsGlyph)
+
+  readonly property string statusText: {
+    if (!service) return root.t("noService")
+    if (busy !== "") return busy
+    if (error !== "") return error
+    if (!hardware) return root.t("noModem")
+    if (!modem) return root.t("modemOff")
+    if (!registered) return root.t("searching")
+    if (!connected) return root.t("off")
+    if (s.reachable === false) return root.t("unresponsive")
+    if (s.reachable !== true) return root.t("unverified")
+    return rat !== "" ? root.t("connectedRat").arg(rat) : root.t("connected")
+  }
+
+  function send(args) {
+    if (hardware && profile.command) Quickshell.execDetached([profile.command].concat(args))
+  }
+  function toggleData() {
+    if (!hardware || !service || busy !== "" || voiceBusy) return
+    root.pending = requested ? "off" : "on"
+    send(["data", requested ? "off" : "on"])
+  }
+  function setMaximumTechnology(mode) {
+    if (!hardware || !service || busy !== "" || voiceBusy || !networks.includes(mode)) return
+    if (mode !== maximumTechnology || radioError !== "") send(["max", mode])
+  }
+}

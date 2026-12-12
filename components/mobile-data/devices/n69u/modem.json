@@ -1,0 +1,7 @@
+{
+  "name": "iPhone SE (S8000)",
+  "compatible": [
+    "apple,n69u"
+  ],
+  "provider": "external"
+}

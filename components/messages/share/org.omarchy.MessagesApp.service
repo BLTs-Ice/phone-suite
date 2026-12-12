@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.omarchy.MessagesApp
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/messages

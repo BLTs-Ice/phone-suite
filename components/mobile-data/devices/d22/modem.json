@@ -1,0 +1,7 @@
+{
+  "name": "iPhone X (Global)",
+  "compatible": [
+    "apple,d22"
+  ],
+  "provider": "external"
+}

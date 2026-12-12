@@ -1,0 +1,7 @@
+{
+  "name": "iPhone X (GSM)",
+  "compatible": [
+    "apple,d221"
+  ],
+  "provider": "xmm7480"
+}

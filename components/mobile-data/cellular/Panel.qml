@@ -1,0 +1,342 @@
+import QtQuick
+import qs.Ui
+import qs.Commons
+import qs.Commons as Commons
+
+// Mobile data page of the control center, opened by a
+// long press on its tile. Mobile data on and off, the signal, and which
+// maximum radio generation the modem may use.
+Panel {
+  id: root
+  moduleName: "mobile.data"
+  manageIpc: false
+
+  Status { id: cellular }
+
+  // Left/right preview a generation. Only a click or activation changes it.
+  property int cursor: -1
+  readonly property int volteIndex: cellular.volteSupported ? 1 : -1
+  readonly property int wifiIndex: cellular.wifiCallingSupported ? (cellular.volteSupported ? 2 : 1) : -1
+  readonly property int generationIndex: cellular.networks.length ? 1 + Number(cellular.volteSupported)
+    + Number(cellular.wifiCallingSupported) : -1
+  readonly property int lastIndex: Math.max(0, volteIndex, wifiIndex, generationIndex)
+  readonly property string layoutKey: cellular.modeKey + ":" + volteIndex + ":" + wifiIndex
+  onLayoutKeyChanged: cursor = -1
+
+  readonly property Component pageContent: Component {
+    PanelKeyCatcher {
+      id: keys
+      implicitHeight: column.implicitHeight
+      onCloseRequested: root.close()
+      onMoveRequested: function(dx, dy) {
+        if (dy !== 0) root.cursor = Math.max(0, Math.min(root.lastIndex, root.cursor < 0 ? 0 : root.cursor + dy))
+        else if (root.cursor >= 0 && root.cursor === root.generationIndex && dx !== 0) generation.move(dx)
+      }
+      onTabRequested: function(direction) {
+        const count = root.lastIndex + 1
+        root.cursor = root.cursor < 0 ? (direction > 0 ? 0 : root.lastIndex) : (root.cursor + direction + count) % count
+      }
+      onActivateRequested: {
+        if (root.cursor < 0) return
+        if (root.cursor === 0) cellular.toggleData()
+        else if (root.cursor === root.volteIndex) cellular.toggleIms("volte")
+        else if (root.cursor === root.wifiIndex) cellular.toggleIms("wifi")
+        else if (root.cursor === root.generationIndex) generation.choose(generation.cursor)
+      }
+
+      Flickable {
+        id: scroll
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: column.implicitHeight
+        clip: interactive
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+        interactive: contentHeight > height + 1
+        Connections {
+          target: root
+          function onCursorChanged() {
+            if (!scroll.interactive || root.cursor < 0) return
+            const item = root.cursor === 0 ? dataSwitch : root.cursor === root.generationIndex
+              ? generation : root.cursor === root.volteIndex ? volte : wifiCalling
+            const y = item.mapToItem(column, 0, 0).y
+            if (y < scroll.contentY) scroll.contentY = y
+            else if (y + item.height > scroll.contentY + scroll.height)
+              scroll.contentY = Math.min(scroll.contentHeight - scroll.height, y + item.height - scroll.height)
+          }
+        }
+
+        Column {
+          id: column
+          width: scroll.width
+          spacing: Style.space(14)
+
+          // Hero: the way back, title and state, the data switch.
+          Item {
+            width: parent.width
+            implicitHeight: Math.max(back.implicitHeight, labels.implicitHeight, dataSwitch.implicitHeight)
+
+            Text {
+              id: back
+              text: Commons.I18n.rightToLeft ? "󰁔" : "󰁍"
+              color: root.bar.foreground
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.display
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+              scale: backPress.pressed ? 0.85 : 1
+              Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+              MouseArea {
+                id: backPress
+                anchors.fill: parent
+                anchors.margins: -Style.space(10)
+                onClicked: root.close()
+              }
+            }
+
+            Column {
+              id: labels
+              anchors.left: back.right
+              anchors.leftMargin: Style.space(14)
+              anchors.right: dataSwitch.left
+              anchors.rightMargin: Style.space(10)
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(2)
+
+              Text {
+                width: parent.width
+                textFormat: Text.PlainText
+                text: cellular.t("title")
+                color: root.bar.foreground
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.title
+                font.bold: true
+                elide: Text.ElideRight
+              }
+              Text {
+                width: parent.width
+                textFormat: Text.PlainText
+                text: cellular.statusText.toUpperCase()
+                color: cellular.error !== "" && cellular.busy === "" ? Commons.Color.urgent : Qt.darker(root.bar.foreground, 1.4)
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+                font.letterSpacing: 1.2
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+              }
+            }
+
+            ToggleSwitch {
+              id: dataSwitch
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              checked: cellular.dataOn
+              busy: cellular.busy !== "" || !cellular.service
+              enabled: cellular.hardware && !cellular.voiceBusy
+              opacity: enabled ? 1 : 0.45
+              hasCursor: root.cursor === 0
+              foreground: root.bar.foreground
+              onToggled: cellular.toggleData()
+            }
+          }
+
+          Column {
+            width: parent.width
+            visible: cellular.imsSupported
+            spacing: Style.space(6)
+            Toggle {
+              id: volte
+              objectName: "imsVolte"
+              visible: cellular.volteSupported
+              width: parent.width
+              label: cellular.t("volte")
+              description: cellular.voiceText("volte")
+              checked: cellular.volteOn
+              enabled: visible && cellular.canSetIms
+              opacity: enabled ? 1 : 0.7
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+              hasCursor: visible && root.cursor === root.volteIndex
+              Accessible.name: label
+              Accessible.description: description
+              Accessible.role: Accessible.CheckBox
+              Accessible.checked: checked
+              Accessible.onPressAction: cellular.toggleIms("volte")
+              onClicked: cellular.toggleIms("volte")
+            }
+            Toggle {
+              id: wifiCalling
+              objectName: "imsWifi"
+              visible: cellular.wifiCallingSupported
+              width: parent.width
+              label: cellular.t("wifiCalling")
+              description: cellular.voiceText("wifi")
+              checked: cellular.wifiCallingOn
+              enabled: visible && cellular.canSetIms
+              opacity: enabled ? 1 : 0.7
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+              hasCursor: visible && root.cursor === root.wifiIndex
+              Accessible.name: label
+              Accessible.description: description
+              Accessible.role: Accessible.CheckBox
+              Accessible.checked: checked
+              Accessible.onPressAction: cellular.toggleIms("wifi")
+              onClicked: cellular.toggleIms("wifi")
+            }
+          }
+
+          // Signal: four bars, the technology and the strength.
+          PanelSeparator { foreground: root.bar.foreground; visible: cellular.modem }
+
+          Column {
+            visible: cellular.modem
+            width: parent.width
+            spacing: Style.space(10)
+
+            PanelSectionHeader {
+              text: cellular.t("signal")
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+            }
+
+            Row {
+              width: parent.width
+              spacing: Style.space(14)
+
+              Row {
+                id: barsRow
+                spacing: Style.space(4)
+                height: Style.space(28)
+                Repeater {
+                  model: 4
+                  Rectangle {
+                    required property int index
+                    anchors.bottom: parent.bottom
+                    width: Style.space(7)
+                    height: barsRow.height * (index + 1) / 4
+                    radius: Math.min(Style.cornerRadius, width / 2)
+                    color: index < cellular.bars ? Commons.Color.accent
+                      : Qt.rgba(root.bar.foreground.r, root.bar.foreground.g, root.bar.foreground.b, 0.18)
+                    Behavior on color { ColorAnimation { duration: Style.duration(200) } }
+                  }
+                }
+              }
+
+              Column {
+                anchors.verticalCenter: barsRow.verticalCenter
+                spacing: Style.space(2)
+                Text {
+                  textFormat: Text.PlainText
+                  text: cellular.bars > 0
+                    ? cellular.t("technology") + "  " + (cellular.rat !== "" ? cellular.rat : "—")
+                    : cellular.t("noSignal")
+                  color: root.bar.foreground
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+                Text {
+                  visible: cellular.bars > 0
+                  textFormat: Text.PlainText
+                  text: cellular.t("strength") + "  " + cellular.t("percent").arg(Commons.I18n.formatNumber(cellular.strength))
+                  color: root.bar.foreground
+                  opacity: 0.6
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+              }
+            }
+          }
+
+          PanelSeparator { foreground: root.bar.foreground; visible: root.generationIndex >= 0 }
+
+          Column {
+            visible: root.generationIndex >= 0
+            width: parent.width
+            spacing: Style.space(8)
+
+            PanelSectionHeader {
+              text: cellular.t("maximumNetwork")
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+            }
+
+            // Use the Wi-Fi DNS selector's Button, dimensions and theme states.
+            Row {
+              id: generation
+              width: parent.width
+              spacing: Style.space(6)
+              enabled: cellular.service && cellular.hardware && cellular.busy === "" && !cellular.voiceBusy
+              opacity: enabled ? 1 : 0.45
+              readonly property var modes: cellular.networks
+              readonly property int current: modes.indexOf(cellular.maximumTechnology)
+              readonly property bool focused: root.cursor >= 0 && root.cursor === root.generationIndex
+              property int cursor: -1
+              onFocusedChanged: cursor = focused ? current : -1
+              onCurrentChanged: cursor = focused ? current : -1
+
+              function move(dx) {
+                if (!enabled) return
+                const last = modes.length - 1
+                cursor = cursor < 0 ? (dx < 0 ? last : 0) : Math.max(0, Math.min(last, cursor + dx))
+              }
+              function pointAt(i) {
+                root.cursor = root.generationIndex
+                cursor = i
+              }
+              function choose(i) {
+                if (!enabled || i < 0 || i >= modes.length) return
+                pointAt(i)
+                cellular.setMaximumTechnology(modes[i])
+              }
+
+              Repeater {
+                model: generation.modes
+                Button {
+                  id: choice
+                  required property string modelData
+                  required property int index
+                  objectName: "network" + modelData
+                  width: (generation.width - generation.spacing * (generation.modes.length - 1)) / generation.modes.length
+                  text: modelData.toUpperCase()
+                  fontSize: Style.font.bodySmall
+                  foreground: root.bar.foreground
+                  fontFamily: root.bar.fontFamily
+                  horizontalPadding: Style.spacing.controlPaddingX
+                  verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
+                  bordered: true
+                  active: generation.current === index
+                  hasCursor: generation.focused && generation.cursor === index
+                  Accessible.role: Accessible.RadioButton
+                  Accessible.name: cellular.t("maximumNetwork") + " " + text
+                  Accessible.description: radioNote.text
+                  Accessible.checkable: true
+                  Accessible.checked: active
+                  Accessible.onPressAction: generation.choose(index)
+                  onHovered: function(inside) {
+                    if (inside && enabled) generation.pointAt(choice.index)
+                  }
+                  onClicked: generation.choose(index)
+                }
+              }
+            }
+
+            Text {
+              id: radioNote
+              width: parent.width
+              textFormat: Text.PlainText
+              text: cellular.radioError || cellular.radioNote
+              color: cellular.radioError ? Commons.Color.urgent : root.bar.foreground
+              opacity: cellular.radioError ? 1 : 0.7
+              wrapMode: Text.Wrap
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.caption
+            }
+          }
+        }
+      }
+    }
+  }
+}

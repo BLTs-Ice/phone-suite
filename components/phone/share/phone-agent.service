@@ -1,0 +1,13 @@
+[Unit]
+Description=Phone agent: stores messages and calls, notifies, rings
+After=pipewire.service
+
+[Service]
+Type=dbus
+BusName=org.omarchy.Phone
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/phone agent
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

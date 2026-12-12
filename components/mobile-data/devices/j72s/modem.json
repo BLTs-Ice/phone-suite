@@ -1,0 +1,7 @@
+{
+  "name": "iPad 5 (Cellular, Samsung)",
+  "compatible": [
+    "apple,j72s"
+  ],
+  "provider": "external"
+}

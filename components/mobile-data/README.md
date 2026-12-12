@@ -1,0 +1,68 @@
+# Mobile Data
+
+Signal bars in the Omarchy A top bar and on the lock screen, plus a Mobile Data tile and a Control Center page. Tap the bar indicator or long-press the tile to open the page. The tile switches data on and off. The page uses the Wi-Fi panel's button style for radio limits and can show separate VoLTE and Wi-Fi Calling switches.
+
+<img src="docs/mobile-4g.png" alt="4G data with VoLTE and Wi-Fi Calling enabled" width="342"> <img src="docs/mobile-3g.png" alt="A modem offering only 2G and 3G" width="342">
+
+These are two simulated hardware profiles rendered with the actual Mobile Data page. The left provider reports LTE and both calling features. The right provider reports only 2G and 3G. Neither example reads a SIM or displays a real carrier.
+
+The [Phone](https://github.com/BLTs-Ice/phone), [Contacts](https://github.com/BLTs-Ice/contacts) and [Messages](https://github.com/BLTs-Ice/messages) applications live in their own repositories. This panel needs a local modem provider. It contains no firmware, SIM data or carrier credentials.
+
+## Build with Omarchy A
+
+Use a clean, disposable [Omarchy A](https://github.com/OrchardLinux/omarchy-a) checkout. The integration script validates the expected QML anchors and the default bar layout, then installs the bundled plugin and generates its device map. It never edits a running shell or a user's home directory.
+
+```sh
+git clone https://github.com/OrchardLinux/omarchy-a.git ../omarchy-a
+python3 shell-patch.py --check ../omarchy-a
+python3 shell-patch.py ../omarchy-a
+orchard build ../omarchy-a --platform apple-16k
+```
+
+Choose the Orchard platform for your device. The default layout places Mobile Data just before Wi-Fi. Existing users can add the widget from bar settings. The controls stay hidden until the provider reports hardware. To build without this integration, use a fresh upstream checkout. Keep your local changes on your own branch.
+
+## Device trees and providers
+
+The panel matches the first recognized compatible string in Linux's `/sys/firmware/devicetree/base/compatible`. Each [board directory](devices) has its own `modem.json`. Several boards can share a [provider](providers). An empty compatible list is a placeholder until the board has an actual Linux device tree. Unknown boards expose no controls.
+
+* [D211](devices/d211/modem.json), D201 and D221 share an [XMM7480 profile](providers/xmm7480.json). The original D211 service also works with its older `ims_supported` flag. The iPhone 8 Plus is the hardware development target. D201 and D221 still need testing on hardware.
+* The [iPhone 6](devices/n61/modem.json) and [iPhone 6s](devices/n71/modem.json) use the external provider contract. Their controls depend on the driver's actual capabilities. A profile does not supply a working driver.
+* Set `limits` in a board description to restrict a shared provider. A board without LTE can use `"limits": {"networks": ["2g", "3g"], "volte": false}`. A null limit delegates the decision to the provider.
+
+Run `python3 devices.py --import PATH_TO_ORCHARD` to add missing board directories from the [Orchard device catalog](https://github.com/OrchardLinux/orchard/tree/main/devices). Existing profiles are kept. Rerun the integration script after changing profiles. Add a provider file to select other absolute status and command paths. Those paths come from the build and cannot be changed by a status update.
+
+### Provider contract
+
+Publish a small, atomically replaced UTF-8 JSON file. The [external profile](providers/external.json) reads `/run/cellular/status.json` and invokes `/usr/bin/cellular` with a fixed argument list. A data-only example follows.
+
+```json
+{
+  "hardware": true, "modem": true, "registered": true,
+  "data": true, "data_wanted": true, "rat": "3G", "max": "3g",
+  "bars": 3, "signal": 74, "call": "idle",
+  "capabilities": {
+    "networks": ["2g", "3g"],
+    "volte": false,
+    "wifi_calling": false
+  }
+}
+```
+
+* `capabilities.networks` lists selectable limits. The current connection (`rat`) and the selected limit (`max`) never determine what the radio supports. Each button requires agreement between the board and provider.
+* `capabilities.volte` also requires 4G. Wi-Fi Calling can be available on its own. An explicit `ims_supported: false` disables both. `ims_volte` and `ims_wifi` describe saved preferences. `ims` and `ims_call` use `volte`, `wificalling` or an empty string.
+* Commands are `data on|off`, `max 2g|3g|4g`, `ims volte on|off` and `ims wifi on|off`. State changes are acknowledged by the next status update. During a call or a provider transition, conflicting controls are unavailable. Providers must enforce their own access and capability checks.
+
+## Tests
+
+Python 3.11+, Qt 6 Quick Test, qmlformat and an Omarchy A source tree are required for all checks. The Qt tests run offscreen against synthetic state and capture commands in memory.
+
+```sh
+python3 -m unittest -v
+OMARCHY_SHELL=../omarchy-a/desktop/shell/shell python3 test-panel
+```
+
+The UI ships [English](cellular/i18n/en.json) and [Turkish](cellular/i18n/tr.json) catalogs. The source integration targets Omarchy A's QML APIs. The test workflow pins a known revision so changes to those APIs can be reviewed deliberately.
+
+## License
+
+GPL-2.0-or-later. See [LICENSE](LICENSE).

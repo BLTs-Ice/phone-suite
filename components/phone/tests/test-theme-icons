@@ -1,0 +1,72 @@
+#!/bin/bash
+# Use a temporary HOME and the stock Omarchy renderer. No desktop session needed.
+set -euo pipefail
+here=$(cd -- "$(dirname "$0")" && pwd)
+apps=$(cd -- "$here/../.." && pwd)
+export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+export PATH="$OMARCHY_PATH/bin:$PATH"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+export HOME="$work/home"
+export XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+export XDG_STATE_HOME="$HOME/.local/state" XDG_CONFIG_HOME="$HOME/.config"
+icons="$XDG_DATA_HOME/icons/hicolor/scalable/apps"
+state="$XDG_STATE_HOME/omarchy/current"
+mkdir -p "$icons" "$state"/{icons,theme} "$work/assets"
+install -m 755 "$here/../tools/theme-icons" "$work/theme-icons"
+names=(phone)
+for optional in contacts messages; do
+  if [[ -f "$apps/$optional/share/$optional.svg.tpl" ]]; then names+=("$optional"); fi
+done
+for app in "${names[@]}"; do
+  cp "$apps/$app/share/$app.svg"{,.tpl} "$work/assets/"
+  cp "$work/assets/$app.svg" "$icons/"
+  mkdir -p "$XDG_DATA_HOME/$app/icons"
+  cp "$work/assets/$app.svg"{,.tpl} "$XDG_DATA_HOME/$app/icons/"
+done
+cp "$OMARCHY_PATH/themes/tokyo-night/colors.toml" "$state/theme/"
+omarchy-icons-set papercraft
+echo protected >>"$icons/phone.svg"
+if "$work/theme-icons" install >/dev/null 2>&1; then exit 1; fi
+grep -qx protected "$icons/phone.svg"
+cp "$work/assets/phone.svg" "$icons/"
+"$work/theme-icons" install
+tool=("$XDG_STATE_HOME"/omarchy/icon-backups/app-icons-*/theme-icons)
+"$tool" check
+if "$work/theme-icons" install >/dev/null 2>&1; then exit 1; fi
+for pack in papercraft arcade; do
+  omarchy-icons-set "$pack"
+  for colors in "$OMARCHY_PATH"/themes/*/colors.toml; do
+    theme=$(basename "$(dirname "$colors")")
+    cp "$colors" "$state/theme/"
+    omarchy-theme-set-icons
+    "$tool" check >/dev/null
+    for app in "${names[@]}"; do
+      icon="$icons/$app.svg"
+      test -L "$icon"
+      rsvg-convert -w 128 -h 128 "$icon" >"$work/$theme-$app.png"
+      if [[ $theme == tokyo-night ]]; then
+        rsvg-convert -w 128 -h 128 "$work/assets/$app.svg" | cmp - "$work/$theme-$app.png"
+      fi
+    done
+  done
+  for app in "${names[@]}"; do
+    if cmp -s "$work/tokyo-night-$app.png" "$work/jade-horse-$app.png"; then exit 1; fi
+    echo "$pack $app $(sha256sum "$work"/*-"$app.png" | cut -c1-64 | sort -u | wc -l) different images"
+  done
+done
+omarchy-icons-set original
+"$tool" check
+for app in "${names[@]}"; do cmp "$icons/$app.svg" "$work/assets/$app.svg"; done
+omarchy-icons-set papercraft
+"$tool" check
+echo edited >>"$HOME/.config/omarchy/icons/arcade/phone.svg.tpl"
+if "$tool" restore >/dev/null 2>&1; then exit 1; fi
+cp "$work/assets/phone.svg.tpl" "$HOME/.config/omarchy/icons/arcade/"
+"$tool" restore
+for app in "${names[@]}"; do
+  test ! -L "$icons/$app.svg"
+  cmp "$icons/$app.svg" "$work/assets/$app.svg"
+  test ! -e "$state/icons/$app.svg"
+done
+test ! -e "$HOME/.config/omarchy/icons"

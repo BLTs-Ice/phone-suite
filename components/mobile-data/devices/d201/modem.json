@@ -1,0 +1,7 @@
+{
+  "name": "iPhone 8 (GSM)",
+  "compatible": [
+    "apple,d201"
+  ],
+  "provider": "xmm7480"
+}

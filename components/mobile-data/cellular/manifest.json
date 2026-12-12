@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "mobile.data",
+  "name": "Mobile Data",
+  "version": "1.0.0",
+  "author": "BLT",
+  "description": "Signal, data, network limits, VoLTE and Wi-Fi Calling for the detected modem.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarSignal.qml"
+  },
+  "barWidget": {
+    "displayName": "Mobile Data",
+    "description": "Cellular signal and network type",
+    "category": "Network",
+    "defaultSection": "right",
+    "allowMultiple": false
+  }
+}

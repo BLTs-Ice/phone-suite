@@ -1,0 +1,7 @@
+{
+  "name": "iPad 2 (Wi-Fi)",
+  "compatible": [
+    "apple,k93ap"
+  ],
+  "provider": "none"
+}

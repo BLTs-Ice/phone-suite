@@ -1,0 +1,7 @@
+{
+  "name": "iPad 3 (GSM)",
+  "compatible": [
+    "apple,j2aap"
+  ],
+  "provider": "external"
+}

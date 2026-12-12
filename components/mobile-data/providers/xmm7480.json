@@ -1,0 +1,8 @@
+{
+  "status": "/run/d211-cellular/status.json",
+  "command": "/usr/local/bin/cellular",
+  "networks": ["2g", "3g", "4g"],
+  "volte": true,
+  "wifi_calling": true,
+  "legacy_ims": true
+}

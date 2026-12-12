@@ -1,0 +1,7 @@
+{
+  "name": "iPad Pro 12.9-inch (Wi-Fi)",
+  "compatible": [
+    "apple,j98a"
+  ],
+  "provider": "none"
+}

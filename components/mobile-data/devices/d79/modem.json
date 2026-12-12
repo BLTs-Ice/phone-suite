@@ -1,0 +1,7 @@
+{
+  "name": "iPhone SE (2020)",
+  "compatible": [
+    "apple,d79"
+  ],
+  "provider": "external"
+}

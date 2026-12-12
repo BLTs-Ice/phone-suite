@@ -1,0 +1,7 @@
+{
+  "name": "iPad 5 (Wi-Fi)",
+  "compatible": [
+    "apple,j71t"
+  ],
+  "provider": "none"
+}

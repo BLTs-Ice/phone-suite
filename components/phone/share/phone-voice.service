@@ -1,0 +1,18 @@
+[Unit]
+Description=Phone call audio for the iPhone 8 Plus
+After=pipewire.service pipewire-pulse.socket
+Wants=pipewire-pulse.socket
+ConditionPathExists=/proc/device-tree/sound/baseband
+
+[Service]
+Type=dbus
+BusName=org.omarchy.PhoneVoice
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/phone-voice
+Restart=on-failure
+RestartSec=3
+LimitCORE=0
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

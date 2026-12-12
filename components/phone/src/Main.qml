@@ -1,0 +1,416 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+    width: 432
+    height: 768
+    minimumWidth: 320
+    minimumHeight: 480
+    visible: true
+    title: qsTr("Phone")
+    color: theme.background
+
+    Material.theme: theme.light ? Material.Light : Material.Dark
+    Material.accent: theme.accent
+    Material.background: theme.background
+    Material.foreground: theme.foreground
+
+    readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
+    // The size unit: a phone's portrait window is 432 units wide whatever its
+    // scale, so it reads the same at 1x (1080 px) as at 2.5x (432 px). A
+    // landscape window keeps the keypad's size and centres it.
+    readonly property real u: Math.max(1, Math.min(width, height * 0.5625) / 432)
+    readonly property int contactsTab: 1
+    readonly property int keypadTab: 2
+    property int tab: keypadTab
+    readonly property color secondary: Qt.alpha(theme.foreground, 0.65)
+    readonly property color green: theme.colors.green || "#98c379"
+
+    function key(k) {
+        if (backend.inCall) {
+            // A tone typed on the keyboard shows the keypad, and what was sent.
+            if (backend.callState === "active")
+                callScreen.keypadShown = true
+            backend.tone(k)
+        }
+        else
+            backend.press(k)
+    }
+
+    // language is an argument so these are evaluated again when the Omarchy
+    // language changes.
+    function when(ms, language) {
+        const d = new Date(ms)
+        const today = new Date()
+        const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+        const ago = Math.round((day(today) - day(d)) / 86400000)
+        if (ago === 0)
+            return d.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+        if (ago === 1)
+            return qsTr("Yesterday")
+        if (ago < 7)
+            return d.toLocaleDateString(Qt.locale(), "ddd")
+        return d.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
+    }
+    function duration(seconds, language) {
+        if (seconds <= 0)
+            return ""
+        if (seconds < 60)
+            return qsTr("%Ln s", "", seconds)
+        return qsTr("%Ln min", "", Math.round(seconds / 60))
+    }
+
+    // The keypad's keys, typed or pressed; during a call they send tones.
+    readonly property bool onKeypad: !backend.inCall && tab === keypadTab && !help.visible
+    readonly property bool keysOn: onKeypad || (backend.inCall && !help.visible)
+    Connections {
+        target: backend
+        function onKeypadRequested() { win.tab = win.keypadTab }
+    }
+    DigitShortcut { key: "0"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "1"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "2"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "3"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "4"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "5"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "6"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "7"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "8"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "9"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "*"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "#"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    DigitShortcut { key: "+"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
+    Shortcut { sequence: "Backspace"; enabled: win.onKeypad; onActivated: backend.backspace() }
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: win.onKeypad || (backend.callState === "incoming" && !help.visible)
+        onActivated: {
+            if (backend.callState === "incoming")
+                backend.answer()
+            else if (win.onKeypad)
+                backend.callEntry()
+        }
+    }
+    Shortcut { sequence: "Ctrl+Return"; enabled: backend.inCall; onActivated: backend.hangUp() }
+    Shortcut { sequence: "Escape"; enabled: win.onKeypad; onActivated: backend.clearEntry() }
+    Shortcut {
+        sequence: "Escape"
+        enabled: book.selected && book.showingContact && !help.visible
+        onActivated: book.backToList()
+    }
+    Shortcut { sequence: "Tab"; enabled: !backend.inCall && !help.visible; onActivated: win.tab = (win.tab + 1) % pages.count }
+    Shortcut { sequence: "Shift+Tab"; enabled: !backend.inCall && !help.visible; onActivated: win.tab = (win.tab + pages.count - 1) % pages.count }
+    Shortcut { sequence: "?"; enabled: !book.typing; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "Q"; enabled: !backend.inCall && !book.typing; onActivated: Qt.quit() }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
+
+    Item {
+        anchors.fill: parent
+        LayoutMirroring.enabled: win.rightToLeft
+        LayoutMirroring.childrenInherit: true
+
+        ColumnLayout {
+            anchors.fill: parent
+            // Rectangle alone doesn't consume pointer events. Keep taps,
+            // focus and key activation out of all the covered pages.
+            enabled: !backend.inCall
+            spacing: 0
+
+            StackLayout {
+                id: pages
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: win.tab
+
+                // ---------------------------------------------------- the log
+                Item {
+                    objectName: "recentsPage"
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 0
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 72 * win.u
+                            Layout.leftMargin: 20 * win.u
+                            verticalAlignment: Text.AlignVCenter
+                            text: qsTr("Recents")
+                            font.pixelSize: Math.round(26 * win.u)
+                            font.bold: true
+                        }
+                        ListView {
+                            id: recents
+                            objectName: "recents"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: backend.recents
+                            delegate: RecentRow {
+                                unit: win.u
+                                when: win.when(started, translator.language)
+                                duration: win.duration(seconds, translator.language)
+                                onClicked: backend.call(peer)
+                                onAddContact: backend.addContact(peer)
+                            }
+                            Label {
+                                anchors.centerIn: parent
+                                visible: recents.count === 0
+                                text: qsTr("No calls yet")
+                                color: win.secondary
+                                font.pixelSize: Math.round(16 * win.u)
+                            }
+                        }
+                    }
+                }
+
+                ContactsPage {
+                    id: book
+                    objectName: "contactsPage"
+                    unit: win.u
+                    selected: win.tab === win.contactsTab && !backend.inCall
+                }
+
+                // ------------------------------------------------- the keypad
+                Item {
+                    objectName: "keypadPage"
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 0
+
+                        Item { Layout.fillHeight: true }
+
+                        Label {
+                            objectName: "entry"
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 24 * win.u
+                            Layout.rightMargin: 24 * win.u
+                            Layout.preferredHeight: 56 * win.u
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: backend.entry
+                            elide: Text.ElideLeft
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: Math.round(20 * win.u)
+                            font.pixelSize: Math.round(38 * win.u)
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 24 * win.u
+                            horizontalAlignment: Text.AlignHCenter
+                            text: backend.isEmergency(backend.entry) ? qsTr("Emergency calls aren't supported yet") : ""
+                            color: theme.colors.red || "#e06c75"
+                            font.pixelSize: Math.round(14 * win.u)
+                        }
+
+                        Keypad {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.topMargin: 16 * win.u
+                            unit: win.u
+                            onKey: (key) => backend.press(key)
+                        }
+
+                        // Call, with backspace beside it once something is typed.
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 96 * win.u
+                            Layout.topMargin: 20 * win.u
+                            GlyphButton {
+                                objectName: "callButton"
+                                anchors.centerIn: parent
+                                unit: win.u * 1.6
+                                glyph: "\u{F03F2}" // md-phone
+                                glyphColor: theme.background
+                                enabled: backend.entry !== "" && backend.agentAvailable
+                                background: Rectangle { radius: width / 2; color: win.green }
+                                onClicked: backend.callEntry()
+                            }
+                            GlyphButton {
+                                objectName: "backspaceButton"
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.right: parent.right
+                                anchors.rightMargin: parent.width / 2 - 160 * win.u
+                                visible: backend.entry !== ""
+                                unit: win.u
+                                glyph: win.rightToLeft ? "\u{F006E}" : "\u{F0B5C}" // md-backspace(_outline)
+                                glyphColor: win.secondary
+                                onClicked: backend.backspace()
+                                onPressAndHold: backend.clearEntry()
+                            }
+                        }
+
+                        Item { Layout.fillHeight: true }
+                    }
+                }
+            }
+
+            Rectangle {
+                objectName: "agentMissing"
+                visible: !backend.agentAvailable
+                Layout.fillWidth: true
+                Layout.preferredHeight: agentLabel.implicitHeight + 24 * win.u
+                color: Qt.alpha(theme.colors.red || "#e06c75", 0.15)
+                Label {
+                    id: agentLabel
+                    anchors.fill: parent
+                    anchors.margins: 12 * win.u
+                    verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.Wrap
+                    text: qsTr("The phone agent is not running: calls can't be made or answered.")
+                    font.pixelSize: Math.round(14 * win.u)
+                }
+            }
+
+            // The tabs, at the bottom where a thumb reaches them.
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Qt.alpha(theme.foreground, 0.12)
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: false
+                Layout.preferredHeight: 68 * win.u
+                uniformCellSizes: true
+                spacing: 0
+                Repeater {
+                    model: [
+                        { glyph: "\u{F02DA}", label: qsTr("Recents"), name: "recentsTab" }, // md-history
+                        { glyph: "\u{F06CB}", label: qsTr("Contacts"), name: "contactsTab" }, // md-contacts
+                        { glyph: "\u{F061C}", label: qsTr("Keypad"), name: "keypadTab" }    // md-dialpad
+                    ]
+                    delegate: AbstractButton {
+                        id: tabButton
+                        required property var modelData
+                        required property int index
+                        objectName: modelData.name
+                        Accessible.name: modelData.label
+                        Accessible.role: Accessible.PageTab
+                        Accessible.selected: win.tab === index
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        focusPolicy: Qt.NoFocus
+                        onClicked: {
+                            if (index === win.contactsTab && book.selected)
+                                book.backToList()
+                            win.tab = index
+                        }
+                        readonly property color tint: win.tab === index ? theme.accent : win.secondary
+                        contentItem: Column {
+                            topPadding: 8 * win.u
+                            spacing: 2 * win.u
+                            GlyphLabel {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: tabButton.modelData.glyph
+                                color: tabButton.tint
+                                font.pixelSize: Math.round(26 * win.u)
+                            }
+                            Label {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: tabButton.modelData.label
+                                color: tabButton.tint
+                                font.pixelSize: Math.round(13 * win.u)
+                            }
+                        }
+                        background: Item {}
+                    }
+                }
+            }
+        }
+
+        CallScreen {
+            id: callScreen
+            objectName: "callScreen"
+            anchors.fill: parent
+            visible: backend.inCall
+            unit: win.u
+        }
+
+        // What went wrong with the last action, until dismissed.
+        Rectangle {
+            objectName: "error"
+            visible: backend.error !== ""
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 8 * win.u
+            implicitHeight: errorRow.implicitHeight + 16 * win.u
+            radius: Math.min(4, theme.radius)
+            color: theme.colors.red || "#e06c75"
+            RowLayout {
+                id: errorRow
+                anchors.fill: parent
+                anchors.margins: 8 * win.u
+                Label {
+                    Layout.fillWidth: true
+                    text: backend.error
+                    wrapMode: Text.Wrap
+                    color: theme.background
+                    font.pixelSize: Math.round(14 * win.u)
+                }
+                GlyphButton {
+                    unit: win.u * 0.8
+                    glyph: "\u{F0156}" // md-close
+                    glyphColor: theme.background
+                    onClicked: backend.clearError()
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: help
+        objectName: "help"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        width: Math.min(win.width - 16 * win.u, 480 * win.u)
+        padding: 16 * win.u
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 8 * win.u
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Repeater {
+                model: [
+                    { keys: "0-9 * #", action: qsTr("Type a number, or send a tone during a call") },
+                    { keys: "Enter", action: qsTr("Call, or answer an incoming call") },
+                    { keys: "Ctrl+Enter", action: qsTr("Hang up, or decline") },
+                    { keys: "Backspace", action: qsTr("Delete the last digit") },
+                    { keys: "Esc", action: qsTr("Clear the number") },
+                    { keys: "Tab", action: qsTr("Switch tabs") },
+                    { keys: "?", action: qsTr("Show or hide the shortcuts") },
+                    { keys: "Q", action: qsTr("Quit") }
+                ]
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 10 * win.u
+                    Label {
+                        Layout.preferredWidth: 100 * win.u
+                        text: modelData.keys
+                        color: theme.accent
+                        font.bold: true
+                        font.pixelSize: Math.round(15 * win.u)
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        wrapMode: Text.Wrap
+                        text: modelData.action
+                        font.pixelSize: Math.round(15 * win.u)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "iPad 8 (Cellular)",
+  "compatible": [
+    "apple,j172a"
+  ],
+  "provider": "external"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "iPad mini 3 (Wi-Fi)",
+  "compatible": [
+    "apple,j85m"
+  ],
+  "provider": "none"
+}

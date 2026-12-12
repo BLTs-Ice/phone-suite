@@ -1,0 +1,7 @@
+{
+  "name": "Apple TV HD",
+  "compatible": [
+    "apple,j42d"
+  ],
+  "provider": "none"
+}

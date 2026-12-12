@@ -1,0 +1,7 @@
+{
+  "name": "iPad 7 (Wi-Fi)",
+  "compatible": [
+    "apple,j171"
+  ],
+  "provider": "none"
+}

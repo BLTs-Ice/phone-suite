@@ -1,0 +1,1071 @@
+#include <QDir>
+#include <cmath>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QRegularExpression>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "appservice.h"
+#include "backend.h"
+#include "callstore.h"
+#include "contactbook.h"
+#include "contactphoto.h"
+#include "keytones.h"
+#include "phoneclient.h"
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include "theme.h"
+#include "translator.h"
+
+namespace {
+
+bool write(const QString &path, const QByteArray &contents) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+}
+
+int lines(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
+}
+
+// The window's item with this objectName. What a Repeater, ListView or Loader
+// makes isn't a QObject child of the window, so findChild never finds it; walk
+// the items instead. Popups aren't items: find those with findChild.
+QQuickItem *item(QQuickItem *from, const QString &name) {
+    for (auto *child : from->childItems()) {
+        if (child->objectName() == name)
+            return child;
+        if (auto *found = item(child, name))
+            return found;
+    }
+    return nullptr;
+}
+
+// A hyprctl that answers with response.json beside it and counts its calls.
+QString fakeHyprctl(const QString &directory) {
+    const QString command = directory + "/hyprctl";
+    write(command, "#!/bin/bash\necho >> '" + directory.toUtf8() + "/calls'\ncat '" + directory.toUtf8()
+                       + "/response.json'\n");
+    QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    return command;
+}
+
+QJsonObject readCatalog(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
+}
+
+// The placeholders in a text, sorted: %1 to %99, and the count (%n, %Ln).
+QStringList placeholders(const QString &text) {
+    static const QRegularExpression placeholder("%L?(?:[1-9][0-9]?|n)");
+    QStringList found;
+    for (auto it = placeholder.globalMatch(text); it.hasNext();)
+        found << it.next().captured();
+    found.sort();
+    return found;
+}
+
+// Every text the sources hand to qsTr() or tr(), and whether a call passes it
+// a count. It walks the code a token at a time, so a string never hides a
+// comment or the other way round, C++'s adjacent literals join, and QML's
+// single quotes count. A text that isn't a literal can't be in a catalog.
+QMap<QString, bool> translatables(const QString &folder, QStringList *problems) {
+    QMap<QString, bool> found;
+    for (const QFileInfo &info : QDir(folder).entryInfoList({"*.qml", "*.js", "*.cpp", "*.h"}, QDir::Files)) {
+        QFile file(info.filePath());
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
+        const QString code = QString::fromUtf8(file.readAll());
+        qsizetype i = 0;
+        auto literal = [&](QString *text) {
+            const QChar quote = code[i++];
+            for (; i < code.size() && code[i] != quote; ++i) {
+                if (code[i] == '\\' && i + 1 < code.size()) {
+                    const QChar escaped = code[++i];
+                    const int digits = escaped == 'u' ? 4 : escaped == 'x' ? 2 : 0;
+                    bool hex = false;
+                    const ushort unit = code.mid(i + 1, digits).toUShort(&hex, 16);
+                    if (digits && hex) {
+                        *text += QChar(unit);
+                        i += digits;
+                    } else {
+                        *text += escaped == 'n' ? QChar('\n') : escaped == 't' ? QChar('\t') : escaped;
+                    }
+                } else {
+                    *text += code[i];
+                }
+            }
+            ++i;
+        };
+        auto skipSpace = [&] {
+            while (i < code.size() && code[i].isSpace())
+                ++i;
+        };
+        while (i < code.size()) {
+            const QChar c = code[i];
+            if (code.mid(i, 2) == "//") {
+                i = code.indexOf('\n', i);
+                if (i < 0)
+                    break;
+            } else if (code.mid(i, 2) == "/*") {
+                i = code.indexOf("*/", i + 2);
+                if (i < 0)
+                    break;
+                i += 2;
+            } else if (c == '"' || c == '\'') {
+                QString skipped;
+                literal(&skipped);
+            } else if (c.isLetter() || c == '_') {
+                const qsizetype start = i;
+                while (i < code.size() && (code[i].isLetterOrNumber() || code[i] == '_'))
+                    ++i;
+                const QString word = code.mid(start, i - start);
+                skipSpace();
+                if ((word != "qsTr" && word != "tr") || i >= code.size() || code[i] != '(')
+                    continue;
+                ++i;
+                skipSpace();
+                if (i >= code.size() || (code[i] != '"' && code[i] != '\'')) {
+                    *problems << info.fileName() + ": not a literal: " + code.mid(start, 40);
+                    continue;
+                }
+                QString text;
+                do {
+                    literal(&text);
+                    skipSpace();
+                } while (i < code.size() && code[i] == '"');
+                // The arguments after the text, to the call's closing parenthesis.
+                int depth = 0, commas = 0;
+                while (i < code.size()) {
+                    const QChar d = code[i];
+                    if (d == '"' || d == '\'') {
+                        QString skipped;
+                        literal(&skipped);
+                        continue;
+                    }
+                    if (d == '(' || d == '[' || d == '{')
+                        ++depth;
+                    else if ((d == ')' || d == ']' || d == '}') && depth-- == 0)
+                        break;
+                    else if (d == ',' && depth == 0)
+                        ++commas;
+                    ++i;
+                }
+                found[text] = found.value(text) || commas >= 2;
+            } else {
+                ++i;
+            }
+        }
+    }
+    return found;
+}
+
+class FakeClient : public PhoneClient {
+public:
+    using PhoneClient::setVoice;
+    void setAudio(int id, Control control, bool on, Done done) override {
+        auto state = voice();
+        QCOMPARE(id, state.id);
+        ++controls;
+        state.pending = true;
+        setVoice(state);
+        confirm = [this, state, done, control, on](bool accepted) mutable {
+            state.pending = false;
+            if (accepted) {
+                if (control == Control::Mute)
+                    state.muted = on;
+                else
+                    state.speaker = on;
+            }
+            setVoice(state);
+            done(accepted, {});
+        };
+    }
+    int controls = 0;
+    std::function<void(bool)> confirm;
+    bool available() const override { return up; }
+    void sendSms(const QString &, const QString &, Done done) override { done(true, {}); }
+    void retrySms(qlonglong, Done done) override { done(true, {}); }
+    void markRead(const QString &) override {}
+    void dial(const QString &number, Done done) override {
+        dialled << number;
+        done(dialOk, dialOk ? QString() : QStringLiteral("No network"));
+    }
+    void answer(Done done) override {
+        ++answers;
+        done(true, {});
+    }
+    void hangUp(Done done) override {
+        ++hangUps;
+        done(true, {});
+    }
+    void sendDtmf(const QString &digits, Done done) override {
+        tones << digits;
+        done(true, {});
+    }
+    void calls(std::function<void(const QString &)> done) override { done(current); }
+    bool up = true;
+    bool dialOk = true;
+    QString current = QStringLiteral("[]");
+    QStringList dialled, tones;
+    int answers = 0, hangUps = 0;
+};
+
+class FakeTones : public KeyTones {
+public:
+    void play(const QString &key) override { played << key; }
+    QStringList played;
+};
+
+// How strongly a frequency sounds in 16-bit samples (the Goertzel filter).
+double strength(const QByteArray &wave, double frequency) {
+    const auto *samples = reinterpret_cast<const qint16 *>(wave.constData() + 44);
+    const qsizetype n = (wave.size() - 44) / 2;
+    const double k = 2 * std::cos(2 * M_PI * frequency / 16000);
+    double a = 0, b = 0;
+    for (qsizetype i = 0; i < n; ++i) {
+        const double c = samples[i] / 32768.0 + k * a - b;
+        b = a;
+        a = c;
+    }
+    return std::sqrt(a * a + b * b - k * a * b) / n;
+}
+
+const qint64 Minute = 60 * 1000;
+
+// A call log as the phone agent writes it (store.cpp): peer, direction,
+// minutes ago, and how many seconds it was connected (-1: never answered).
+struct Call {
+    QString peer, direction;
+    int minutesAgo, seconds;
+};
+
+QString makeStore(const QString &directory, const QList<Call> &calls) {
+    const QString path = directory + "/phone.sqlite";
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "fixture");
+        db.setDatabaseName(path);
+        db.open();
+        QSqlQuery query(db);
+        query.exec("CREATE TABLE calls (id INTEGER PRIMARY KEY, peer TEXT NOT NULL, direction TEXT NOT NULL,"
+                   " started INTEGER NOT NULL, answered INTEGER, ended INTEGER)");
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        for (const Call &call : calls) {
+            const qint64 started = now - call.minutesAgo * Minute;
+            query.prepare("INSERT INTO calls (peer, direction, started, answered, ended) VALUES (?, ?, ?, ?, ?)");
+            query.addBindValue(call.peer);
+            query.addBindValue(call.direction);
+            query.addBindValue(started);
+            query.addBindValue(call.seconds >= 0 ? QVariant(started + 5000) : QVariant(QMetaType(QMetaType::LongLong)));
+            query.addBindValue(started + 5000 + qMax(0, call.seconds) * 1000);
+            query.exec();
+        }
+        db.close();
+    }
+    QSqlDatabase::removeDatabase("fixture");
+    return path;
+}
+
+QVariantMap row(QObject *model, int index) {
+    QVariantMap value;
+    QMetaObject::invokeMethod(model, "get", Q_RETURN_ARG(QVariantMap, value), Q_ARG(int, index));
+    return value;
+}
+
+} // namespace
+
+class PhoneTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    // A start's number: plain, or a tel: link with its escapes and parameters.
+    void startNumbers() {
+        QCOMPARE(AppService::numberFrom({"05555550110"}), QString("05555550110"));
+        QCOMPARE(AppService::numberFrom({"tel:+90%20555%20555%2001%2010"}), QString("+90 555 555 01 10"));
+        QCOMPARE(AppService::numberFrom({"tel:+905555550110;phone-context=x"}), QString("+905555550110"));
+        QCOMPARE(AppService::numberFrom({"agent"}), QString());
+        QCOMPARE(AppService::numberFrom({}), QString());
+    }
+
+    void initTestCase() { QQuickStyle::setStyle("Material"); }
+
+    void keypadBuildsTheNumber() {
+        QTemporaryDir dir;
+        CallStore store(dir.path() + "/none.sqlite");
+        FakeClient client;
+        Backend backend(&store, &client);
+        for (const char *key : {"+", "9", "0", "+", "5", "x", "55"})
+            backend.press(QString::fromLatin1(key));
+        QCOMPARE(backend.entry(), QString("+905"));
+        backend.backspace();
+        QCOMPARE(backend.entry(), QString("+90"));
+        backend.clearEntry();
+        QVERIFY(!backend.callEntry());
+        QVERIFY(client.dialled.isEmpty());
+
+        for (const QChar c : QString("05555550100"))
+            backend.press(c);
+        QVERIFY(backend.callEntry());
+        QCOMPARE(client.dialled, QStringList{"+905555550100"});
+        QCOMPARE(backend.entry(), QString());
+    }
+
+    void keysSoundTheirTones() {
+        QTemporaryDir dir;
+        CallStore store(dir.path() + "/none.sqlite");
+        FakeClient client;
+        FakeTones tones;
+        Backend backend(&store, &client, &tones);
+        for (const char *key : {"+", "5", "#", "x"})
+            backend.press(QString::fromLatin1(key));
+        QCOMPARE(tones.played, (QStringList{"+", "5", "#"}));
+
+        // During a call, each tone sent is heard here too.
+        tones.played.clear();
+        emit client.callStateChanged(1, "outgoing", "active", "+905555550101");
+        backend.tone("9");
+        QCOMPARE(tones.played, QStringList{"9"});
+
+        // Each key is its own pair: 5 is 770 and 1336 Hz, # is 941 and 1477.
+        const QByteArray five = KeyTones::wave("5");
+        QVERIFY(five.startsWith("RIFF"));
+        QCOMPARE(five.size(), 44 + int(0.15 * 16000) * 2);
+        QVERIFY(strength(five, 770) > 0.1);
+        QVERIFY(strength(five, 1336) > 0.1);
+        QVERIFY(strength(five, 697) < 0.05);
+        QVERIFY(strength(five, 1477) < 0.05);
+        const QByteArray hash = KeyTones::wave("#");
+        QVERIFY(strength(hash, 941) > 0.1 && strength(hash, 1477) > 0.1);
+        QVERIFY(KeyTones::wave("+").isEmpty());
+    }
+
+    void emergencyNumbersAreRefused() {
+        QTemporaryDir dir;
+        CallStore store(dir.path() + "/none.sqlite");
+        FakeClient client;
+        Backend backend(&store, &client);
+        QVERIFY(Backend::isEmergency("112"));
+        QVERIFY(Backend::isEmergency("911"));
+        QVERIFY(!Backend::isEmergency("*112#"));
+        QVERIFY(!Backend::isEmergency("05555550112"));
+        QVERIFY(!backend.call("112"));
+        QVERIFY(client.dialled.isEmpty());
+        QVERIFY(backend.error().contains("Emergency"));
+        backend.clearError();
+
+        client.up = false;
+        QVERIFY(!backend.call("05555550101"));
+        QVERIFY(!backend.error().isEmpty());
+        backend.clearError();
+        client.up = true;
+        client.dialOk = false;
+        QVERIFY(backend.call("05555550101"));
+        QCOMPARE(backend.error(), QString("No network"));
+    }
+
+    void oneCallFromOneUserAction() {
+        QTemporaryDir dir;
+        CallStore store(dir.path() + "/none.sqlite");
+        FakeClient client;
+        Backend backend(&store, &client);
+        const QString peer = QStringLiteral("05555550101");
+        QVERIFY(backend.call(peer));
+        QVERIFY(!backend.call(peer)); // reply arrived before the first indication
+        for (auto state : {"dialing", "alerting", "active", "held", "ending", "ended"}) {
+            emit client.callStateChanged(256, "outgoing", state, peer);
+            QVERIFY(!backend.call("05555550102"));
+        }
+        QCOMPARE(client.dialled.size(), 1);
+        QTRY_VERIFY(!backend.inCall());
+        QVERIFY(backend.call(peer));
+        QCOMPARE(client.dialled.size(), 2);
+    }
+
+    void recentsAreNewestFirstWithMissedCalls() {
+        QTemporaryDir dir;
+        CallStore store(makeStore(dir.path(), {{"+905555550101", "incoming", 90, 125},
+                                               {"+905555550102", "incoming", 30, -1},
+                                               {"+905555550103", "outgoing", 5, -1}}));
+        FakeClient client;
+        Backend backend(&store, &client);
+        QObject *recents = backend.recents();
+        QCOMPARE(recents->property("count").toInt(), 3);
+        QCOMPARE(row(recents, 0).value("peer").toString(), QString("+905555550103"));
+        QCOMPARE(row(recents, 0).value("missed").toBool(), false); // outgoing, not answered
+        QCOMPARE(row(recents, 1).value("missed").toBool(), true);
+        QCOMPARE(row(recents, 2).value("seconds").toInt(), 125);
+        QCOMPARE(row(recents, 2).value("name").toString(), QString("+90 555 555 01 01"));
+    }
+
+    // The contacts app's book names numbers, however the call log wrote them,
+    // and a contact added later names them at once.
+    void recentsAndCallsShowContactNames() {
+        QTemporaryDir dir;
+        CallStore store(makeStore(dir.path(), {{"+905555550101", "incoming", 90, 125},
+                                               {"+905555550102", "incoming", 30, -1}}));
+        FakeClient client;
+        Backend backend(&store, &client);
+        ContactBook book(dir.path() + "/contacts");
+        backend.setContactBook(&book);
+        Contact ada;
+        ada.name = "Ada Lovelace";
+        ada.phones = {{"cell", "0555 555 01 01"}};
+        QVERIFY(book.save("phone", ada));
+        QObject *recents = backend.recents();
+        QTRY_COMPARE(row(recents, 1).value("name").toString(), QString("Ada Lovelace"));
+        QCOMPARE(row(recents, 0).value("name").toString(), QString("+90 555 555 01 02"));
+        QCOMPARE(backend.displayName("05555550101"), QString("Ada Lovelace"));
+        QCOMPARE(row(recents, 1).value("known").toBool(), true);
+        QCOMPARE(row(recents, 0).value("known").toBool(), false);
+    }
+
+    void contactsFilterAndWatchTheSharedBook() {
+        QTemporaryDir dir;
+        CallStore store(dir.path() + "/none.sqlite");
+        FakeClient client;
+        ContactBook book(dir.path() + "/contacts");
+        Backend backend(&store, &client);
+        backend.setContactBook(&book);
+        Contact first, second, third;
+        first.name = "İpek Işıl";
+        first.phones = {{"cell", "0555 555 01 01"}, {"work", "+905555550102"}, {"", "+905555550101"}};
+        second.name = "Ada";
+        third.name = "Çiğdem";
+        QVERIFY(book.save("phone", first));
+        QVERIFY(book.save("phone", second));
+        QVERIFY(book.save("phone", third));
+        QObject *model = backend.contacts();
+        QCOMPARE(model->property("count").toInt(), 0);
+        backend.filterContacts("");
+        QCOMPARE(model->property("count").toInt(), 3);
+        QCOMPARE(row(model, 0).value("name").toString(), second.name);
+        QVERIFY(row(model, 0).value("numbers").toStringList().isEmpty());
+        for (const auto &query : {"ipek", "ISIL", "05 55", "+90 (555) 555 01 02", "0102"}) {
+            backend.filterContacts(query);
+            QCOMPARE(model->property("count").toInt(), 1);
+            QCOMPARE(row(model, 0).value("name").toString(), first.name);
+            QCOMPARE(row(model, 0).value("numbers").toStringList(),
+                     QStringList({"+90 555 555 01 01", "+90 555 555 01 02"}));
+        }
+        backend.filterContacts(" cIgdem ");
+        QCOMPARE(row(model, 0).value("name").toString(), third.name);
+        backend.filterContacts("yilmaz");
+        QCOMPARE(model->property("count").toInt(), 0);
+        first.name = "İpek Yılmaz";
+        QVERIFY(book.save("phone", first));
+        QTRY_COMPARE(model->property("count").toInt(), 1);
+        QCOMPARE(row(model, 0).value("name").toString(), first.name);
+        QVERIFY(book.remove("phone/" + first.uid));
+        QTRY_COMPARE(model->property("count").toInt(), 0);
+        QVERIFY(client.dialled.isEmpty());
+    }
+
+    void theCallScreenFollowsTheAgent() {
+        QTemporaryDir dir;
+        CallStore store(dir.path() + "/none.sqlite");
+        FakeClient client;
+        // A call already ringing when the window opens.
+        client.current = R"([{"id":1,"direction":"incoming","state":"incoming","number":"+905555550104"}])";
+        Backend backend(&store, &client);
+        QVERIFY(backend.inCall());
+        QCOMPARE(backend.callState(), QString("incoming"));
+        QCOMPARE(backend.callNumber(), QString("+905555550104"));
+        backend.answer();
+        QCOMPARE(client.answers, 1);
+
+        // Tones only once connected.
+        backend.tone("5");
+        QVERIFY(client.tones.isEmpty());
+        emit client.callStateChanged(1, "incoming", "active", "+905555550104");
+        QCOMPARE(backend.callState(), QString("active"));
+        QVERIFY(backend.callSince() > 0);
+        backend.tone("5");
+        backend.tone("#");
+        QCOMPARE(client.tones, (QStringList{"5", "#"}));
+        QCOMPARE(backend.tones(), QString("5#"));
+
+        // A second call ringing takes the screen; the first stays underneath.
+        emit client.callStateChanged(2, "incoming", "incoming", "+905555550105");
+        QCOMPARE(backend.callId(), 2);
+        QCOMPARE(backend.tones(), QString());
+        emit client.callStateChanged(2, "incoming", "ended", "+905555550105");
+        QCOMPARE(backend.callId(), 1);
+
+        // The ended call stays on screen a moment.
+        emit client.callStateChanged(1, "incoming", "ended", "+905555550104");
+        QVERIFY(backend.inCall());
+        QCOMPARE(backend.callState(), QString("ended"));
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.inCall(), 4000);
+    }
+
+    void themeFallsBack() {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        QCOMPARE(theme.accent(), QColor("#FFD60A"));
+        QCOMPARE(theme.accentForeground(), QColor("black"));
+        QVERIFY(!theme.light());
+        QCOMPARE(theme.radius(), 0);
+    }
+
+    void themeReadsThePalette() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        QVERIFY(write(dir.path() + "/theme/colors.toml", "mode = \"light\"\n"
+                                                         "theme_type = \"dark\"\n"
+                                                         "accent = \"#112233\"\n"
+                                                         "bg = #fafafa # paper\n"
+                                                         "foreground = '#202020'\n"
+                                                         "color1 = \"#aa0000\"\n"));
+
+        Theme theme(dir.path());
+        QCOMPARE(theme.accent(), QColor("#112233"));
+        QCOMPARE(theme.accentForeground(), QColor("white"));
+        QCOMPARE(theme.background(), QColor("#fafafa"));
+        QCOMPARE(theme.foreground(), QColor("#202020"));
+        QCOMPARE(theme.colors().value("red").value<QColor>(), QColor("#aa0000"));
+        QVERIFY(theme.light());
+    }
+
+    void themeAsksHyprlandAgainOnlyWhenItReloads() {
+        // The fake Hyprland lives outside the theme directory, whose changes
+        // the Theme also follows.
+        QTemporaryDir dir, hypr;
+        const QString command = fakeHyprctl(hypr.path());
+        QVERIFY(write(hypr.filePath("response.json"), "{\"int\":4}"));
+        QLocalServer events;
+        QVERIFY(events.listen(hypr.filePath("events.sock")));
+
+        // Once on start, and once more when the event socket connects.
+        Theme theme(dir.path(), nullptr, command, events.fullServerName());
+        QTRY_VERIFY(events.hasPendingConnections());
+        QLocalSocket *hyprland = events.nextPendingConnection();
+        QTRY_COMPARE(lines(hypr.filePath("calls")), 2);
+        QTRY_COMPARE(theme.radius(), 4);
+
+        QVERIFY(write(hypr.filePath("response.json"), "{\"int\":10}"));
+        QTest::qWait(300);
+        QCOMPARE(lines(hypr.filePath("calls")), 2);
+        // Events arrive in pieces; only a whole configreloaded line counts.
+        hyprland->write("activewindow>>kitty,~\nconfigrel");
+        hyprland->flush();
+        QTest::qWait(100);
+        QCOMPARE(lines(hypr.filePath("calls")), 2);
+        hyprland->write("oaded>>\n");
+        QTRY_COMPARE(theme.radius(), 10);
+        QCOMPARE(lines(hypr.filePath("calls")), 3);
+    }
+
+    void themeReachesHyprlandOnceItListens() {
+        QTemporaryDir dir, hypr;
+        const QString command = fakeHyprctl(hypr.path());
+        QVERIFY(write(hypr.filePath("response.json"), "{\"int\":4}"));
+        Theme theme(dir.path(), nullptr, command, hypr.filePath("events.sock"));
+        QTRY_COMPARE(theme.radius(), 4);
+
+        QVERIFY(write(hypr.filePath("response.json"), "{\"int\":8}"));
+        QLocalServer events;
+        QVERIFY(events.listen(hypr.filePath("events.sock")));
+        QTRY_VERIFY_WITH_TIMEOUT(events.hasPendingConnections(), 5000);
+        QTRY_COMPARE(theme.radius(), 8);
+    }
+
+    void translatorFallsBackToEnglish() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.language(), QString("en"));
+        QVERIFY(translator.translate("Main", "Save").isNull());
+    }
+
+    void translatorFollowsTheLanguageFile() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/language", "pt-BR\n"));
+        QVERIFY(write(dir.path() + "/pt.json", R"({"Save": "Guardar", "Open": "Abrir"})"));
+        QVERIFY(write(dir.path() + "/pt-BR.json", R"({"Save": "Salvar"})"));
+
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.language(), QString("pt-BR"));
+        QCOMPARE(translator.translate("Main", "Save"), QString("Salvar"));
+        QCOMPARE(translator.translate("Main", "Open"), QString("Abrir"));
+        QVERIFY(translator.translate("Main", "Quit").isNull());
+    }
+
+    void translatorSeesAFirstPick() {
+        // Before the first pick there is no ~/.config/omarchy to watch.
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/da.json", R"({"Save": "Gem"})"));
+        Translator translator(dir.path() + "/omarchy/language", dir.path());
+        QVERIFY(QDir(dir.path()).mkpath("omarchy"));
+        QVERIFY(write(dir.path() + "/omarchy/language", "da\n"));
+        QTRY_COMPARE(translator.translate("Main", "Save"), QString("Gem"));
+    }
+
+    void translatorPicksPluralForms() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/language", "ru\n"));
+        QVERIFY(write(dir.path() + "/en.json", R"({"%n clips": {"one": "%n clip", "other": "%n clips"},
+                                                   "%n files": {"one": "%n file", "other": "%n files"}})"));
+        QVERIFY(write(dir.path() + "/ru.json", R"({"%n clips": {"one": "%n клип", "few": "%n клипа", "many": "%n клипов", "other": "%n клипа"}})"));
+
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.translate("Main", "%n clips", nullptr, 21), QString("%n клип"));
+        QCOMPARE(translator.translate("Main", "%n clips", nullptr, 22), QString("%n клипа"));
+        QCOMPARE(translator.translate("Main", "%n clips", nullptr, 25), QString("%n клипов"));
+        // An untranslated counted string falls back to English, with English rules.
+        QCOMPARE(translator.translate("Main", "%n files", nullptr, 21), QString("%n files"));
+    }
+
+    void englishCatalogListsEveryString() {
+        // en.json is what translators work from: every text the sources
+        // translate is in it, as itself or, when counted, as its English
+        // plural forms, and nothing else is.
+        const QString sources = QFileInfo(QFINDTESTDATA("../src/Main.qml")).absolutePath();
+        QStringList problems;
+        const QMap<QString, bool> used = translatables(sources, &problems);
+        const QJsonObject english = readCatalog(sources + "/i18n/en.json");
+        for (auto it = used.begin(); it != used.end(); ++it) {
+            const QJsonValue value = english.value(it.key());
+            if (value.isUndefined())
+                problems << "missing from en.json: " + it.key();
+            else if (it.value() && (value.toObject().keys() != QStringList{"one", "other"}
+                                    || value.toObject().value("other").toString() != it.key()))
+                problems << "counted, so needs its one and other forms: " + it.key();
+            else if (!it.value() && value.toString() != it.key())
+                problems << "should be itself: " + it.key();
+        }
+        for (const QString &key : english.keys())
+            if (!used.contains(key))
+                problems << "in en.json but no source translates it: " + key;
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void catalogsMatchTheEnglishOne() {
+        // A catalog may lack a string (it shows in English meanwhile), but what
+        // it has translates something in en.json, with the same placeholders,
+        // and a counted string has every form its language uses.
+        const QString folder = QFileInfo(QFINDTESTDATA("../src/i18n/en.json")).absolutePath();
+        const QJsonObject english = readCatalog(folder + "/en.json");
+        QStringList problems;
+        for (const QFileInfo &file : QDir(folder).entryInfoList({"*.json"}, QDir::Files)) {
+            const QString code = file.completeBaseName();
+            const QJsonObject catalog = readCatalog(file.filePath());
+            if (catalog.isEmpty())
+                problems << code + ": not a JSON object, or empty";
+            // Some languages reach a form only at a million ("many" in French).
+            QSet<QString> categories{"other", Translator::pluralCategory(code, 1000000)};
+            for (long long n = 0; n <= 1000; ++n)
+                categories << Translator::pluralCategory(code, n);
+            for (auto it = catalog.begin(); it != catalog.end(); ++it) {
+                const QString where = code + ": " + it.key() + ": ";
+                const QJsonValue source = english.value(it.key());
+                if (source.isUndefined()) {
+                    problems << where + "not in en.json";
+                } else if (source.isString()) {
+                    if (!it.value().isString() || it.value().toString().isEmpty())
+                        problems << where + "needs a translation";
+                    else if (placeholders(it.value().toString()) != placeholders(it.key()))
+                        problems << where + "has other placeholders than the English";
+                } else {
+                    const QJsonObject forms = it.value().toObject();
+                    const QStringList wanted = placeholders(source.toObject().value("other").toString());
+                    for (const QString &category : categories)
+                        if (forms.value(category).toString().isEmpty())
+                            problems << where + "needs its " + category + " form";
+                    // A form other than "other" may say its number in words.
+                    for (auto form = forms.begin(); form != forms.end(); ++form) {
+                        const QStringList has = placeholders(form.value().toString());
+                        QStringList needed = wanted;
+                        if (form.key() != "other")
+                            needed.removeIf([&](const QString &p) { return p.endsWith('n') && !has.contains(p); });
+                        if (has != needed)
+                            problems << where + form.key() + " has other placeholders than the English";
+                    }
+                }
+            }
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void contactsTabSearchAndDial() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        CallStore store(makeStore(dir.path(), {}));
+        FakeClient client;
+        ContactBook book(dir.path() + "/contacts");
+        Backend backend(&store, &client);
+        backend.setContactBook(&book);
+        Contact person;
+        person.name = "Quinn";
+        person.phones = {{"cell", "0555 555 01 01"}, {"work", "+905555550102"}};
+        person.emails = {{"home", "demo@example.invalid"}};
+        person.note = "Example note";
+        QImage picture(160, 160, QImage::Format_RGB32);
+        picture.fill(QColor("#3366cc"));
+        const QString path = dir.path() + "/sample.jpg";
+        QVERIFY(picture.save(path));
+        QVERIFY(ContactPhoto::replace(person, ContactPhoto::fromFile(path)));
+        QVERIFY(book.save("phone", person));
+
+        QStringList warnings;
+        QQmlApplicationEngine engine;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(320, 480);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto find = [window](const QString &name) { return item(window->contentItem(), name); };
+        auto tap = [window](QQuickItem *control) {
+            QVERIFY(control && control->isVisible());
+            const auto center = control->mapToScene(QPointF(control->width() / 2, control->height() / 2));
+            QTest::mouseClick(window, Qt::LeftButton, {}, center.toPoint());
+        };
+        QTRY_VERIFY(find("keypadPage")->isVisible());
+        QTRY_VERIFY(find("contactsTab"));
+        const auto *tab = find("contactsTab");
+        QTRY_VERIFY(qAbs(tab->mapToScene(QPointF(tab->width() / 2, 0)).x() - 160) <= 1);
+        backend.setEntry("046");
+        tap(find("contactsTab"));
+        auto *search = find("contactSearch");
+        QVERIFY(search);
+        QTRY_VERIFY(search->isVisible());
+        tap(search);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(window, 'q');
+        QTest::keyClick(window, '5');
+        QCOMPARE(search->property("text").toString(), QString("q5"));
+        QCOMPARE(find("contacts")->property("count").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(find("contacts")->property("count").toInt(), 1);
+        QCOMPARE(search->property("text").toString(), QString("q"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(backend.entry(), QString("046"));
+        QVERIFY(client.dialled.isEmpty());
+        QTRY_VERIFY(find("contactRowName") && find("contactRowName")->width() > 60);
+        QTRY_VERIFY(find("contactAvatar")->property("hasPhoto").toBool());
+        tap(find("contactRowName"));
+        QTRY_VERIFY_WITH_TIMEOUT(find("phoneContactDetails"), 1200);
+        QTRY_VERIFY(!find("contacts")->isEnabled());
+        QCOMPARE(find("contactName")->property("text").toString(), QString("Quinn"));
+        QVERIFY(find("detailsAvatar")->property("hasPhoto").toBool());
+        QVERIFY(find("editButton")->isVisible());
+        QVERIFY(find("messageButton")->isVisible());
+        const auto data = find("phoneContactDetails")->property("contact").toMap();
+        QCOMPARE(data.value("note").toString(), person.note);
+        QCOMPARE(data.value("emails").toList().size(), 1);
+        QCOMPARE(data.value("phones").toList().size(), 2);
+        person.name = "Quinn Q.";
+        QVERIFY(book.save("phone", person));
+        QTRY_COMPARE(find("contactName")->property("text").toString(), person.name);
+        QTRY_VERIFY(find("backButton")->width() > 20);
+        tap(find("backButton"));
+        QTRY_VERIFY(!find("phoneContactDetails"));
+        QCOMPARE(search->property("text").toString(), QString("q"));
+        QTRY_VERIFY(find("contactAvatar") && find("contactAvatar")->isVisible());
+        tap(find("contactAvatar"));
+        QTRY_VERIFY(find("phoneContactDetails"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!find("phoneContactDetails"));
+        QVERIFY(client.dialled.isEmpty());
+        tap(find("clearSearch"));
+        QCOMPARE(search->property("text").toString(), QString());
+        tap(search);
+        backend.setEntry("046"); // opening tel: even with the same digits
+        QTRY_VERIFY(find("keypadPage")->isVisible());
+        QVERIFY(!search->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(find("recentsPage")->isVisible());
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(search->isVisible());
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(find("keypadPage")->isVisible());
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ShiftModifier);
+        QTRY_VERIFY(search->isVisible());
+        QTRY_VERIFY(find("callContact1") && find("callContact1")->isVisible());
+        auto *button = find("callContact1");
+        QTRY_VERIFY(button->width() >= 48 && button->height() >= 48);
+        tap(button);
+        tap(button);
+        QCOMPARE(client.dialled, QStringList{"+905555550102"});
+        emit client.callStateChanged(4, "outgoing", "active", "+905555550102");
+        QTRY_VERIFY(!button->isEnabled() && !search->isEnabled());
+        QTRY_VERIFY(find("callAvatar")->property("hasPhoto").toBool());
+        QVERIFY(!find("openContact0")->isEnabled());
+        QTest::keyClick(window, '2');
+        QCOMPARE(client.tones, QStringList{"2"});
+        QCOMPARE(client.dialled.size(), 1);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    void audioFollowsOnlyTheActiveCall() {
+        QTemporaryDir dir;
+        CallStore store(dir.path() + "/none.sqlite");
+        FakeClient client;
+        Backend backend(&store, &client);
+        client.setVoice({1, true, true});
+        QVERIFY(!backend.muted() && !backend.speaker());
+        backend.callEvent(256, "incoming", "incoming", {});
+        backend.setMuted(true);
+        backend.callEvent(256, "incoming", "active", {});
+        backend.setSpeaker(true);
+        QCOMPARE(client.controls, 0);
+        client.setVoice({256});
+        QVERIFY(backend.audioReady());
+        backend.setMuted(true);
+        backend.setMuted(true);
+        backend.setSpeaker(true);
+        QCOMPARE(client.controls, 1);
+        QVERIFY(!backend.muted() && !backend.audioReady());
+        client.confirm(false);
+        QVERIFY(!backend.muted() && !backend.error().isEmpty());
+        backend.clearError();
+        backend.setMuted(true);
+        client.confirm(true);
+        backend.setSpeaker(true);
+        client.confirm(true);
+        QVERIFY(backend.muted() && backend.speaker());
+        backend.callEvent(256, "incoming", "active", {});
+        QCOMPARE(client.controls, 3);
+        QVERIFY(backend.muted() && backend.speaker());
+        backend.callEvent(256, "incoming", "ended", {});
+        QVERIFY(!backend.audioReady() && !backend.muted() && !backend.speaker());
+        backend.setMuted(false);
+        QCOMPARE(client.controls, 3);
+        client.setVoice({});
+        backend.callEvent(256, "outgoing", "active", {});
+        QVERIFY(!backend.audioReady());
+        client.setVoice({256});
+        QVERIFY(backend.audioReady() && !backend.muted() && !backend.speaker());
+    }
+
+    void callControlsFitWithAndWithoutKeypad_data() {
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<QString>("language");
+        QTest::newRow("compact") << QSize(320,480) << QString("tr");
+        QTest::newRow("short") << QSize(390,640) << QString("en");
+        QTest::newRow("D211") << QSize(432,768) << QString("tr");
+        QTest::newRow("large") << QSize(1080,1920) << QString("en");
+    }
+
+    void callControlsFitWithAndWithoutKeypad() {
+        QFETCH(QSize, size);
+        QFETCH(QString, language);
+        QTemporaryDir dir;
+        const auto preview = qEnvironmentVariable("PHONE_CALL_PREVIEWS");
+        if (!preview.isEmpty() && QFile::exists(preview + "/colors.toml")) {
+            QVERIFY(QDir(dir.path()).mkdir("theme"));
+            QVERIFY(QFile::copy(preview + "/colors.toml", dir.path() + "/theme/colors.toml"));
+        }
+        QVERIFY(write(dir.path() + "/language", language.toUtf8()));
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        CallStore store(dir.path() + "/none.sqlite");
+        FakeClient client;
+        Backend backend(&store, &client);
+        ContactBook book(dir.path() + "/contacts");
+        Contact person;
+        person.name = "Deniz Yılmaz";
+        person.phones = {{"cell", "+905555550104"}};
+        QVERIFY(book.save("phone", person));
+        backend.setContactBook(&book);
+        QStringList warnings;
+        QQmlApplicationEngine engine;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(size);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto find = [window](const QString &name) { return item(window->contentItem(), name); };
+        const auto shot = [&](QString tag) {
+            if (!preview.isEmpty())
+                QVERIFY(window->grabWindow().save(preview + "/" + QTest::currentDataTag() + "-" + tag + ".png"));
+        };
+        auto tap = [window](QQuickItem *control) {
+            QVERIFY(control && control->isVisible() && control->isEnabled());
+            QTest::mouseClick(window, Qt::LeftButton, {}, control->mapToScene(control->boundingRect().center()).toPoint());
+        };
+        auto *mute = find("muteToggle"), *speaker = find("speakerToggle"), *pad = find("keypadToggle");
+        auto *status = find("audioStatus"), *hang = find("hangUpButton");
+        QVERIFY(mute && speaker && pad && status && hang);
+        backend.callEvent(256, "incoming", "incoming", "+905555550104");
+        QVERIFY(!mute->isVisible() && !speaker->isVisible());
+        backend.callEvent(256, "incoming", "active", "+905555550104");
+        QVERIFY(!mute->isEnabled() && !speaker->isEnabled());
+        client.setVoice({256});
+        QTRY_VERIFY(mute->mapToScene({}).y() > size.height()/2);
+        shot("active");
+        tap(mute);
+        QCOMPARE(client.controls, 1);
+        QVERIFY(!mute->isEnabled() && !backend.muted());
+        client.confirm(true);
+        tap(speaker);
+        QCOMPARE(client.controls, 2);
+        client.confirm(true);
+        QVERIFY(backend.muted() && backend.speaker());
+        const auto label = language == "tr" ? "Hoparlör  ·  Mikrofon kapalı" : "Speaker  ·  Microphone off";
+        QTRY_COMPARE(status->property("text").toString(), QString::fromUtf8(label));
+        auto bounds = [](QQuickItem *control) { return control->mapRectToScene(control->boundingRect()); };
+        QTRY_VERIFY(bounds(mute).right() < bounds(pad).left());
+        QVERIFY(bounds(pad).right() < bounds(speaker).left());
+        QVERIFY(bounds(hang).bottom() <= size.height());
+        shot("muted");
+        tap(pad);
+        auto *keys = find("callKeypad");
+        QTRY_VERIFY(keys->isVisible() && bounds(keys).top() > 0 && bounds(keys).bottom() < bounds(mute).top());
+        QTRY_VERIFY(qAbs(bounds(item(keys, "key5")).center().x() - size.width()/2) < 2);
+        tap(item(keys, "key5"));
+        QCOMPARE(client.tones, QStringList{"5"});
+        QTRY_VERIFY(bounds(find("sentTones")).bottom() <= bounds(keys).top());
+        QTRY_VERIFY(bounds(mute).bottom() < bounds(hang).top());
+        QVERIFY(bounds(hang).bottom() <= size.height());
+        QVERIFY(bounds(find("callStatus")).top() >= 0);
+        QVERIFY(status->isVisible() && backend.muted());
+        shot("keypad");
+        tap(speaker);
+        client.confirm(true);
+        QVERIFY(backend.muted() && !backend.speaker());
+        tap(mute);
+        client.confirm(true);
+        QVERIFY(!backend.muted() && !backend.speaker());
+        tap(pad);
+        QTRY_VERIFY(!keys->isVisible());
+        QVERIFY(client.dialled.isEmpty());
+        QCOMPARE(client.hangUps, 0);
+        QCOMPARE(client.controls, 4);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    void windowLoadsAndAnswersTheKeyboard() {
+        // A temp language and theme, so the test never depends on the desktop's.
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        CallStore store(makeStore(dir.path(), {{"+905555550101", "incoming", 30, -1}}));
+        FakeClient client;
+        Backend backend(&store, &client);
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        // Typed digits land on the keypad; Enter calls.
+        auto *entry = item(window->contentItem(), "entry");
+        QVERIFY(entry);
+        for (const char c : QByteArray("05555550102"))
+            QTest::keyClick(window, c);
+        QCOMPARE(entry->property("text").toString(), QString("05555550102"));
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(backend.entry(), QString("0555555010"));
+        QTest::keyClick(window, '3');
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(client.dialled, QStringList{"+905555550103"});
+
+        // A key on the screen types too.
+        auto *five = item(window->contentItem(), "key5");
+        QVERIFY(five);
+        QTest::mouseClick(window, Qt::LeftButton, {}, five->mapToScene(QPointF(five->width() / 2, five->height() / 2)).toPoint());
+        QCOMPARE(backend.entry(), QString("5"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(backend.entry(), QString());
+
+        // Tab shows the log.
+        QTest::keyClick(window, Qt::Key_Tab);
+        auto *recents = item(window->contentItem(), "recents");
+        QVERIFY(recents);
+        QTRY_VERIFY(recents->isVisible());
+        QCOMPARE(recents->property("count").toInt(), 1);
+        QTRY_VERIFY(recents->property("currentItem").value<QQuickItem *>());
+        const auto *recent = recents->property("currentItem").value<QQuickItem *>();
+        QTRY_VERIFY(recent->width() > 200 && recent->height() > 50);
+        const QPoint rowCenter = recent->mapToScene(QPointF(recent->width()/4, recent->height()/2)).toPoint();
+        QVERIFY(rowCenter.y() > 72 && rowCenter.y() < 160);
+
+        // An incoming call covers everything; Enter answers.
+        auto *screen = item(window->contentItem(), "callScreen");
+        QVERIFY(screen);
+        QVERIFY(!screen->isVisible());
+        emit client.callStateChanged(7, "incoming", "incoming", "+905555550104");
+        QTRY_VERIFY(screen->isVisible());
+        QVERIFY(item(window->contentItem(), "answerButton")->isVisible());
+        auto *audio = item(window->contentItem(), "audioStatus");
+        QVERIFY(audio && !audio->isVisible());
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(client.answers, 1);
+        emit client.callStateChanged(7, "incoming", "active", "+905555550104");
+        QTRY_VERIFY(!item(window->contentItem(), "answerButton")->isVisible());
+        // A touch over a recent call must never dial through the call screen.
+        QVERIFY(!recents->isEnabled());
+        QTRY_VERIFY(audio->isVisible());
+        QTRY_VERIFY(item(window->contentItem(), "keypadToggle")->mapToScene({}).y() > 300);
+        QTest::mouseClick(window, Qt::LeftButton, {}, rowCenter);
+        QCOMPARE(client.dialled.size(), 1);
+        QTRY_VERIFY(audio->isVisible());
+        QCOMPARE(audio->property("text").toString(), QString("Connecting audio…"));
+        client.setVoice({7});
+        QTRY_COMPARE(audio->property("text").toString(), QString("Earpiece"));
+        client.setVoice({});
+        QTRY_COMPARE(audio->property("text").toString(), QString("Connecting audio…"));
+        // Digits are tones now, and the typed number is untouched.
+        QTest::keyClick(window, '1');
+        QCOMPARE(client.tones, QStringList{"1"});
+        QCOMPARE(backend.entry(), QString());
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(client.hangUps, 1);
+
+        auto *help = window->findChild<QObject *>("help");
+        QTest::keyClick(window, '?');
+        QTRY_VERIFY(help->property("opened").toBool());
+        // A Material popup animates out: `opened` drops at once, `visible` after.
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!help->property("visible").toBool());
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+};
+
+QTEST_MAIN(PhoneTests)
+#include "phone_tests.moc"

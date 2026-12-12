@@ -1,0 +1,37 @@
+name: Build the suite
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed git python base-devel cmake dbus qt6-base qt6-declarative \
+            qt6-svg qt6-imageformats ttf-dejavu alsa-lib libpulse systemd-libs webrtc-audio-processing-1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: OrchardLinux/omarchy-a
+          ref: 738287cfd61f494f6e6ecbc3226464853482ac4d
+          path: fixture
+          persist-credentials: false
+      - name: Test as a desktop user
+        run: |
+          useradd -m tester
+          groupadd other
+          usermod -aG other tester
+          chown -R tester .
+          sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
+          locale-gen
+          su tester -c 'LANG=en_US.UTF-8 ./suite package fixture -j 2 && python3 tests/check_package.py out/*.tar.gz'

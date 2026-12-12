@@ -1,0 +1,107 @@
+# Phone
+
+A Qt 6 dialer and user-session telephony agent for Linux phones. Dial, answer and decline calls, send keypad tones, mute the microphone, use the speaker and view recent calls. Tap a person's name or portrait to see their card. Tap the handset beside a number to call it.
+
+<img src="docs/recents.png" alt="Recent calls with a missed call" width="230"> <img src="docs/contacts.png" alt="Contacts and their phone numbers" width="230"> <img src="docs/keypad.png" alt="Phone keypad" width="230">
+
+<img src="docs/incoming.png" alt="Incoming call from Alice Bennett" width="230"> <img src="docs/call-controls.png" alt="Active call with mute, keypad and speaker buttons" width="230">
+
+The screenshots use a private demo session with the [demo address book](https://github.com/BLTs-Ice/contacts/blob/main/tools/demo.vcf). The call controls use an in-memory audio service.
+
+### Call notifications
+
+<img src="docs/incoming-banner.png" alt="Incoming call notification for Alice Bennett" width="380"> <img src="docs/missed-banner.png" alt="Missed call notification for Ben Carter" width="380">
+
+The incoming banner appears when the call window cannot be shown. An unanswered incoming call produces a missed call notification. Both examples use the Omarchy A banner component with simulated events.
+
+[Contacts](https://github.com/BLTs-Ice/contacts) edits the shared vCards. [Messages](https://github.com/BLTs-Ice/messages) sends and receives SMS through the same agent. Both applications use service interfaces, so they can be installed separately.
+
+## Hardware and network support
+
+The development phone is an iPhone 8 Plus (D211) running Omarchy A with an Intel XMM7480. On that setup the modem service provides mobile data, incoming and outgoing SMS, circuit-switched voice, VoLTE and Wi-Fi Calling. Carrier support, a registered SIM and a compatible audio path are required. This repository contains the client and voice helper. It does not install a kernel, modem service, firmware or carrier credentials.
+
+With both IMS services enabled, the tested service can transfer an active Wi-Fi call to LTE. In the 3G-only test, loss of Wi-Fi ended the call. The dialer never automatically calls the number again. **Emergency calling is unsupported.** Use a separate working phone for emergency calls.
+
+[Configure a provider or add a transport](docs/modems.md) describes both socket layouts and the D-Bus boundary. A different model can supply its own endpoints and audio provider. The iPhone 6 is an example porting target with no hardware validation here.
+
+## Services
+
+- `phone agent` owns `org.omarchy.Phone`, stores history in `~/.local/share/phone/phone.sqlite`, handles ringtones, notifications and SMS acknowledgements, and presents incoming calls.
+- `org.omarchy.PhoneApp.Show` presents the window. `Dial(number)` fills the keypad. `Call(number)` explicitly places a call. Opening a `tel:` link only fills the keypad.
+- The agent and window guard the interval between dial and the first call event. One call is supported at a time. The keypad draft survives a search.
+
+## Call audio
+
+The optional `phone-voice` helper uses the D211 duplex PCM, ALSA and the PipeWire Pulse server. It checks both the current event and the active call ID before connecting the microphone. It releases audio and the sleep inhibitor when a call is held, disconnected or ended. The IMS service supplies a separate media worker.
+
+Each call starts on the earpiece. **Mute** disconnects microphone capture for that call. **Speaker** switches the route without changing the mute state. WebRTC echo cancellation and residual echo suppression run only on the speaker path. Neither saves audio. The hardware test covered 16 kHz in both directions. The 8 and 24 kHz paths have synthetic tests.
+
+The active worker owns `org.omarchy.PhoneVoice.Active`. The window reads `State` on interface `org.omarchy.PhoneVoice` at `/org/omarchy/PhoneVoice`. Only the active Phone window may request `SetMuted` or `SetSpeaker` for the current call ID. An external provider can supply its own voice implementation.
+
+## Build and install
+
+Use a C++17 compiler, CMake 3.21 or newer, Qt 6 with Quick Controls, QML, Network, D-Bus, SVG, image formats, SQLite and Qt Test. The [test workflow](.github/workflows/test.yml) lists the Arch Linux packages.
+
+For the D211 voice helper, add the development files for ALSA, libpulse, libsystemd and webrtc-audio-processing-1. On another device pass `-DPHONE_BUILD_VOICE=OFF` to leave out the PCM helper. The UI and command/event adapter build without these audio libraries.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local" \
+  -DPHONE_USER_UNIT_DIR=share/systemd/user
+cmake --build build -j2
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ctest --test-dir build --output-on-failure
+cmake --install build
+```
+
+After configuring the provider, run `systemctl --user daemon-reload` and `systemctl --user enable --now phone-agent.service`. On a compatible D211 with a matching audio configuration enable `phone-voice.service` too. Both are optional for a UI demo.
+
+For software-rendered labwc sessions, configure with `-DPHONE_DBUS_SOFTWARE=ON` so a D-Bus activation uses the same Qt Quick backend as the home screen.
+
+## Try sample data
+
+Use a temporary home and an isolated session bus for demos. The examples use the +1 country code. No SIM or running modem is required.
+
+```sh
+(
+  dir="$(mktemp -d)"
+  export HOME="$dir" XDG_DATA_HOME="$dir/data" XDG_CONFIG_HOME="$dir/config" XDG_STATE_HOME="$dir/state"
+  export PHONE_COUNTRY_CODE=1 CONTACTS_DIR="$dir/people"
+  mkdir -p "$CONTACTS_DIR"
+  # Optionally import the sample names from a sibling Contacts checkout.
+  if [ -x ../contacts/build/contacts ]; then ../contacts/build/contacts import ../contacts/tools/demo.vcf; fi
+  tools/demo-store "$dir/demo.sqlite"
+  PHONE_STORE="$dir/demo.sqlite" dbus-run-session --config-file=tools/demo-bus.conf -- ./build/phone
+)
+```
+
+## Language and appearance
+
+[English](src/i18n/en.json) and [Turkish](src/i18n/tr.json) are embedded in the app. The language follows `~/.config/omarchy/language`. English is the fallback. For a new language, add the translated JSON next to these files and register it in [resources.qrc](src/resources.qrc). Preserve placeholders and plural categories. Run the catalog tests before submitting a change.
+
+All three apps honor `PHONE_COUNTRY_CODE`. A Turkish system locale or the value `90` enables Turkish national number formatting. In other regions national numbers pass through as dialled. An explicit international prefix is preserved. Use the same setting for the agent and all three apps.
+
+Omarchy A packages can set `-DOMARCHY_ICON_SETS=ON` when configuring CMake with the system prefix. This installs theme templates in the Papercraft and Arcade sets. The Original set uses the standard hicolor SVG. For an existing per-user installation, use the [theme icon helper](https://github.com/BLTs-Ice/phone/blob/main/tools/theme-icons) from Phone.
+
+The [icon template](share/phone.svg.tpl) follows the Omarchy palette. A package can place it at `$OMARCHY_PATH/icons/papercraft/phone.svg.tpl` and in the corresponding Arcade directory. Per-user overrides live in `~/.config/omarchy/icons/<set>/`. Omarchy leaves an existing user SVG in place. Keep a backup of the stock [SVG](share/phone.svg) when converting a local installation. Reinstalling Phone preserves an existing theme link.
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| `0`–`9`, `*`, `#`, `+` | Type a number, or send a tone in a call |
+| `Backspace` | Delete the last digit |
+| `Enter` | Call the number, or answer a ringing call |
+| `Ctrl+Enter` | Hang up, or decline |
+| `Tab`, `Shift+Tab` | Move forward or back through Recents, Contacts and Keypad |
+| `Esc` | Clear the keypad number or the focused contact search |
+| `?`, `F1` | Show or hide the shortcuts |
+| `Q`, `Ctrl+Q` | Quit |
+
+## License
+
+[MIT](LICENSE).
+
+## Per-user theme icons
+
+After installing one or more apps into `~/.local`, run `tools/theme-icons install` as the desktop user in Omarchy A. The helper checks each installed stock SVG, saves a backup in the user's local state directory, and registers the templates with the native theme renderer. It refuses to replace personal icons. Theme changes continue to work without a background process.
+
+Use the backup directory printed by the command. Run its `theme-icons check` to verify the current installation or `theme-icons restore` to restore the previous icons. If you have edited the registered icons, save your changes first. The helper stops if an icon differs from the expected version.

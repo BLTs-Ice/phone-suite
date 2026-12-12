@@ -1,0 +1,7 @@
+{
+  "name": "iPhone 6",
+  "compatible": [
+    "apple,n61"
+  ],
+  "provider": "external"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "iPad 4 (Wi-Fi)",
+  "compatible": [
+    "apple,p101ap"
+  ],
+  "provider": "none"
+}

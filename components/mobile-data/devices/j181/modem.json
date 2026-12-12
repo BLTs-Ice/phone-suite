@@ -1,0 +1,7 @@
+{
+  "name": "iPad (Wi-Fi, 9th generation)",
+  "compatible": [
+    "apple,j181"
+  ],
+  "provider": "none"
+}

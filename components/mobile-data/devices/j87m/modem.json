@@ -1,0 +1,7 @@
+{
+  "name": "iPad mini 3 (China)",
+  "compatible": [
+    "apple,j87m"
+  ],
+  "provider": "external"
+}

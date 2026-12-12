@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Contacts
+Name[tr]=Kişiler
+Comment=Keep the phone's contacts, and call or text them
+Comment[tr]=Telefonun kişilerini tut, onları ara ya da mesaj yaz
+Exec=contacts %f
+Icon=contacts
+Terminal=false
+Categories=Office;ContactManagement;
+MimeType=text/vcard;text/x-vcard;
+StartupWMClass=contacts

@@ -1,0 +1,7 @@
+{
+  "name": "iPhone 11 Pro",
+  "compatible": [
+    "apple,d421"
+  ],
+  "provider": "external"
+}

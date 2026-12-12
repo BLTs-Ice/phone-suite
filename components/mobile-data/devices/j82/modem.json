@@ -1,0 +1,7 @@
+{
+  "name": "iPad Air 2 (Cellular)",
+  "compatible": [
+    "apple,j82"
+  ],
+  "provider": "external"
+}

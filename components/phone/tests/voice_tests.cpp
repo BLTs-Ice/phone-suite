@@ -1,0 +1,343 @@
+#include "callgate.h"
+#include "signalpath.h"
+#ifdef PHONE_CALL_AUDIO
+#include "callpath.h"
+#include "residualecho.h"
+#include <random>
+#endif
+
+#include <QtTest>
+
+namespace {
+QJsonObject eventFor(int id, const QString &state) {
+    return {{"id", id}, {"state", state}};
+}
+
+QJsonObject statusFor(int id, const QString &state) {
+    return {{"call_id", id}, {"call", state}};
+}
+} // namespace
+
+class VoiceTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void selectsTheWireRateAfterDmaStarts() {
+        for (int rate : {8000, 16000, 24000}) {
+            Voice::Clock clock;
+            QCOMPARE(clock.observe(100, 0), 0);
+            QCOMPARE(clock.observe(400, 320), 0);
+            QCOMPARE(clock.observe(410, 320), 0);
+            QCOMPARE(clock.observe(560, 320 + rate * 160 / 1000), rate);
+        }
+        Voice::Clock stalled;
+        QCOMPARE(stalled.observe(100, 320), 0);
+        QCOMPARE(stalled.observe(720, 320), -1);
+    }
+
+    void microphoneUsesBothSlotsAndTheEarpieceOnlyUsesRight() {
+        int16_t frame[2]{};
+        for (int x : {0, -32768, 42, 32767}) {
+            Voice::modemFrame(frame, int16_t(x));
+            QCOMPARE(frame[0], x);
+            QCOMPARE(frame[1], x);
+            Voice::playbackFrame(frame, int16_t(x), false);
+            QCOMPARE(frame[0], 0);
+            QCOMPARE(frame[1], x);
+            Voice::playbackFrame(frame, int16_t(x), true);
+            QCOMPARE(frame[0], x);
+            QCOMPARE(frame[1], 0);
+        }
+    }
+
+#ifdef PHONE_CALL_AUDIO
+    void muteDiscardsSpeechAndSurvivesReopen() {
+        for (const int hz : {8000, 16000, 24000}) {
+            Voice::Mode mode;
+            Voice::CallPath path(hz, mode);
+            const int16_t talk[] = {2240, -2201, 2300};
+            path.record(talk, 3);
+            path.primed = true;
+            QVERIFY(path.speech.peek(0));
+            path.change({true, false});
+            QVERIFY(!path.primed);
+            QCOMPARE(path.speech.size(), 0U);
+            path.change({true, true});
+            path.record(talk, 3);
+            QVERIFY(mode.speaker && mode.muted);
+            QCOMPARE(path.speech.size(), 0U);
+            Voice::CallPath retry(hz, mode);
+            int16_t stereo[2]{};
+            retry.listen(3100);
+            retry.render(stereo);
+            QVERIFY(stereo[0] && !stereo[1]);
+            retry.record(talk, 3);
+            QCOMPARE(retry.speech.size(), 0U);
+            retry.change({false, true});
+            // A partial 10 ms frame must never cross a mute boundary.
+            retry.record(talk, 3);
+            retry.change({true, true});
+            retry.change({false, false});
+            int16_t zero[16]{};
+            retry.record(zero, 16);
+            for (int i = 0; i < 16; ++i)
+                QCOMPARE(retry.speech.pop(), 0);
+            retry.record(talk, 3);
+            QVERIFY(retry.speech.peek(0));
+            retry.listen(-3200);
+            retry.render(stereo);
+            QVERIFY(!stereo[0] && stereo[1]);
+        }
+    }
+
+    void speakerGainNeverReachesTheEarpiece() {
+        for (const int hz : {8000, 16000, 24000}) {
+            Voice::Mode mode;
+            Voice::CallPath path(hz, mode);
+            int16_t pair[2];
+            path.change({true, true});
+            for (int i = 0; i < hz/10; ++i) {
+                path.listening.push(9000);
+                path.render(pair);
+                QVERIFY(pair[0] >= 9000 && pair[0] <= 30000);
+                if (!i) QVERIFY(pair[0] < 9050);
+                QCOMPARE(pair[1], 0);
+            }
+            QCOMPARE(pair[0], 30000);
+            path.listening.push(-9000);
+            path.listening.push(9000);
+            path.change({false, true});
+            path.render(pair);
+            QCOMPARE(pair[0], -30000);
+            path.change({false, false});
+            path.render(pair);
+            QCOMPARE(pair[0], 0);
+            QCOMPARE(pair[1], 9000);
+            path.change({true, true});
+            for (int i = 0; i < hz/10; ++i) {
+                path.listening.push(4000);
+                path.render(pair);
+            }
+            QCOMPARE(pair[0], 17800);
+            QCOMPARE(pair[1], 0);
+            // Alternating strong and quiet speech stays inside the ceiling.
+            for (int i = 0; i < hz; ++i) {
+                path.listening.push(int16_t((i % 50 < 10 ? 9000 : 4000) * std::sin(i*.31)));
+                path.render(pair);
+                QVERIFY(std::abs(pair[0]) <= 30000);
+                QCOMPARE(pair[1], 0);
+            }
+        }
+    }
+
+    void speakerRejectsDelayedEchoAndKeepsNearSpeech() {
+        for (const int hz : {8000, 16000, 24000}) {
+            Voice::Mode mode{false, true};
+            Voice::CallPath path(hz, mode);
+            path.setDelay(60);
+            const int n = hz / 100;
+            std::vector<int16_t> history(6*n);
+            std::minstd_rand random(23456);
+            double echo = 0, input = 0, speech = 0;
+            for (int frame = 0; frame < 600; ++frame) {
+                std::vector<int16_t> mic(n);
+                for (int j = 0; j < n; ++j) {
+                    // A known reflected signal and, later, a different voice.
+                    int16_t pair[2];
+                    const int index = frame*n+j;
+                    path.listen(frame < 430 ? int(random()%1801) - 900 : 0);
+                    path.render(pair);
+                    QCOMPARE(pair[1], 0);
+                    mic[j] = history[index % history.size()] / 3;
+                    history[index % history.size()] = pair[0];
+                    if (frame >= 460)
+                        mic[j] += int16_t(2800*std::sin(2*M_PI*index*(600 + frame%7)/hz));
+                    if (frame >= 250 && frame < 430)
+                        input += double(mic[j])*mic[j];
+                }
+                path.record(mic.data(), n);
+                QCOMPARE(path.speech.size(), size_t(n));
+                for (int j = 0; j < n; ++j) {
+                    const double sample = path.speech.pop();
+                    if (frame >= 250 && frame < 430)
+                        echo += sample*sample;
+                    if (frame >= 510)
+                        speech += sample*sample;
+                }
+            }
+            qInfo("speaker %d Hz: echo reduction %.1f dB, local RMS %.0f", hz,
+                  10*std::log10(input/std::max(1., echo)), std::sqrt(speech/(90*n)));
+            QVERIFY(echo < input/10.);
+            QVERIFY(speech > 90.*n*300*300);
+        }
+    }
+
+    void speakerRejectsDistortedEchoWhenDelayChanges() {
+        for (const int hz : {8000, 16000, 24000}) {
+            Voice::Mode mode{false, true};
+            Voice::CallPath path(hz, mode);
+            path.setDelay(60); // different from the actual acoustic path
+            const int n = hz / 100;
+            std::vector<int16_t> history(5 * hz), mic(n);
+            std::minstd_rand rng(12579);
+            auto noise = [&]() { return (int(rng() % 20001) - 10000) * .0001; };
+            double raw[2]{}, sent[2]{};
+            for (int f = 0; f < 400; ++f) {
+                const int phase = f >= 220;
+                const int delay = hz * (phase ? 140 : 116) / 1000 + 3;
+                for (int i = 0; i < n; ++i) {
+                    int j = hz + f * n + i;
+                    double t = double(j) / hz;
+                    const double pitch = 2*M_PI*169*t + 4*std::sin(2*M_PI*1.3*t+1)
+                                       + 5*std::sin(2*M_PI*4*t+1);
+                    const double level = .2 + .8*std::pow(std::abs(std::sin(2*M_PI*3*t+1)), 1.2);
+                    const double sample = f % 90 < 74 ? level * (.5*std::sin(2*pitch)
+                        + .7*std::sin(4*pitch+1) + .45*std::sin(6*pitch)
+                        + .3*std::sin(8*pitch) + .14*std::sin(11*pitch) + .1*noise()) : 0.;
+                    int16_t pair[2];
+                    path.listen(int16_t(3600 * sample));
+                    path.render(pair);
+                    history[j] = pair[0];
+                    // A nonlinear loudspeaker with three room reflections.
+                    j -= delay;
+                    double echo = .27*history[j] - .15*history[j-hz/500-1]
+                                + .11*history[j-hz*21/1000] + .052*history[j-hz*55/1000];
+                    mic[i] = int16_t(std::round(5700*std::tanh(echo/3600.) + 28*noise()));
+                    raw[phase] += double(mic[i])*mic[i];
+                }
+                path.record(mic.data(), n/3);
+                path.record(mic.data()+n/3, n-n/3);
+                QCOMPARE(path.speech.size(), size_t(n));
+                for (int i = 0; i < n; ++i) {
+                    double v = path.speech.pop();
+                    sent[phase] += v*v;
+                }
+            }
+            for (int j : {0, 1}) {
+                qInfo("speaker %d Hz, %d ms: %.1f dB rejection", hz, j ? 140 : 116,
+                      10*std::log10(raw[j]/std::max(1., sent[j])));
+                QVERIFY(raw[j] > 0. && sent[j] < raw[j] / 30.);
+            }
+        }
+    }
+
+    void residualFilterPreservesIndependentSpeechAndReleasesAfterUnderrun() {
+        for (const int hz : {8000, 16000, 24000}) {
+            Voice::ResidualEcho filter(hz);
+            const int n = hz / 100;
+            std::vector<float> block(n);
+            double power[3]{};
+            for (int f = 0; f < 90; ++f) {
+                for (int i = 0; i < n; ++i) {
+                    const double t = double(f*n+i) / hz;
+                    if (f < 60)
+                        filter.render(int16_t(22000 * std::sin(2*M_PI*510*t)));
+                    // A second talker, then an inverted echo, then the speaker stops.
+                    block[i] = -.1f * std::sin(2*M_PI*(f < 30 ? 920 : 510)*t);
+                }
+                filter.analyze(block.data(), block.size());
+                for (auto v : block) {
+                    const double y = filter.apply(int16_t(v*32768));
+                    if (f % 30 >= 10)
+                        power[f/30] += y*y;
+                }
+            }
+            const double expected = 20*n*3276.8*3276.8/2;
+            QVERIFY(power[0] > expected*.98);
+            QVERIFY(power[1] < expected*.01);
+            QVERIFY(power[2] > expected*.98);
+        }
+    }
+#endif
+
+    void needsBothAnEventAndTheMatchingSnapshot() {
+        Voice::CallGate gate;
+        auto active = statusFor(7, "active");
+        gate.event(eventFor(7, "active"));
+        QCOMPARE(gate.selected(active), -1);
+        gate.connected(true);
+        QCOMPARE(gate.selected(active), -1);
+        for (const auto &state : {"incoming", "dialing", "alerting", "connecting", "held", "ending", "ended"}) {
+            gate.event(eventFor(7, state));
+            QCOMPARE(gate.selected(active), -1);
+        }
+        gate.event(eventFor(7, "active"));
+        QCOMPARE(gate.selected(statusFor(8, "active")), -1);
+        QCOMPARE(gate.selected({}), -1);
+        QCOMPARE(gate.selected(statusFor(7, "held")), -1);
+        QCOMPARE(gate.selected(active), 7);
+        gate.event(eventFor(7, "held"));
+        QCOMPARE(gate.selected(active), -1);
+        gate.event(eventFor(7, "active"));
+        QCOMPARE(gate.selected(active), 7);
+        gate.event(eventFor(7, "ending"));
+        QCOMPARE(gate.selected(active), -1);
+        QVERIFY(!gate.pending());
+    }
+
+    void disconnectClearsEarlierEvents() {
+        Voice::CallGate gate;
+        gate.connected(true);
+        gate.event(eventFor(1, "active"));
+        gate.event(eventFor(2, "incoming"));
+        QCOMPARE(gate.selected(statusFor(2, "incoming")), -1);
+        QCOMPARE(gate.selected(statusFor(1, "active")), 1);
+        gate.connected(false);
+        QCOMPARE(gate.selected(statusFor(1, "active")), -1);
+        gate.connected(true);
+        QCOMPARE(gate.selected(statusFor(1, "active")), -1);
+        gate.event(eventFor(256, "active"));
+        gate.event(eventFor(-1, "active"));
+        gate.event({{"id", "7"}, {"state", "active"}});
+        QVERIFY(!gate.pending());
+    }
+
+    void fifoPreservesPartialWritesAndNeverReplaysOldSpeech() {
+        Voice::Fifo<5> queue;
+        QCOMPARE(queue.pop(), 0);
+        for (int i = 1; i <= 5; ++i)
+            queue.push(i);
+        QCOMPARE(queue.pop(), 1);
+        QCOMPARE(queue.pop(), 2);
+        queue.push(6);
+        queue.push(7);
+        queue.push(8);
+        QCOMPARE(queue.lost(), 1U);
+        QCOMPARE(queue.peek(0), 4);
+        QCOMPARE(queue.peek(4), 8);
+        QCOMPARE(queue.peek(5), 0);
+        for (int i = 4; i <= 8; ++i)
+            QCOMPARE(queue.pop(), i);
+        queue.push(11);
+        queue.clear();
+        QCOMPARE(queue.pop(), 0);
+    }
+
+    void receiverProtectsTheSmallSpeakerAndPassesSpeech() {
+        auto gain = [](int hz) {
+            Voice::Receiver receiver(16000);
+            double power = 0.;
+            for (int i = 0; i < 16000; ++i) {
+                const auto y = receiver(std::sin(2. * 3.141592653589793 * i * hz / 16000));
+                if (i >= 8000)
+                    power += y * y;
+            }
+            return std::sqrt(power / 4000.);
+        };
+        QVERIFY(gain(80) < .08);
+        QVERIFY(gain(650) > .8);
+        QVERIFY(gain(1200) > .75);
+        QVERIFY(gain(6200) < .75);
+        Voice::Level ear(8., 9000., 16000);
+        Voice::Level mic(2.5, 12500., 16000);
+        for (int i = -65536; i <= 65536; ++i) {
+            QVERIFY(std::abs(ear(i)) <= 9000);
+            QVERIFY(std::abs(mic(i)) <= 12500);
+        }
+        QCOMPARE(ear(0), 0);
+        QCOMPARE(mic(0), 0);
+    }
+};
+
+QTEST_GUILESS_MAIN(VoiceTests)
+#include "voice_tests.moc"

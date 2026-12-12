@@ -1,0 +1,7 @@
+{
+  "name": "iPad mini 5 (Cellular)",
+  "compatible": [
+    "apple,j211"
+  ],
+  "provider": "external"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "iPad Air (China)",
+  "compatible": [
+    "apple,j73"
+  ],
+  "provider": "external"
+}

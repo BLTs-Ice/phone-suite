@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""Exercise the real page and its switches offscreen. No shell or modem IPC."""
+import json
+from devices import generate
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
+
+ROOT=Path(__file__).resolve().parent
+PANEL=ROOT/"cellular"
+UI=Path(os.environ.get("OMARCHY_SHELL", "/usr/share/omarchy/shell"))/"Ui"
+QT=Path("/usr/lib/qt6/bin")
+
+
+def module(root,name,parts):
+    target=root/name.replace(".","/")
+    target.mkdir(parents=True)
+    lines=["module "+name]
+    for key,src in parts.items():
+        path=target/(key+".qml")
+        mode=""
+        if isinstance(src,Path):
+            shutil.copyfile(src,path)
+        else:
+            if src.startswith("!"):
+                mode="singleton "
+                src=src[1:]
+            path.write_text(("pragma Singleton\n" if mode else "")+"import QtQuick\n"+src+"\n")
+        lines.append(mode+key+" 1.0 "+path.name)
+    (target/"qmldir").write_text("\n".join(lines)+"\n")
+
+
+def main(work):
+    for name in ("Panel","Status","BarSignal","SignalIcon"):
+        subprocess.run([QT/"qmlformat",PANEL/(name+".qml")],check=True,
+                       stdout=subprocess.DEVNULL,timeout=5)
+    locales=[json.loads((PANEL/("i18n/"+lang+".json")).read_text()) for lang in ("en","tr")]
+    assert locales[0].keys()==locales[1].keys()
+    shutil.copytree(PANEL,work/"page")
+    generate(work/"page/Devices.js")
+    module(work,"Quickshell",{
+        "Quickshell":"""!QtObject {
+          property var sent: []
+          property string state: "{}"
+          property string board: "apple,d211"
+          function execDetached(args) { sent = sent.concat([args.join(" ")]) }
+        }"""})
+    module(work,"qs.Commons",{
+        "WatchedFile":"""import Quickshell
+           QtObject { property string path; property string text: path.includes("compatible") ? Quickshell.board : Quickshell.state
+                      function reread() {} }""",
+        "Style":"""!QtObject {
+          readonly property int cornerRadius: 6
+          readonly property int normalBorderWidth: 1
+          readonly property bool reduceMotion: true
+          readonly property var easeOut: [0,0,0.2,1,1,1]
+          readonly property var font: ({family:"sans-serif",icon:16,caption:12,bodySmall:14,subtitle:15,
+                                        title:19,body:16,display:23})
+          readonly property var spacing: ({xs:3,huge:14,rowPaddingX:10,controlHeight:42,
+                                           controlPaddingX:12,controlPaddingY:8,controlGap:8})
+          function space(n) { return n }
+          function duration(n) { return 0 }
+          function controlFill() { return "#252525" }
+          function normalFillFor() { return "#363636" }
+          function selectedFillFor() { return "#334675" }
+          function hoverFillFor() { return "#3e4866" }
+          function focusFillFor() { return "#424766" }
+          function pressedFillFor() { return "#384263" }
+          function selectedStateColor() { return "white" }
+        }""",
+        "I18n":"""!QtObject { property bool rightToLeft: false
+                               function formatNumber(n) { return String(n) } }""",
+        "Color":"""!QtObject { property color foreground: "#a9b1d6"; property color accent: "#7aa2f7"
+                   property color urgent: "#f7768e"
+                   property var tooltip: ({background:"#1a1b26",text:"#a9b1d6",border:"#414868"}) }""",
+        "Border":"""!QtObject {
+          function none() { return ({width:0}) }
+          function controlSpec(kind) { return ({width:1,color:kind === "normal" ? "#515971" : "#7aa2f7"}) }
+          function localOrSurfaceSpec() { return none() }
+          function controlHasWidth() { return true }
+          function top(s) { return s.width || 0 }
+          function left(s) { return top(s) }
+          function right(s) { return top(s) }
+          function bottom(s) { return top(s) }
+          function needsOverlay() { return false }
+          function canUseNative() { return true }
+          function color(s) { return s.color || "transparent" }
+          function uniformWidth(s) { return top(s) }
+        }""",
+        "Translations":"""QtObject { property url directory
+          readonly property var labels: ("""+json.dumps(locales[0])+""")
+          function t(key, fallback) { return labels[key] || fallback || key }
+        }""",
+    })
+    module(work,"qs.Ui",{
+        "Panel":"""Item {
+           property string moduleName
+           property bool manageIpc
+           property QtObject bar: QtObject { property color foreground: "#a9b1d6"; property string fontFamily: "sans" }
+           function close() {}
+        }""",
+        "PanelKeyCatcher":UI/"PanelKeyCatcher.qml",
+        "ToggleSwitch":UI/"ToggleSwitch.qml",
+        "Toggle":UI/"Toggle.qml",
+        "PanelSectionHeader":UI/"PanelSectionHeader.qml",
+        "PanelSeparator":UI/"PanelSeparator.qml",
+        "Button":UI/"Button.qml",
+        "BorderSurface":UI/"BorderSurface.qml",
+        "BorderOverlay":'Item { property var borderSpec; property real radius }'
+    })
+
+    (work/"tst_page.qml").write_text("""import QtQuick
+import QtTest
+import Quickshell
+import "page" as Phone
+
+Rectangle {
+    color: "#1a1b26"
+    width: 346; height: 620
+    Phone.Panel { id: panel }
+    Loader { id: page; anchors.fill: parent; sourceComponent: panel.pageContent }
+    TestCase {
+        name: "ImsPanel"
+        when: windowShown && page.status === Loader.Ready
+        property var volte
+        property var wifi
+        function setState(options) {
+            Quickshell.state = JSON.stringify(Object.assign({ims_supported: true, ims: "wificalling",
+                ims_volte:true, ims_wifi:true, call:"idle", hardware:true, modem:true, registered:true,
+                data:true, data_wanted:true, max:"4g", rat:"4G", reachable:true}, options))
+            wait(40)
+        }
+        function init() {
+            Quickshell.board = "apple,d211"
+            setState({})
+            panel.cursor = -1
+            volte = findChild(page.item,"imsVolte")
+            wifi = findChild(page.item,"imsWifi")
+            verify(volte && wifi)
+            Quickshell.sent = []
+        }
+        function test_stable() {
+            setState({ims_supported:false})
+            verify(!volte.visible && !wifi.visible)
+            compare(panel.generationIndex,1)
+            page.item.tabRequested(1)
+            compare(panel.cursor,0)
+            page.item.tabRequested(1)
+            page.item.activateRequested(0)
+            compare(Quickshell.sent.length,0)
+        }
+        function test_buttons() {
+            const buttons = ["2g","3g","4g"].map(mode => findChild(page.item,"network"+mode))
+            for (let i = 0; i < 3; ++i) {
+                const b = buttons[i]
+                verify(b && b.visible && b.enabled && b.bordered && b.border.width > 0)
+                compare(b.text, (i+2)+"G")
+                compare(b.active, i === 2)
+                verify(b.height > 30 && b.width > 80)
+                compare(b.width, buttons[0].width)
+                if (i) fuzzyCompare(b.x - buttons[i-1].x - b.width,6,0.01)
+            }
+            fuzzyCompare(buttons[2].x+buttons[2].width,page.width,0.01)
+            mouseMove(buttons[2])
+            mouseClick(buttons[2])
+            compare(Quickshell.sent.length,0)
+            mouseMove(buttons[1])
+            mouseClick(buttons[1])
+            compare(Quickshell.sent,["/usr/local/bin/cellular max 3g"])
+            verify(buttons[2].active) // the modem acknowledges separately
+            setState({max:"3g"})
+            verify(buttons[1].active && !buttons[2].active)
+            mouseMove(buttons[0])
+            mouseClick(buttons[0])
+            compare(Quickshell.sent[1],"/usr/local/bin/cellular max 2g")
+            setState({max:"2g"})
+            mouseMove(buttons[2])
+            mouseClick(buttons[2])
+            compare(Quickshell.sent[2],"/usr/local/bin/cellular max 4g")
+            setState({max:"custom"})
+            verify(buttons.every(b => !b.active))
+        }
+        function test_navigation() {
+            panel.cursor = panel.generationIndex
+            page.item.moveRequested(-1,0)
+            compare(Quickshell.sent.length,0)
+            const three = findChild(page.item,"network3g")
+            verify(three.hasCursor && !three.active)
+            page.item.activateRequested(0)
+            compare(Quickshell.sent,["/usr/local/bin/cellular max 3g"])
+            setState({busy:"switching"})
+            verify(!three.enabled)
+            page.item.activateRequested(0)
+            setState({hardware:false})
+            verify(!findChild(page.item,"network3g"))
+            page.item.activateRequested(0)
+            compare(Quickshell.sent.length,1)
+        }
+        function test_phone() {
+            verify(volte.visible && wifi.visible && wifi.enabled && wifi.checked && volte.checked)
+            compare(wifi.description,"Ready for calls")
+            compare(volte.description,"Wi‑Fi preferred")
+            compare(wifi.label,"Wi‑Fi Calling")
+            verify(wifi.height >= 48 && wifi.width === page.width)
+            verify(wifi.y >= volte.height)
+            mouseClick(wifi, 18, wifi.height/2)
+            tryCompare(Quickshell,"sent",["/usr/local/bin/cellular ims wifi off"])
+            mouseClick(wifi, 18, wifi.height/2)
+            compare(Quickshell.sent.length,1)
+            setState({ims_wifi:false,ims:"volte"})
+            compare(wifi.description,"Off")
+            compare(volte.description,"Ready for calls")
+            panel.cursor = 0
+            page.item.tabRequested(1)
+            compare(panel.cursor,1)
+            page.item.activateRequested(0)
+            compare(Quickshell.sent[1],"/usr/local/bin/cellular ims volte off")
+            setState({ims_wifi:false,ims_volte:false,ims:""})
+            page.item.moveRequested(0,1)
+            page.item.activateRequested(0)
+            compare(Quickshell.sent[2],"/usr/local/bin/cellular ims wifi on")
+            setState({ims:"",ims_pending:"wificalling"})
+            compare(wifi.description,"Connecting")
+            setState({ims:"",ims_blocked:["wificalling"]})
+            verify(wifi.description.startsWith("Registration paused"))
+            page.item.tabRequested(1)
+            compare(panel.cursor,3)
+        }
+        function test_no_lte() {
+            Quickshell.board = "apple,n71\\x00apple,s8000\\x00"
+            setState({capabilities:{networks:["3g","2g","2g"],volte:true,wifi_calling:false},
+                      max:"3g",rat:"3G"})
+            verify(!volte.visible && !wifi.visible)
+            compare(panel.generationIndex,1)
+            const two = findChild(page.item,"network2g")
+            const three = findChild(page.item,"network3g")
+            verify(two && three && three.active)
+            verify(!findChild(page.item,"network4g"))
+            compare(two.width, three.width)
+            verify(two.width > 150)
+            panel.cursor = 1
+            page.item.moveRequested(1,0)
+            page.item.activateRequested(0)
+            compare(Quickshell.sent.length,0)
+            mouseClick(two)
+            compare(Quickshell.sent,["/usr/bin/cellular max 2g"])
+        }
+        function test_wifi_only() {
+            Quickshell.board = "apple,n61"
+            setState({capabilities:{networks:["2g","3g"],volte:false,wifi_calling:true},
+                      ims_wifi:false,ims:"",max:"2g",rat:"2G"})
+            verify(wifi.visible && !volte.visible)
+            compare(panel.wifiIndex,1)
+            compare(panel.generationIndex,2)
+            panel.cursor = 0
+            page.item.tabRequested(1)
+            page.item.activateRequested(0)
+            compare(Quickshell.sent,["/usr/bin/cellular ims wifi on"])
+            setState({capabilities:{networks:["2g","3g"],wifi_calling:true},ims_wifi:true})
+        }
+        function test_lte_only() {
+            // 3G coverage and a 3G limit do not remove hardware capabilities.
+            setState({capabilities:{networks:["2g","3g","4g"],volte:true,wifi_calling:false},
+                      rat:"3G",max:"3g",ims_volte:false,ims:""})
+            verify(volte.visible && !wifi.visible)
+            verify(findChild(page.item,"network4g"))
+            compare(panel.generationIndex,2)
+            panel.cursor = 1
+            page.item.activateRequested(0)
+            compare(Quickshell.sent,["/usr/local/bin/cellular ims volte on"])
+            setState({ims_volte:true})
+        }
+        function test_unknown() {
+            Quickshell.board = "apple,n71m"
+            setState({})
+            verify(!wifi.visible && !volte.visible)
+            compare(panel.lastIndex,0)
+            verify(!findChild(page.item,"network4g"))
+            Quickshell.board = "apple,unlisted"
+            setState({capabilities:{networks:["4g"],volte:true,wifi_calling:true}})
+            verify(!wifi.visible && !volte.visible)
+            panel.cursor = 0
+            page.item.activateRequested(0)
+            compare(Quickshell.sent.length,0)
+        }
+        function test_capability_changes() {
+            panel.cursor = 3
+            setState({capabilities:{networks:["2g","5g"],volte:false,wifi_calling:false}})
+            compare(panel.cursor,-1)
+            verify(findChild(page.item,"network2g"))
+            verify(!findChild(page.item,"network5g"))
+            verify(!findChild(page.item,"network3g"))
+            setState({capabilities:{networks:"3g",volte:"true",wifi_calling:1}})
+            compare(panel.lastIndex,0)
+            page.item.tabRequested(1)
+            compare(panel.cursor,0)
+        }
+        function test_active() {
+            setState({call:"active",ims_call:"wificalling"})
+            compare(wifi.description,"In use for this call")
+            verify(!wifi.enabled && !volte.enabled)
+            const two = findChild(page.item,"network2g")
+            verify(!two.enabled)
+            mouseClick(two)
+            for (let i=0; i<4; i++) {
+                panel.cursor = i
+                page.item.activateRequested(0)
+                page.item.moveRequested(-1,0)
+            }
+            compare(Quickshell.sent.length,0)
+        }
+    }
+}
+""")
+    subprocess.run([QT/"qmltestrunner","-input",work,"-import",work],cwd=work,
+                   env={**os.environ,"QT_QPA_PLATFORM":"offscreen","QT_QUICK_BACKEND":"software",
+                        "QML_DISABLE_DISK_CACHE":"1"},check=True,timeout=12)
+
+
+with tempfile.TemporaryDirectory(prefix="d211-panel-") as tmp:
+    main(Path(tmp))

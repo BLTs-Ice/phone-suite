@@ -1,0 +1,7 @@
+{
+  "name": "iPad mini 1 (Wi-Fi)",
+  "compatible": [
+    "apple,p105ap"
+  ],
+  "provider": "none"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "iPad Pro (10.5-inch, Wi-Fi)",
+  "compatible": [
+    "apple,j207"
+  ],
+  "provider": "none"
+}

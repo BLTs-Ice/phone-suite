@@ -1,0 +1,7 @@
+{
+  "name": "iPad Pro (10.5-inch, Cellular)",
+  "compatible": [
+    "apple,j208"
+  ],
+  "provider": "external"
+}

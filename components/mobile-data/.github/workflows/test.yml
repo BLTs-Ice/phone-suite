@@ -1,0 +1,34 @@
+name: Test mobile data
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  panel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    container: archlinux:latest
+    steps:
+      - name: Install test tools
+        run: pacman -Syu --needed --noconfirm git python qt6-base qt6-declarative ttf-dejavu
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: OrchardLinux/omarchy-a
+          ref: 738287cfd61f494f6e6ecbc3226464853482ac4d
+          path: fixture
+          persist-credentials: false
+      - name: Test profiles and integration
+        run: |
+          python3 -m unittest -v
+          python3 shell-patch.py --check fixture
+          python3 shell-patch.py fixture
+          python3 shell-patch.py fixture
+      - name: Exercise the panel offscreen
+        run: OMARCHY_SHELL="$PWD/fixture/desktop/shell/shell" python3 test-panel

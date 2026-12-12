@@ -1,0 +1,6 @@
+/build/
+build-device/
+build-phone/
+/build-*/
+*.sqlite*
+__pycache__/

@@ -1,0 +1,7 @@
+{
+  "name": "iPhone 6s (S8003)",
+  "compatible": [
+    "apple,n71m"
+  ],
+  "provider": "external"
+}

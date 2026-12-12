@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.omarchy.PhoneApp
+Exec=@PHONE_DBUS_EXEC@

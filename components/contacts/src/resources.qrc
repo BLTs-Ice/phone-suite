@@ -1,0 +1,20 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="Avatar.qml">Avatar.qml</file>
+        <file alias="Banner.qml">Banner.qml</file>
+        <file alias="ContactDetails.qml">ContactDetails.qml</file>
+        <file alias="ContactEditor.qml">ContactEditor.qml</file>
+        <file alias="PhotoPicker.qml">PhotoPicker.qml</file>
+        <file alias="ContactRow.qml">ContactRow.qml</file>
+        <file alias="EntryList.qml">EntryList.qml</file>
+        <file alias="FlatField.qml">FlatField.qml</file>
+        <file alias="GlyphButton.qml">GlyphButton.qml</file>
+        <file alias="GlyphLabel.qml">GlyphLabel.qml</file>
+        <file alias="InfoRow.qml">InfoRow.qml</file>
+        <file alias="SectionLabel.qml">SectionLabel.qml</file>
+        <file alias="contacts.svg">../share/contacts.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/tr.json">i18n/tr.json</file>
+    </qresource>
+</RCC>

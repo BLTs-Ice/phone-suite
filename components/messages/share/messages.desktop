@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Messages
+Name[tr]=Mesajlar
+Comment=Send and read text messages
+Comment[tr]=Kısa mesaj gönder ve oku
+Exec=messages %u
+MimeType=x-scheme-handler/sms;x-scheme-handler/smsto;
+Icon=messages
+Terminal=false
+Categories=Network;Telephony;
+Keywords=SMS;text;message;
+Keywords[tr]=SMS;mesaj;kısa mesaj;
+StartupWMClass=messages

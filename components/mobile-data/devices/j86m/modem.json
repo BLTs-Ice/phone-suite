@@ -1,0 +1,7 @@
+{
+  "name": "iPad mini 3 (Cellular)",
+  "compatible": [
+    "apple,j86m"
+  ],
+  "provider": "external"
+}

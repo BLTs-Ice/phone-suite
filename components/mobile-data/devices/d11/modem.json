@@ -1,0 +1,7 @@
+{
+  "name": "iPhone 7 Plus (Qualcomm)",
+  "compatible": [
+    "apple,d11"
+  ],
+  "provider": "external"
+}

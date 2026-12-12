@@ -1,0 +1,7 @@
+{
+  "name": "iPhone XR",
+  "compatible": [
+    "apple,n841"
+  ],
+  "provider": "external"
+}

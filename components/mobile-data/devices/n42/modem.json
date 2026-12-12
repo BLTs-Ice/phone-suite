@@ -1,0 +1,7 @@
+{
+  "name": "iPhone 5 (Global)",
+  "compatible": [
+    "apple,n42ap"
+  ],
+  "provider": "external"
+}

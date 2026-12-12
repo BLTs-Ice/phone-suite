@@ -1,0 +1,7 @@
+{
+  "name": "iPhone XS Max",
+  "compatible": [
+    "apple,d331p"
+  ],
+  "provider": "external"
+}

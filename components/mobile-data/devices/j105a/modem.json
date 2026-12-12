@@ -1,0 +1,7 @@
+{
+  "name": "Apple TV 4K (1st generation)",
+  "compatible": [
+    "apple,j105a"
+  ],
+  "provider": "none"
+}

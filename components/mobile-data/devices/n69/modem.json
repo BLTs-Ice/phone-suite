@@ -1,0 +1,7 @@
+{
+  "name": "iPhone SE (S8003)",
+  "compatible": [
+    "apple,n69"
+  ],
+  "provider": "external"
+}

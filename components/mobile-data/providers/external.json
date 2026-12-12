@@ -1,0 +1,7 @@
+{
+  "status": "/run/cellular/status.json",
+  "command": "/usr/bin/cellular",
+  "networks": null,
+  "volte": null,
+  "wifi_calling": null
+}

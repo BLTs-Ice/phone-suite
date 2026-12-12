@@ -1,0 +1,7 @@
+{
+  "name": "iPad 8 (Wi-Fi)",
+  "compatible": [
+    "apple,j171a"
+  ],
+  "provider": "none"
+}

@@ -1,0 +1,6 @@
+{
+  "control": "/run/cellular/control.sock",
+  "events": "/run/cellular/events.sock",
+  "spool": "/var/lib/cellular/incoming-sms",
+  "audio": "external"
+}

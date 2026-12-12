@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""A stand-in for the phone agent on the session bus, with one call in the
+given state, for screenshots of the call screen: tools/demo-agent STATE
+[DIRECTION]. Run it on a bus of its own (dbus-run-session), never beside a
+real agent. Audio controls update only the in-memory demo."""
+import json
+import sys
+
+from gi.repository import Gio, GLib
+
+XML = """<node><interface name="org.omarchy.Phone">
+  <method name="SendSms"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="x" direction="out"/></method>
+  <method name="RetrySms"><arg type="x" direction="in"/><arg type="b" direction="out"/></method>
+  <method name="MarkRead"><arg type="s" direction="in"/></method>
+  <method name="Dial"><arg type="s" direction="in"/></method>
+  <method name="Answer"/>
+  <method name="HangUp"/>
+  <method name="SendDtmf"><arg type="s" direction="in"/></method>
+  <method name="Calls"><arg type="s" direction="out"/></method>
+  <signal name="MessagesChanged"><arg type="x"/></signal>
+  <signal name="CallStateChanged"><arg type="i"/><arg type="s"/><arg type="s"/><arg type="s"/></signal>
+</interface></node>"""
+
+
+VOICE = """<node><interface name="org.omarchy.PhoneVoice">
+  <method name="State"><arg type="i" direction="out"/><arg type="b" direction="out"/><arg type="b" direction="out"/></method>
+  <method name="SetMuted"><arg type="i" direction="in"/><arg type="b" direction="in"/>
+    <arg type="i" direction="out"/><arg type="b" direction="out"/><arg type="b" direction="out"/></method>
+  <method name="SetSpeaker"><arg type="i" direction="in"/><arg type="b" direction="in"/>
+    <arg type="i" direction="out"/><arg type="b" direction="out"/><arg type="b" direction="out"/></method>
+</interface></node>"""
+
+
+def main(state, direction):
+    # "none": an agent with no call, for screenshots of the recents and keypad.
+    calls = "[]" if state == "none" else json.dumps(
+        [{"id": 1, "direction": direction, "state": state, "number": "+12025550101"}])
+
+    def call(_conn, _sender, _path, _iface, method, _params, invocation):
+        if method == "Calls":
+            invocation.return_value(GLib.Variant("(s)", (calls,)))
+        elif method == "SendSms":
+            invocation.return_value(GLib.Variant("(x)", (1,)))
+        elif method == "RetrySms":
+            invocation.return_value(GLib.Variant("(b)", (True,)))
+        else:
+            invocation.return_value(None)
+
+    muted = speaker = False
+
+    def voice(_conn, _sender, _path, _iface, method, params, invocation):
+        nonlocal muted, speaker
+        if method == "SetMuted" and params[0] == 1:
+            muted = params[1]
+        if method == "SetSpeaker" and params[0] == 1:
+            speaker = params[1]
+        invocation.return_value(GLib.Variant("(ibb)", (1, muted, speaker)))
+
+    def acquired(conn, _name):
+        conn.register_object("/org/omarchy/Phone", Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], call)
+
+        if state == "active":
+            conn.register_object("/org/omarchy/PhoneVoice", Gio.DBusNodeInfo.new_for_xml(VOICE).interfaces[0], voice)
+            Gio.bus_own_name_on_connection(conn, "org.omarchy.PhoneVoice.Active", Gio.BusNameOwnerFlags.NONE)
+
+    Gio.bus_own_name(Gio.BusType.SESSION, "org.omarchy.Phone", Gio.BusNameOwnerFlags.NONE, acquired, None, None)
+    GLib.MainLoop().run()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (2, 3):
+        sys.exit("usage: tools/demo-agent STATE [DIRECTION]")
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) == 3 else "incoming")

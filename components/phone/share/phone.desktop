@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Phone
+Name[tr]=Telefon
+Comment=Make and answer calls
+Comment[tr]=Arama yap ve cevapla
+Exec=phone %u
+MimeType=x-scheme-handler/tel;
+Icon=phone
+Terminal=false
+Categories=Network;Telephony;
+Keywords=call;dial;phone;
+Keywords[tr]=ara;arama;telefon;
+StartupWMClass=phone

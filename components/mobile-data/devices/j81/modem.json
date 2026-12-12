@@ -1,0 +1,7 @@
+{
+  "name": "iPad Air 2 (Wi-Fi)",
+  "compatible": [
+    "apple,j81"
+  ],
+  "provider": "none"
+}

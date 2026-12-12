@@ -1,0 +1,19 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="Keypad.qml">Keypad.qml</file>
+        <file alias="DigitShortcut.qml">DigitShortcut.qml</file>
+        <file alias="RecentRow.qml">RecentRow.qml</file>
+        <file alias="ContactsPage.qml">ContactsPage.qml</file>
+        <file alias="ContactDetails.qml">ContactDetails.qml</file>
+        <file alias="InfoRow.qml">InfoRow.qml</file>
+        <file alias="CallScreen.qml">CallScreen.qml</file>
+        <file alias="GlyphLabel.qml">GlyphLabel.qml</file>
+        <file alias="GlyphButton.qml">GlyphButton.qml</file>
+        <file alias="Avatar.qml">Avatar.qml</file>
+        <file alias="FlatField.qml">FlatField.qml</file>
+        <file alias="phone.svg">../share/phone.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/tr.json">i18n/tr.json</file>
+    </qresource>
+</RCC>

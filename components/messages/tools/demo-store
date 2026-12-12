@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Write a store with made-up conversations, for screenshots and trying the
+app without a phone: tools/demo-store PATH, then MESSAGES_STORE=PATH. The
+numbers are in the 555-01xx range set aside for fiction."""
+import os
+import sqlite3
+import sys
+import time
+
+# The phone agent's schema (phone/src/store.cpp).
+SCHEMA = """
+CREATE TABLE messages (id INTEGER PRIMARY KEY, record TEXT UNIQUE, peer TEXT NOT NULL, direction TEXT NOT NULL,
+  body TEXT NOT NULL, time INTEGER NOT NULL, status TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE parts (record TEXT PRIMARY KEY, peer TEXT NOT NULL, reference INTEGER NOT NULL, total INTEGER NOT NULL,
+  sequence INTEGER NOT NULL, body TEXT NOT NULL, time INTEGER NOT NULL);
+CREATE TABLE sent_parts (id INTEGER PRIMARY KEY, message INTEGER NOT NULL, reference INTEGER NOT NULL, status TEXT NOT NULL);
+CREATE TABLE raw_records (record TEXT PRIMARY KEY, json TEXT NOT NULL);
+CREATE TABLE calls (id INTEGER PRIMARY KEY, peer TEXT NOT NULL, direction TEXT NOT NULL, started INTEGER NOT NULL,
+  answered INTEGER, ended INTEGER);
+"""
+
+now = int(time.time() * 1000)
+minute, day = 60_000, 86_400_000
+MESSAGES = [
+    # peer, direction, body, minutes ago, status, read
+    ("+12025550101", "in", "Are you free for a walk on Saturday?", 25 * 60, "received", 1),
+    ("+12025550101", "out", "Yes! Where shall we meet?", 25 * 60 - 1, "delivered", 1),
+    ("+12025550101", "in", "How about the lighthouse at ten?", 25 * 60 - 3, "received", 1),
+    ("+12025550101", "out", "Perfect. I’ll bring my camera.", 25 * 60 - 5, "delivered", 1),
+    ("+12025550101", "in", "I found a trail that follows the coast all the way to the harbor.", 12, "received", 1),
+    ("+12025550101", "in", "Want to stop for coffee on the way?", 11, "received", 1),
+    ("+12025550102", "in", "I saved you a seat by the window.", 36, "received", 0),
+    ("+12025550103", "out", "The photos look great. Thank you!", 95, "delivered", 1),
+    ("+12025550106", "in", "See you at the library at four.", 7 * 60, "received", 1),
+    ("+12025550105", "out", "Happy birthday! Have a wonderful day.", 2 * 24 * 60, "delivered", 1),
+    ("+12025550105", "in", "Thank you so much!", 2 * 24 * 60 - 20, "received", 1),
+    ("+12025550107", "out", "Can you send me the address again?", 3 * 24 * 60, "failed", 1),
+    ("+12025550104", "in", "Practice starts at nine on Thursday.", 6 * 24 * 60, "received", 1),
+    ("+12025550108", "out", "Just sent the invitation.", 9 * 24 * 60, "delivered", 1),
+    ("+12025550101", "out", "Absolutely. See you Saturday!", 2, "delivered", 1),
+]
+
+if len(sys.argv) != 2:
+    sys.exit("Usage: demo-store NEW_DATABASE")
+os.close(os.open(sys.argv[1], os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+db = sqlite3.connect(sys.argv[1])
+db.executescript(SCHEMA)
+for peer, direction, body, ago, status, read in MESSAGES:
+    db.execute("INSERT INTO messages (peer, direction, body, time, status, read) VALUES (?, ?, ?, ?, ?, ?)",
+               (peer, direction, body, now - ago * minute, status, read))
+db.commit()

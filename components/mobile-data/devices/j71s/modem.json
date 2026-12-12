@@ -1,0 +1,7 @@
+{
+  "name": "iPad 5 (Wi-Fi, Samsung)",
+  "compatible": [
+    "apple,j71s"
+  ],
+  "provider": "none"
+}

@@ -1,0 +1,164 @@
+#!/usr/bin/python3 -IBS
+"""Register unmodified local applications with the Omarchy A icon renderer."""
+import fcntl
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+
+HERE = Path(__file__).resolve().parent
+HOME = Path.home()
+STATE = HOME / ".local/state/omarchy/current"
+ACTIVE = STATE / "icons"
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+LINKS = DATA / "icons/hicolor/scalable/apps"
+SETS = HOME / ".config/omarchy/icons"
+APPS = ("phone", "contacts", "messages")
+NAMES = tuple(app + ".svg" for app in APPS
+              if ((HERE / "before" / (app + ".svg")).is_file()
+                  if (HERE / "before").is_dir()
+                  else (DATA / app / "icons" / (app + ".svg")).is_file()))
+PACKS = ("papercraft", "arcade", "original")
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def regular(path):
+    require(path.is_file() and not path.is_symlink(), f"Unexpected file: {path}")
+    return path.read_bytes()
+
+
+def replace(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp) / "new"
+        if isinstance(data, Path):
+            staged.symlink_to(data)
+        else:
+            staged.write_bytes(data)
+            staged.chmod(0o644)
+        staged.replace(path)
+
+
+def refresh():
+    replace(STATE / "icons.revision", f"{time.time_ns() // 1000}\n".encode())
+
+
+def files(source):
+    for pack in PACKS:
+        for name in NAMES:
+            filename = name if pack == "original" else name + ".tpl"
+            yield SETS / pack / filename, regular(source / filename)
+
+
+def render(source):
+    pack = subprocess.check_output(["omarchy-icons-current", "--id"], timeout=4, text=True).strip()
+    require(pack in PACKS, "Select a built-in icon set first")
+    if pack == "original":
+        return {name: regular(source / name) for name in NAMES}
+    # Use the same renderer as a theme switch, limited to these three icons.
+    with tempfile.TemporaryDirectory(dir=STATE) as tmp:
+        out = Path(tmp)
+        subprocess.run(["omarchy-theme-set-templates", "--icons", STATE / "theme", out, source],
+                       check=True, timeout=12)
+        images = {name: regular(out / name) for name in NAMES}
+        for data in images.values():
+            require(b"{{" not in data and ET.fromstring(data).tag.endswith("}svg"), "Invalid icon")
+        return images
+
+
+def verify(source):
+    for path, data in files(source):
+        require(regular(path) == data, f"Template changed: {path}")
+    for name, data in render(source).items():
+        link = LINKS / name
+        require(link.is_symlink() and link.readlink() == ACTIVE / name, f"Link changed: {name}")
+        require(regular(ACTIVE / name) == data, f"Drawing changed: {name}")
+        require(regular(source.parent / "before" / name) == regular(source / name),
+                "Backup changed")
+
+
+def restore(source):
+    for name in NAMES:
+        replace(LINKS / name, regular(source.parent / "before" / name))
+        (ACTIVE / name).unlink(missing_ok=True)
+    for path, _ in files(source):
+        path.unlink(missing_ok=True)
+    for path in [*(SETS / pack for pack in PACKS), SETS]:
+        if path.is_dir() and not any(path.iterdir()) and path in created_dirs(source):
+            path.rmdir()
+    refresh()
+
+
+def created_dirs(source):
+    return {SETS / part for part in (source.parent / "created").read_text().splitlines()}
+
+
+def install():
+    for path in [LINKS, ACTIVE, STATE, SETS, *(SETS / pack for pack in PACKS)]:
+        require(path.resolve() == path, f"Directory is redirected: {path}")
+    for name in NAMES:
+        require(regular(LINKS / name) == regular(DATA / Path(name).stem / "icons" / name), f"Customized original: {name}")
+        require(not os.path.lexists(ACTIVE / name), f"Existing themed icon: {name}")
+        for pack in PACKS:
+            for suffix in ("", ".tpl"):
+                require(not os.path.lexists(SETS / pack / (name + suffix)),
+                        f"Existing override: {pack}/{name}")
+    backups = HOME / ".local/state/omarchy/icon-backups"
+    backups.mkdir(mode=0o700, parents=True, exist_ok=True)
+    backup = Path(tempfile.mkdtemp(prefix="app-icons-", dir=backups))
+    (backup / "before").mkdir()
+    for name in NAMES:
+        shutil.copy2(LINKS / name, backup / "before" / name)
+    source = backup / "assets"
+    source.mkdir()
+    for name in NAMES:
+        for suffix in ("", ".tpl"):
+            filename = name + suffix
+            replace(source / filename, regular(DATA / Path(name).stem / "icons" / filename))
+    drawings = render(source)
+    shutil.copy2(__file__, backup / "theme-icons")
+    (backup / "created").write_text("".join(p + "\n" for p in (".", *PACKS) if not (SETS / p).exists()))
+    print("Backup:", backup, flush=True)
+    try:
+        for path, data in files(source):
+            replace(path, data)
+        for name, data in drawings.items():
+            replace(ACTIVE / name, data)
+            replace(LINKS / name, ACTIVE / name)
+        verify(source)
+        refresh()
+    except BaseException:
+        restore(source)
+        raise
+
+
+def main(op):
+    require(op in ("install", "check", "restore"), "Expected install, check or restore")
+    require(NAMES, "Install an app under the user prefix first")
+    require(op == "install" or (HERE / "before").is_dir(), "Use the helper inside the backup")
+    require(STATE.is_dir() and ACTIVE.is_dir() and LINKS.is_dir(), "Missing Omarchy icon state")
+    with (STATE / ".icons.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if op == "install":
+            install()
+        else:
+            source = HERE / "assets"
+            verify(source)
+            if op == "restore":
+                restore(source)
+        print(op, "OK")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1] if len(sys.argv) == 2 else "")
+    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        sys.exit(str(exc))

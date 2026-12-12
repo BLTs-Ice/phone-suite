@@ -1,0 +1,7 @@
+{
+  "name": "iPod touch 6",
+  "compatible": [
+    "apple,n102"
+  ],
+  "provider": "none"
+}

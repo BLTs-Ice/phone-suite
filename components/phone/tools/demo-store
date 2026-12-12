@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Write a call log with made-up calls, for screenshots and trying the app
+without a phone: tools/demo-store PATH, then PHONE_STORE=PATH. The numbers
+are in the 555-01xx range set aside for fiction."""
+import os
+import sqlite3
+import sys
+import time
+
+# The phone agent's calls table (src/store.cpp).
+SCHEMA = """CREATE TABLE calls (id INTEGER PRIMARY KEY, peer TEXT NOT NULL, direction TEXT NOT NULL,
+  started INTEGER NOT NULL, answered INTEGER, ended INTEGER)"""
+
+MINUTE = 60 * 1000
+# peer, direction, minutes ago, seconds connected (None: never answered)
+CALLS = [
+    ("+12025550101", "outgoing", 12, 184),
+    ("+12025550102", "incoming", 95, None),
+    ("+12025550103", "incoming", 60 * 5, 42),
+    ("+12025550101", "incoming", 60 * 26, 615),
+    ("+12025550104", "outgoing", 60 * 30, None),
+    ("+12025550105", "incoming", 60 * 24 * 3, 8),
+    ("+12025550102", "outgoing", 60 * 24 * 9, 1260),
+]
+
+
+def main(path):
+    now = int(time.time() * 1000)
+    os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    db = sqlite3.connect(path)
+    db.execute(SCHEMA)
+    for peer, direction, ago, seconds in CALLS:
+        started = now - ago * MINUTE
+        answered = started + 6000 if seconds is not None else None
+        ended = (answered or started + 30000) + (seconds or 0) * 1000
+        db.execute("INSERT INTO calls (peer, direction, started, answered, ended) VALUES (?, ?, ?, ?, ?)",
+                   (peer, direction, started, answered, ended))
+    db.commit()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: tools/demo-store PATH")
+    main(sys.argv[1])

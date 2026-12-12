@@ -1,0 +1,7 @@
+{
+  "name": "iPad 3 (CDMA)",
+  "compatible": [
+    "apple,j2ap"
+  ],
+  "provider": "external"
+}

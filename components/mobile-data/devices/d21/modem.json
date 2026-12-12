@@ -1,0 +1,7 @@
+{
+  "name": "iPhone 8 Plus (Global)",
+  "compatible": [
+    "apple,d21"
+  ],
+  "provider": "external"
+}
