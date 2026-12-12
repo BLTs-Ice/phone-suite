@@ -2,6 +2,14 @@
 
 [Download all four components](https://github.com/BLTs-Ice/phone-suite/releases/latest) or [get the source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip). Each download of the source contains the apps, the panel, the language files, the device profiles and the tests. No submodule checkout is needed.
 
+## Recommended
+
+Use [Phone](https://github.com/BLTs-Ice/phone) and its agent for calls and SMS, [Contacts](https://github.com/BLTs-Ice/contacts) for the shared address book, [Messages](https://github.com/BLTs-Ice/messages) for conversations and [Mobile Data](https://github.com/BLTs-Ice/mobile-data) for network controls. All four come in this bundle. Contacts works offline.
+
+For an Intel XMM7480 on an A11 iPhone, see [Cellular](https://github.com/BLTs-Ice/cellular) for the experimental driver and modem service. Calls, mobile data and SMS require a separate [modem provider](components/phone/docs/modems.md), a compatible kernel and a configured SIM. This bundle contains no carrier credentials, Apple firmware, calibration or personal data.
+
+## Preview
+
 | [Phone](components/phone) | [Contacts](components/contacts) | [Messages](components/messages) |
 |:---:|:---:|:---:|
 | <img src="components/phone/docs/call-controls.png" width="230" alt="Call controls"> | <img src="components/contacts/docs/card.png" width="230" alt="Contact details"> | <img src="components/messages/docs/screenshot.png" width="230" alt="SMS conversation"> |
@@ -16,7 +24,11 @@ The top bar and Control Center adapt to the device profile and the provider's re
 
 <img src="components/messages/docs/sms-banner.png" width="332" alt="Incoming text message"> <img src="components/phone/docs/missed-banner.png" width="332" alt="Missed call">
 
-All previews use English demo data. The applications also include Turkish translations. Contacts works offline. Calling, mobile data and SMS require a separate [modem provider](components/phone/docs/modems.md), appropriate kernel support and a configured SIM. The package includes no carrier credentials, Apple firmware, calibration, or personal data.
+All previews use English demo data.
+
+## Languages
+
+All four components follow Omarchy’s language setting and fall back to English. They include English, French, German, Italian, Portuguese, Russian, Spanish (Mexico) and Turkish. Browse the catalogs for [Phone](components/phone/src/i18n), [Contacts](components/contacts/src/i18n), [Messages](components/messages/src/i18n) and [Mobile Data](components/mobile-data/cellular/i18n).
 
 ## Build a combined package
 
@@ -25,7 +37,7 @@ Use a native Linux system with Python 3.11+, Git, CMake, a C++17 compiler, Make,
 ```sh
 ./suite verify
 git clone https://github.com/OrchardLinux/omarchy-a.git ../omarchy-a
-git -C ../omarchy-a checkout --detach 738287cfd61f494f6e6ecbc3226464853482ac4d
+git -C ../omarchy-a checkout --detach 7005cc0dbaa29b7cbd33eceaf27531101fac860f
 ./suite package ../omarchy-a -j 2
 ```
 
@@ -39,4 +51,6 @@ The archive is a **staging overlay for the pinned Omarchy A version**. Merge its
 2. Use `./suite build` and `./suite stage PATH_TO_PACKAGE_ROOT` in the package recipe. Run the distribution build through `orchard build`.
 3. Configure the [modem endpoints](components/phone/docs/modems.md) and enable the user agent when a provider is available. Only enable the PCM helper on systems with a compatible baseband audio path. Existing desktop profiles may need the Mobile Data item added in bar settings.
 
-The original projects remain available independently at [Phone](https://github.com/BLTs-Ice/phone), [Contacts](https://github.com/BLTs-Ice/contacts), [Messages](https://github.com/BLTs-Ice/messages) and [Mobile Data](https://github.com/BLTs-Ice/mobile-data). Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/738287cfd61f494f6e6ecbc3226464853482ac4d) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.
+## Licenses
+
+Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/7005cc0dbaa29b7cbd33eceaf27531101fac860f) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.

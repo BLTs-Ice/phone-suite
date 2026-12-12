@@ -2,11 +2,21 @@
 
 Signal bars in the Omarchy A top bar and on the lock screen, plus a Mobile Data tile and a Control Center page. Tap the bar indicator or long-press the tile to open the page. The tile switches data on and off. The page uses the Wi-Fi panel's button style for radio limits and can show separate VoLTE and Wi-Fi Calling switches.
 
+## Recommended
+
+Get [**Phone Suite**](https://github.com/BLTs-Ice/phone-suite) to pair Mobile Data with [Phone](https://github.com/BLTs-Ice/phone), [Contacts](https://github.com/BLTs-Ice/contacts) and [Messages](https://github.com/BLTs-Ice/messages) in one download.
+
+The panel works independently of those apps. It needs a separate modem provider such as [Cellular](https://github.com/BLTs-Ice/cellular) for the Intel XMM7480. The panel includes no firmware, SIM data or carrier credentials.
+
+## Preview
+
 <img src="docs/mobile-4g.png" alt="4G data with VoLTE and Wi-Fi Calling enabled" width="342"> <img src="docs/mobile-3g.png" alt="A modem offering only 2G and 3G" width="342">
 
 The Mobile Data page uses Omarchy A’s Style and Border components with the square-corner theme from the iPhone 8 Plus. The two radio profiles are simulated. The left provider reports LTE and both calling features. The right provider reports only 2G and 3G. Neither example reads a SIM or displays a real carrier.
 
-The [Phone](https://github.com/BLTs-Ice/phone), [Contacts](https://github.com/BLTs-Ice/contacts) and [Messages](https://github.com/BLTs-Ice/messages) applications live in their own repositories. This panel needs a local modem provider. It contains no firmware, SIM data or carrier credentials.
+## Languages
+
+Mobile Data follows the Omarchy language setting and falls back to English. The panel includes [English](cellular/i18n/en.json), [French](cellular/i18n/fr.json), [German](cellular/i18n/de.json), [Italian](cellular/i18n/it.json), [Portuguese](cellular/i18n/pt.json), [Russian](cellular/i18n/ru.json), [Spanish (Mexico)](cellular/i18n/es-MX.json) and [Turkish](cellular/i18n/tr.json).
 
 ## Build with Omarchy A
 
@@ -61,7 +71,7 @@ python3 -m unittest -v
 OMARCHY_SHELL=../omarchy-a/desktop/shell/shell python3 test-panel
 ```
 
-The UI ships [English](cellular/i18n/en.json) and [Turkish](cellular/i18n/tr.json) catalogs. The source integration targets Omarchy A's QML APIs. The test workflow pins a known revision so changes to those APIs can be reviewed deliberately.
+The [test workflow](.github/workflows/test.yml) pins the Omarchy A revision so changes to its QML APIs can be reviewed deliberately.
 
 ## License
 

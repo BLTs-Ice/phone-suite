@@ -2,6 +2,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -49,6 +50,8 @@ class ShellPatchTest(unittest.TestCase):
         self.assertEqual(data["id"], panel.ID)
         self.assertTrue((self.bundle / data["entryPoints"]["barWidget"]).is_file())
         self.assertIn("apple,d211", (self.bundle / "Devices.js").read_text())
+        for catalog in (panel.SOURCE / "i18n").glob("*.json"):
+            self.assertEqual((self.bundle / "i18n" / catalog.name).read_bytes(), catalog.read_bytes())
 
     def test_unknown_source_unchanged(self):
         self.cluster.write_text("// upstream changed")
@@ -99,12 +102,29 @@ class DeviceTest(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 devices.check({**sample, **changes})
 
+
+class TranslationTest(unittest.TestCase):
     def test_language_parity(self):
-        files = sorted((HERE / "cellular/i18n").glob("*.json"))
-        self.assertEqual([file.stem for file in files], ["en", "tr"])
-        en, tr = [json.loads(p.read_text()) for p in files]
-        self.assertEqual(en.keys(), tr.keys())
-        self.assertTrue(all(isinstance(v, str) and v for v in [*en.values(), *tr.values()]))
+        def unique(pairs):
+            self.assertEqual(len(pairs), len(dict(pairs)), "Duplicate translation key")
+            return dict(pairs)
+
+        def placeholders(text):
+            # The percent sign can precede the value in Turkish.
+            return sorted(re.findall(r"%[0-9]+|%", text))
+
+        catalogs = {p.stem: json.loads(p.read_text(), object_pairs_hook=unique)
+                    for p in (panel.SOURCE / "i18n").glob("*.json")}
+        self.assertEqual(set(catalogs), {"de", "en", "es-MX", "fr", "it", "pt", "ru", "tr"})
+        self.assertEqual(len({c["title"] for c in catalogs.values()}), len(catalogs))
+        english = catalogs["en"]
+        for code, catalog in catalogs.items():
+            with self.subTest(code=code):
+                self.assertEqual(english.keys(), catalog.keys())
+                for key, value in catalog.items():
+                    self.assertIsInstance(value, str, key)
+                    self.assertTrue(value.strip(), key)
+                    self.assertEqual(placeholders(value), placeholders(english[key]), key)
 
 
 if __name__ == "__main__":

@@ -648,10 +648,32 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    void bundledLanguagesFollowSettings() {
+        const QMap<QString, QString> titles{
+            {"de", "Telefon"}, {"en", "Phone"}, {"es-MX", "Teléfono"}, {"fr", "Téléphone"},
+            {"it", "Telefono"}, {"pt", "Telefone"}, {"ru", "Телефон"}, {"tr", "Telefon"}
+        };
+        QTemporaryDir dir;
+        const QString path = dir.path() + "/language";
+        Translator translator(path);
+        for (auto it = titles.begin(); it != titles.end(); ++it) {
+            QVERIFY(write(path, it.key().toUtf8()));
+            QTRY_COMPARE(translator.language(), it.key());
+            QCOMPARE(translator.translate("Main", "Phone"), it.value());
+            if (it.key() != "en")
+                QVERIFY(translator.translate("Main", "Quit") != "Quit");
+        }
+        QVERIFY(write(path, "pt-BR"));
+        QTRY_COMPARE(translator.language(), QString("pt-BR"));
+        QCOMPARE(translator.translate("Main", "Phone"), titles.value("pt"));
+        QVERIFY(write(path, "zz"));
+        QTRY_COMPARE(translator.language(), QString("zz"));
+        QCOMPARE(translator.translate("Main", "Phone"), titles.value("en"));
+    }
+
     void catalogsMatchTheEnglishOne() {
-        // A catalog may lack a string (it shows in English meanwhile), but what
-        // it has translates something in en.json, with the same placeholders,
-        // and a counted string has every form its language uses.
+        // Every shipped catalog must be complete, embedded and preserve
+        // placeholders and each language's plural forms.
         const QString folder = QFileInfo(QFINDTESTDATA("../src/i18n/en.json")).absolutePath();
         const QJsonObject english = readCatalog(folder + "/en.json");
         QStringList problems;
@@ -660,6 +682,11 @@ private slots:
             const QJsonObject catalog = readCatalog(file.filePath());
             if (catalog.isEmpty())
                 problems << code + ": not a JSON object, or empty";
+            if (readCatalog(":/i18n/" + file.fileName()) != catalog)
+                problems << code + ": resource missing or stale";
+            for (const QString &key : english.keys())
+                if (!catalog.contains(key))
+                    problems << code + ": missing " + key;
             // Some languages reach a form only at a million ("many" in French).
             QSet<QString> categories{"other", Translator::pluralCategory(code, 1000000)};
             for (long long n = 0; n <= 1000; ++n)
@@ -862,6 +889,8 @@ private slots:
         QTest::addColumn<QSize>("size");
         QTest::addColumn<QString>("language");
         QTest::newRow("compact") << QSize(320,480) << QString("tr");
+        for (const char *code : {"de", "es-MX", "fr", "it", "pt", "ru"})
+            QTest::newRow(code) << QSize(320,480) << QString(code);
         QTest::newRow("short") << QSize(390,640) << QString("en");
         QTest::newRow("D211") << QSize(432,768) << QString("tr");
         QTest::newRow("large") << QSize(1080,1920) << QString("en");
@@ -931,8 +960,9 @@ private slots:
         QCOMPARE(client.controls, 2);
         client.confirm(true);
         QVERIFY(backend.muted() && backend.speaker());
-        const auto label = language == "tr" ? "Hoparlör  ·  Mikrofon kapalı" : "Speaker  ·  Microphone off";
-        QTRY_COMPARE(status->property("text").toString(), QString::fromUtf8(label));
+        const QJsonObject catalog = readCatalog(":/i18n/" + language + ".json");
+        const auto label = catalog["Speaker"].toString() + "  ·  " + catalog["Microphone off"].toString();
+        QTRY_COMPARE(status->property("text").toString(), label);
         auto bounds = [](QQuickItem *control) { return control->mapRectToScene(control->boundingRect()); };
         QTRY_VERIFY(bounds(mute).right() < bounds(pad).left());
         QVERIFY(bounds(pad).right() < bounds(speaker).left());

@@ -2,6 +2,14 @@
 
 A local vCard address book for Linux phones. Find people by name, company or number. Edit contact details, add photos and import vCards from other devices. Contacts works offline without a modem.
 
+## Recommended
+
+Get [**Phone Suite**](https://github.com/BLTs-Ice/phone-suite) to use [Phone](https://github.com/BLTs-Ice/phone) and [Messages](https://github.com/BLTs-Ice/messages) directly from a contact card. The bundle includes Contacts and the [Mobile Data](https://github.com/BLTs-Ice/mobile-data) panel for Omarchy A.
+
+You can install Contacts alone. Only calls, SMS and mobile data need a separate modem provider such as [Cellular](https://github.com/BLTs-Ice/cellular) for the Intel XMM7480.
+
+## Preview
+
 <img src="docs/screenshot.png" alt="Contacts sorted alphabetically" width="230"> <img src="docs/card.png" alt="Contact details with call and message shortcuts" width="230"> <img src="docs/edit.png" alt="Edit a contact and add a photo" width="230">
 
 The [demo address book](tools/demo.vcf) uses fictional names and numbers. All three views show the same local data.
@@ -12,9 +20,9 @@ Contacts stores one vCard per person under `~/.local/share/contacts/phone/`. It 
 
 Tap the portrait in the editor to choose a local JPEG, PNG or WebP. Saving embeds a square JPEG up to 320 × 320 in the vCard. The source image stays intact. Removing the portrait restores the initials or default avatar. Existing embedded JPEG, PNG and WebP images are supported. The reader never fetches a remote image.
 
-## Optional applications
+## App integration
 
-[Phone](https://github.com/BLTs-Ice/phone) and [Messages](https://github.com/BLTs-Ice/messages) read the same address book. Call and Message open the appropriate application over the session bus. Contacts has no direct dependency on a specific modem. The [provider guide](https://github.com/BLTs-Ice/phone/blob/main/docs/modems.md) covers porting the telephony service to another model.
+Phone and Messages read the same address book. **Call** and **Message** open the appropriate application over the session bus. The [provider guide](https://github.com/BLTs-Ice/phone/blob/main/docs/modems.md) covers porting the telephony service to another model.
 
 The `org.omarchy.ContactsApp` service provides `Show`, `Add(number)` and `Edit(key)`. It preserves an unsaved edit if another application requests a different card. Phone can open an editor from its contact details page. The hardware integration was tested on an iPhone 8 Plus running Omarchy A.
 
@@ -48,7 +56,9 @@ Use a temporary home and an isolated session bus for demos. The examples use the
 
 ## Language and appearance
 
-[English](src/i18n/en.json) and [Turkish](src/i18n/tr.json) are embedded in the app. The language follows `~/.config/omarchy/language`. English is the fallback. For a new language, add the translated JSON next to these files and register it in [resources.qrc](src/resources.qrc). Preserve placeholders and plural categories. Run the catalog tests before submitting a change.
+Contacts includes eight languages. Choose [English](src/i18n/en.json), [French](src/i18n/fr.json), [German](src/i18n/de.json), [Italian](src/i18n/it.json), [Portuguese](src/i18n/pt.json), [Russian](src/i18n/ru.json), [Spanish (Mexico)](src/i18n/es-MX.json) or [Turkish](src/i18n/tr.json) in Omarchy. The app follows `~/.config/omarchy/language` and falls back to English.
+
+To add a language, place the translated JSON in [src/i18n](src/i18n) and register it in [resources.qrc](src/resources.qrc). Preserve placeholders and plural categories. Run the catalog tests before submitting a change.
 
 All three apps honor `PHONE_COUNTRY_CODE`. A Turkish system locale or the value `90` enables Turkish national number formatting. In other regions national numbers pass through as dialled. An explicit international prefix is preserved. Use the same setting for the agent and all three apps.
 

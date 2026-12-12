@@ -1,9 +1,12 @@
 """Validate the staged archive without writing files to the host."""
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import json
 import sys
 import tarfile
 
+locales = {"en", "tr", "de", "es-MX", "fr", "it", "pt", "ru"}
+panel_locale_dir = "usr/share/omarchy/shell/plugins/panels/cellular/i18n"
+source = Path(__file__).resolve().parents[1] / "components"
 required = {
     "usr/bin/contacts", "usr/bin/messages", "usr/bin/phone", "usr/bin/phone-voice",
     "usr/lib/systemd/user/phone-agent.service", "usr/lib/systemd/user/phone-voice.service",
@@ -11,8 +14,7 @@ required = {
     "usr/share/omarchy/shell/plugins/panels/cellular/BarSignal.qml",
     "usr/share/omarchy/shell/plugins/panels/cellular/Panel.qml",
     "usr/share/omarchy/shell/plugins/panels/cellular/Status.qml",
-    "usr/share/omarchy/shell/plugins/panels/cellular/i18n/en.json",
-    "usr/share/omarchy/shell/plugins/panels/cellular/i18n/tr.json",
+    *(f"{panel_locale_dir}/{code}.json" for code in locales),
     "usr/share/licenses/phone-suite/LICENSE.shell",
     "usr/share/licenses/phone-suite/LICENSE",
 }
@@ -36,6 +38,13 @@ with tarfile.open(sys.argv[1]) as archive:
         paths.add(name)
         assert path.suffix not in {".sqlite", ".db", ".vcf", ".nvm", ".der", ".elf", ".log"}, name
         data = archive.extractfile(entry).read()
+        if name.startswith(panel_locale_dir + "/"):
+            expected = source / "mobile-data/cellular/i18n" / path.name
+            assert data == expected.read_bytes(), name
+        if name.startswith("usr/share/applications/") and path.stem in {"contacts", "phone", "messages"}:
+            text = data.decode()
+            for lang in locales - {"en"}:
+                assert f"Name[{lang.split('-')[0]}]=" in text, (name, lang)
         if name.startswith("usr/bin/"):
             assert entry.mode & 0o111 and data.startswith(b"\x7fELF"), name
         if name.endswith("/shell.json"):

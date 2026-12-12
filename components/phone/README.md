@@ -2,6 +2,14 @@
 
 A Qt 6 dialer and user-session telephony agent for Linux phones. Dial, answer and decline calls, send keypad tones, mute the microphone, use the speaker and view recent calls. Tap a person's name or portrait to see their card. Tap the handset beside a number to call it.
 
+## Recommended
+
+Get [**Phone Suite**](https://github.com/BLTs-Ice/phone-suite) for all four components in one download. It pairs Phone with [Contacts](https://github.com/BLTs-Ice/contacts) for editing names and photos, [Messages](https://github.com/BLTs-Ice/messages) for SMS and [Mobile Data](https://github.com/BLTs-Ice/mobile-data) for Omarchy A network controls.
+
+Phone can also run on its own. Calls require a separate [modem provider](docs/modems.md) and a compatible audio path. [Cellular](https://github.com/BLTs-Ice/cellular) is an experimental provider for Intel XMM7480 devices.
+
+## Preview
+
 <img src="docs/recents.png" alt="Recent calls with a missed call" width="230"> <img src="docs/contacts.png" alt="Contacts and their phone numbers" width="230"> <img src="docs/keypad.png" alt="Phone keypad" width="230">
 
 <img src="docs/incoming.png" alt="Incoming call from Alice Bennett" width="230"> <img src="docs/call-controls.png" alt="Active call with mute, keypad and speaker buttons" width="230">
@@ -13,8 +21,6 @@ The screenshots use a private demo session with the [demo address book](https://
 <img src="docs/incoming-banner.png" alt="Incoming call notification for Alice Bennett" width="380"> <img src="docs/missed-banner.png" alt="Missed call notification for Ben Carter" width="380">
 
 The incoming banner appears when the call window cannot be shown. An unanswered incoming call produces a missed call notification. Both examples use the Omarchy A banner component with simulated events.
-
-[Contacts](https://github.com/BLTs-Ice/contacts) edits the shared vCards. [Messages](https://github.com/BLTs-Ice/messages) sends and receives SMS through the same agent. Both applications use service interfaces, so they can be installed separately.
 
 ## Hardware and network support
 
@@ -75,7 +81,9 @@ Use a temporary home and an isolated session bus for demos. The examples use the
 
 ## Language and appearance
 
-[English](src/i18n/en.json) and [Turkish](src/i18n/tr.json) are embedded in the app. The language follows `~/.config/omarchy/language`. English is the fallback. For a new language, add the translated JSON next to these files and register it in [resources.qrc](src/resources.qrc). Preserve placeholders and plural categories. Run the catalog tests before submitting a change.
+Phone includes eight languages. Choose [English](src/i18n/en.json), [French](src/i18n/fr.json), [German](src/i18n/de.json), [Italian](src/i18n/it.json), [Portuguese](src/i18n/pt.json), [Russian](src/i18n/ru.json), [Spanish (Mexico)](src/i18n/es-MX.json) or [Turkish](src/i18n/tr.json) in Omarchy. The app follows `~/.config/omarchy/language` and falls back to English.
+
+To add a language, place the translated JSON in [src/i18n](src/i18n) and register it in [resources.qrc](src/resources.qrc). Preserve placeholders and plural categories. Run the catalog tests before submitting a change.
 
 All three apps honor `PHONE_COUNTRY_CODE`. A Turkish system locale or the value `90` enables Turkish national number formatting. In other regions national numbers pass through as dialled. An explicit international prefix is preserved. Use the same setting for the agent and all three apps.
 

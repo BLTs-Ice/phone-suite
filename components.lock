@@ -1,30 +1,30 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "components": {
     "contacts": {
       "repository": "https://github.com/BLTs-Ice/contacts",
-      "commit": "37da2cfb7e9702d0e6c3df91df9944bca1dfa607",
-      "sha256": "70fcf2d416a452f7da263c5af834c44605468d27004a8bd62b5581e56ee70f8a"
+      "commit": "c4e60bb64029ca4a523b53eb8af72fba1d540487",
+      "sha256": "f1032c892c50109362b324e972b559643d7ab8921e7cef92d3fcdf50364898ae"
     },
     "messages": {
       "repository": "https://github.com/BLTs-Ice/messages",
-      "commit": "f6fdef059c437a94b6285dcff5ca18477655385f",
-      "sha256": "84b3deb064c541c1271ae8e722083573546cf5d37e999d58e962f33cd38ed830"
+      "commit": "f3b50ec5e882447c7e0188d6265d08059f7aaafb",
+      "sha256": "933579837911b1054fcc86cc0104cf00baae199393551e74c339f30a72e81973"
     },
     "phone": {
       "repository": "https://github.com/BLTs-Ice/phone",
-      "commit": "6246e671cf0b47a09c2366ef20c949960b2755c9",
-      "sha256": "b431ea338b58513736c8e0168bff8e9d229dc46c7c2ca9108a80c6e1a7b60f7d"
+      "commit": "1a29dc297ee79cc05c8d60d320c97aed867dc3dd",
+      "sha256": "7b19dc0b96f4aec979d0d7b20ca7def1351eb16be59ac787ad6a40b54c3fa832"
     },
     "mobile-data": {
       "repository": "https://github.com/BLTs-Ice/mobile-data",
-      "commit": "1d80f259254c5d01d16bc2392a0968f2f4c2d584",
-      "sha256": "5e5d5c26280aa2cb3324275909631ee3565034fc2c7df2bd49e07407f4d8568b"
+      "commit": "d761a198d662efd409a65c997260c1f0a5b2f415",
+      "sha256": "d9536a6b0a17203fc0bd2a6c329aad8b874d42b5c43b71b501a8b9d66e6e6d3f"
     }
   },
   "omarchy_a": {
     "repository": "https://github.com/OrchardLinux/omarchy-a",
-    "commit": "738287cfd61f494f6e6ecbc3226464853482ac4d",
+    "commit": "7005cc0dbaa29b7cbd33eceaf27531101fac860f",
     "files": {
       "config/omarchy/shell.json": "0d654ba6b42886b9612eade17431293194d3d3b14332980cc52c7acb381a4e1a",
       "shell/plugins/status/StatusCluster.qml": "de4d720208fa79a5651848d6599a17103382c604e31e4488165a14cf8d66e1ce",

@@ -10,7 +10,8 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parent
 PANEL=ROOT/"cellular"
-UI=Path(os.environ.get("OMARCHY_SHELL", "/usr/share/omarchy/shell"))/"Ui"
+SHELL=Path(os.environ.get("OMARCHY_SHELL", "/usr/share/omarchy/shell"))
+UI=SHELL/"Ui"
 QT=Path("/usr/lib/qt6/bin")
 
 
@@ -36,21 +37,27 @@ def main(work):
     for name in ("Panel","Status","BarSignal","SignalIcon"):
         subprocess.run([QT/"qmlformat",PANEL/(name+".qml")],check=True,
                        stdout=subprocess.DEVNULL,timeout=5)
-    locales=[json.loads((PANEL/("i18n/"+lang+".json")).read_text()) for lang in ("en","tr")]
-    assert locales[0].keys()==locales[1].keys()
     shutil.copytree(PANEL,work/"page")
     generate(work/"page/Devices.js")
+    # Keep the shell's real Translations component. Its WatchedFile sees only
+    # the staged catalogs and simulated device state.
+    catalogs={str(p.resolve()):p.read_text() for p in sorted((work/"page/i18n").glob("*.json"))}
     module(work,"Quickshell",{
         "Quickshell":"""!QtObject {
           property var sent: []
+          readonly property var catalogs: ("""+json.dumps(catalogs)+""")
           property string state: "{}"
           property string board: "apple,d211"
           function execDetached(args) { sent = sent.concat([args.join(" ")]) }
         }"""})
     module(work,"qs.Commons",{
         "WatchedFile":"""import Quickshell
-           QtObject { property string path; property string text: path.includes("compatible") ? Quickshell.board : Quickshell.state
-                      function reread() {} }""",
+           QtObject {
+             property string path
+             readonly property string text: path.includes("compatible") ? Quickshell.board
+               : path.startsWith("/run/") ? Quickshell.state : Quickshell.catalogs[path] || ""
+             function reread() {}
+           }""",
         "Style":"""!QtObject {
           readonly property int cornerRadius: 0
           readonly property int normalBorderWidth: 1
@@ -71,6 +78,7 @@ def main(work):
           function selectedStateColor() { return "white" }
         }""",
         "I18n":"""!QtObject { property bool rightToLeft: false
+                               property string language: "en"
                                function formatNumber(n) { return String(n) } }""",
         "Color":"""!QtObject { property color foreground: "#a9b1d6"; property color accent: "#7aa2f7"
                    property color urgent: "#f7768e"
@@ -89,11 +97,9 @@ def main(work):
           function color(s) { return s.color || "transparent" }
           function uniformWidth(s) { return top(s) }
         }""",
-        "Translations":"""QtObject { property url directory
-          readonly property var labels: ("""+json.dumps(locales[0])+""")
-          function t(key, fallback) { return labels[key] || fallback || key }
-        }""",
+        "Translations":SHELL/"Commons/Translations.qml",
     })
+    shutil.copyfile(SHELL/"Commons/Plural.js", work/"qs/Commons/Plural.js")
     module(work,"qs.Ui",{
         "Panel":"""Item {
            property string moduleName
@@ -114,12 +120,14 @@ def main(work):
     (work/"tst_page.qml").write_text("""import QtQuick
 import QtTest
 import Quickshell
+import qs.Commons as Commons
 import "page" as Phone
 
 Rectangle {
     color: "#1a1b26"
     width: 346; height: 620
     Phone.Panel { id: panel }
+    Phone.Status { id: status }
     Loader { id: page; anchors.fill: parent; sourceComponent: panel.pageContent }
     TestCase {
         name: "ImsPanel"
@@ -133,6 +141,10 @@ Rectangle {
             wait(40)
         }
         function init() {
+            // Reset the simulated pointer so resizing a translated row cannot
+            // leave a network button hovered during a keyboard test.
+            mouseMove(page.item, 1, 1)
+            Commons.I18n.language = "en"
             Quickshell.board = "apple,d211"
             setState({})
             panel.cursor = -1
@@ -140,6 +152,38 @@ Rectangle {
             wifi = findChild(page.item,"imsWifi")
             verify(volte && wifi)
             Quickshell.sent = []
+        }
+        function test_translation_data() {
+            return Object.keys(Quickshell.catalogs).map(path => ({
+                tag: path.split("/").pop().split(".")[0],
+                labels: JSON.parse(Quickshell.catalogs[path])
+            }))
+        }
+        function test_translation(row) {
+            Commons.I18n.language = row.tag
+            const labels = row.labels
+            compare(status.t("title"), labels.title)
+            compare(wifi.label, labels.wifiCalling)
+            compare(wifi.description, labels.imsReady)
+            compare(volte.description, labels.imsStandby)
+            compare(status.statusText, labels.connectedRat.arg("4G"))
+            compare(status.radioNote, labels.limit4g)
+            compare(status.t("percent").arg("80"), labels.percent.replace("%1", "80"))
+            setState({error:"Service fallback", error_code:"sms_failed", error_arg:[1,2,14]})
+            compare(status.statusText, labels["error.sms_failed"].arg(1).arg(2).arg(14))
+            compare(Quickshell.sent.length, 0)
+        }
+        function test_languageFallback() {
+            const catalogs = test_translation_data()
+            const labelFor = code => catalogs.find(row => row.tag === code).labels.wifiCalling
+            Commons.I18n.language = "tr"
+            compare(wifi.label, labelFor("tr"))
+            Commons.I18n.language = "pt-BR"
+            compare(wifi.label, labelFor("pt"))
+            Commons.I18n.language = "fi"
+            compare(wifi.label, "Wi‑Fi Calling")
+            compare(status.radioNote, "Falls back to 3G, then 2G, when 4G is unavailable.")
+            compare(Quickshell.sent.length, 0)
         }
         function test_stable() {
             setState({ims_supported:false})

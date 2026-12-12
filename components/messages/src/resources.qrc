@@ -10,6 +10,12 @@
         <file alias="FlatField.qml">FlatField.qml</file>
         <file alias="messages.svg">../share/messages.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/de.json">i18n/de.json</file>
+        <file alias="i18n/es-MX.json">i18n/es-MX.json</file>
+        <file alias="i18n/fr.json">i18n/fr.json</file>
+        <file alias="i18n/it.json">i18n/it.json</file>
+        <file alias="i18n/pt.json">i18n/pt.json</file>
+        <file alias="i18n/ru.json">i18n/ru.json</file>
         <file alias="i18n/tr.json">i18n/tr.json</file>
     </qresource>
 </RCC>

@@ -2,6 +2,14 @@
 
 A Qt 6 SMS client for Linux phones. Browse conversations, search by contact name, send and retry messages and check delivery reports. The composer estimates the number of SMS parts for GSM and Unicode text.
 
+## Recommended
+
+Get [**Phone Suite**](https://github.com/BLTs-Ice/phone-suite) for Messages, [Phone](https://github.com/BLTs-Ice/phone), [Contacts](https://github.com/BLTs-Ice/contacts) and the [Mobile Data](https://github.com/BLTs-Ice/mobile-data) panel in one download. Contacts lets you save unknown numbers from a conversation.
+
+Sending and receiving SMS requires the Phone agent and a separate modem provider such as [Cellular](https://github.com/BLTs-Ice/cellular) for the Intel XMM7480. You can still read saved messages offline.
+
+## Preview
+
 <img src="docs/inbox.png" alt="Conversations with unread counts and delivery status" width="265"> <img src="docs/screenshot.png" alt="SMS conversation with Alice Bennett and a delivery indicator" width="265">
 
 The examples use the [demo address book](https://github.com/BLTs-Ice/contacts/blob/main/tools/demo.vcf) and [fictional conversations](tools/demo-store).
@@ -14,7 +22,7 @@ The Omarchy A banner is rendered with a simulated incoming message.
 
 ## How it connects
 
-[Phone](https://github.com/BLTs-Ice/phone) runs the user agent that owns `org.omarchy.Phone`. It manages the modem connection, SMS submission, delivery reports and the database. Messages reads `~/.local/share/phone/phone.sqlite` in read-only mode and requests changes through D-Bus. If the agent is unavailable, saved conversations remain readable.
+Phone runs the user agent that owns `org.omarchy.Phone`. It manages the modem connection, SMS submission, delivery reports and the database. Messages reads `~/.local/share/phone/phone.sqlite` in read-only mode and requests changes through D-Bus.
 
 The [provider guide](https://github.com/BLTs-Ice/phone/blob/main/docs/modems.md) explains how to attach a different modem service. No board paths or SIM credentials are required in Messages. The hardware integration was tested on a Linux iPhone 8 Plus (D211). Other models need a compatible provider.
 
@@ -50,7 +58,9 @@ Use a temporary home and an isolated session bus for demos. The examples use the
 
 ## Language and appearance
 
-[English](src/i18n/en.json) and [Turkish](src/i18n/tr.json) are embedded in the app. The language follows `~/.config/omarchy/language`. English is the fallback. For a new language, add the translated JSON next to these files and register it in [resources.qrc](src/resources.qrc). Preserve placeholders and plural categories. Run the catalog tests before submitting a change.
+Messages includes eight languages. Choose [English](src/i18n/en.json), [French](src/i18n/fr.json), [German](src/i18n/de.json), [Italian](src/i18n/it.json), [Portuguese](src/i18n/pt.json), [Russian](src/i18n/ru.json), [Spanish (Mexico)](src/i18n/es-MX.json) or [Turkish](src/i18n/tr.json) in Omarchy. The app follows `~/.config/omarchy/language` and falls back to English.
+
+To add a language, place the translated JSON in [src/i18n](src/i18n) and register it in [resources.qrc](src/resources.qrc). Preserve placeholders and plural categories. Run the catalog tests before submitting a change.
 
 All three apps honor `PHONE_COUNTRY_CODE`. A Turkish system locale or the value `90` enables Turkish national number formatting. In other regions national numbers pass through as dialled. An explicit international prefix is preserved. Use the same setting for the agent and all three apps.
 

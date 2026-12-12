@@ -569,10 +569,32 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    void bundledLanguagesFollowSettings() {
+        const QMap<QString, QString> titles{
+            {"de", "Nachrichten"}, {"en", "Messages"}, {"es-MX", "Mensajes"}, {"fr", "Messages"},
+            {"it", "Messaggi"}, {"pt", "Mensagens"}, {"ru", "Сообщения"}, {"tr", "Mesajlar"}
+        };
+        QTemporaryDir dir;
+        const QString path = dir.path() + "/language";
+        Translator translator(path);
+        for (auto it = titles.begin(); it != titles.end(); ++it) {
+            QVERIFY(write(path, it.key().toUtf8()));
+            QTRY_COMPARE(translator.language(), it.key());
+            QCOMPARE(translator.translate("Main", "Messages"), it.value());
+            if (it.key() != "en")
+                QVERIFY(translator.translate("Main", "Quit") != "Quit");
+        }
+        QVERIFY(write(path, "pt-BR"));
+        QTRY_COMPARE(translator.language(), QString("pt-BR"));
+        QCOMPARE(translator.translate("Main", "Messages"), titles.value("pt"));
+        QVERIFY(write(path, "zz"));
+        QTRY_COMPARE(translator.language(), QString("zz"));
+        QCOMPARE(translator.translate("Main", "Messages"), titles.value("en"));
+    }
+
     void catalogsMatchTheEnglishOne() {
-        // A catalog may lack a string (it shows in English meanwhile), but what
-        // it has translates something in en.json, with the same placeholders,
-        // and a counted string has every form its language uses.
+        // Every shipped catalog must be complete, embedded and preserve
+        // placeholders and each language's plural forms.
         const QString folder = QFileInfo(QFINDTESTDATA("../src/i18n/en.json")).absolutePath();
         const QJsonObject english = readCatalog(folder + "/en.json");
         QStringList problems;
@@ -581,6 +603,11 @@ private slots:
             const QJsonObject catalog = readCatalog(file.filePath());
             if (catalog.isEmpty())
                 problems << code + ": not a JSON object, or empty";
+            if (readCatalog(":/i18n/" + file.fileName()) != catalog)
+                problems << code + ": resource missing or stale";
+            for (const QString &key : english.keys())
+                if (!catalog.contains(key))
+                    problems << code + ": missing " + key;
             // Some languages reach a form only at a million ("many" in French).
             QSet<QString> categories{"other", Translator::pluralCategory(code, 1000000)};
             for (long long n = 0; n <= 1000; ++n)
