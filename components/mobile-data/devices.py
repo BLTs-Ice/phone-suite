@@ -42,11 +42,15 @@ def check(config):
             raise ValueError(f"Invalid capability {flag}")
     if config.get("volte") and networks is not None and "4g" not in networks:
         raise ValueError("VoLTE requires an LTE-capable device")
-    if "command" not in config and "status" not in config and networks == []:
+    if not {"command", "status", "legacy_status"}.intersection(config) and networks == []:
         return
-    for field, prefix in (("command", "/usr/"), ("status", "/run/")):
-        path = config[field]
-        if not path.startswith(prefix) or not re.fullmatch(r"/[a-zA-Z0-9._/-]+", path) or ".." in Path(path).parts:
+    fields = {"command": "/usr/", "status": "/run/"}
+    if "legacy_status" in config:
+        fields["legacy_status"] = "/run/"
+    for field, prefix in fields.items():
+        path = config.get(field)
+        if (not isinstance(path, str) or not path.startswith(prefix) or
+                not re.fullmatch(r"/[a-zA-Z0-9._/-]+", path) or ".." in Path(path).parts):
             raise ValueError(f"Invalid {field} path")
 
 

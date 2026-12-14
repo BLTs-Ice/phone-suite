@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDir>
 #include <QString>
 #include <optional>
 
@@ -8,6 +9,6 @@ struct ModemEndpoints {
     QString control, events, spool, status;
     bool basebandAudio = false;
 
-    static std::optional<ModemEndpoints> load(QString *error);
+    static std::optional<ModemEndpoints> load(QString *error, const QDir &root = QDir::root());
     static std::optional<ModemEndpoints> parse(const QByteArray &json, QString *error);
 };

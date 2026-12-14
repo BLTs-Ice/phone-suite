@@ -88,17 +88,24 @@ class DeviceTest(unittest.TestCase):
     def test_provider_selection(self):
         index = devices.catalog()
         for board in ["d201", "d211", "d221"]:
-            self.assertEqual(index["apple," + board]["command"], "/usr/local/bin/cellular")
-        for board in ["n61", "n71", "n71m", "d21"]:
+            profile = index["apple," + board]
+            self.assertEqual(profile["command"], "/usr/bin/cellular")
+            self.assertEqual(profile["status"], "/run/cellular/status.json")
+            self.assertEqual(profile["legacy_status"], "/run/d211-cellular/status.json")
+        for board in ["n61", "n71", "n71m", "d21", "n841"]:
             self.assertEqual(index["apple," + board]["status"], "/run/cellular/status.json")
             self.assertIsNone(index["apple," + board]["networks"])
+            self.assertNotIn("legacy_status", index["apple," + board])
 
     def test_invalid_capabilities(self):
         sample = {"command": "/usr/bin/cellular", "status": "/run/test/status.json", "networks": ["2g", "3g"]}
         devices.check(sample)
+        with self.assertRaises(ValueError):
+            devices.check({"networks": [], "legacy_status": "/run/hidden/status.json"})
         for changes in ({"networks": ["5g"]}, {"networks": ["2g", "2g"]}, {"volte": True},
                         {"wifi_calling": "false"}, {"command": "/usr/../tmp/cmd"},
-                        {"command": "echo"}, {"status": "/etc/passwd"}):
+                        {"command": "echo"}, {"status": "/etc/passwd"},
+                        {"legacy_status": "/etc/passwd"}, {"legacy_status": "/run/../etc/passwd"}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 devices.check({**sample, **changes})
 

@@ -26,7 +26,13 @@ Contacts ──→ Phone window ────────┐
 | `audio` | Defaults to `external`. Select `d211-pcm` only for compatible hardware. |
 | `status` | Absolute path to the current call snapshot. Required by `d211-pcm`. |
 
-Set `PHONE_MODEM_CONFIG` to an absolute path to select a specific file. An invalid selection stops startup. With no profile the agent retains the [legacy D211 paths](../profiles/d211.json). The legacy `PHONE_CELLULAR_SOCKET` override selects a single socket and external audio. Its spool must be set separately with `PHONE_SPOOL`. Use the same profile for both services.
+Set `PHONE_MODEM_CONFIG` to an absolute file path to pin a profile. Invalid selections stop startup. With no profile, `PHONE_CELLULAR_SOCKET` selects a single socket and external audio. Set `PHONE_SPOOL` separately if that socket also supports file import. Use the same profile for both services.
+
+### Intel package upgrades
+
+The `cellular-intel` service uses `/run/cellular/control.sock` for commands and events, `/run/cellular/status.json` for call state and `/var/lib/cellular/incoming-sms` for incoming messages. Phone uses these paths by default. The automatic PCM adapter requires the D211 device tree and its baseband audio node. Other boards use external audio.
+
+Old installations can still use `d211-cellular.service` until the new service is installed. If a system or user profile matches the old stock D211 profile exactly, Phone selects the new paths in memory after the upgrade. It preserves custom profiles and files selected with `PHONE_MODEM_CONFIG`. Update any paths in those files manually using [the D211 profile](../profiles/d211.json) as a reference. Restart the agent and optional audio service while idle. Phone never moves files between the two SMS directories.
 
 An iPhone 6 port could provide these sockets through a service for its own modem. The example paths are illustrative. This project has no iPhone 6 hardware test or iPhone 6 kernel driver. A raw serial, QMI or WWAN node needs a provider translating its protocol.
 

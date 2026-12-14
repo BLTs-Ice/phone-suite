@@ -47,6 +47,8 @@ def main(work):
           property var sent: []
           readonly property var catalogs: ("""+json.dumps(catalogs)+""")
           property string state: "{}"
+          property string oldState: ""
+          property string unit: ""
           property string board: "apple,d211"
           function execDetached(args) { sent = sent.concat([args.join(" ")]) }
         }"""})
@@ -55,7 +57,10 @@ def main(work):
            QtObject {
              property string path
              readonly property string text: path.includes("compatible") ? Quickshell.board
-               : path.startsWith("/run/") ? Quickshell.state : Quickshell.catalogs[path] || ""
+               : path === "/run/cellular/status.json" ? Quickshell.state
+               : path === "/run/d211-cellular/status.json" ? Quickshell.oldState
+               : path === "/usr/lib/systemd/system/cellular.service" ? Quickshell.unit
+               : Quickshell.catalogs[path] || ""
              function reread() {}
            }""",
         "Style":"""!QtObject {
@@ -146,6 +151,8 @@ Rectangle {
             mouseMove(page.item, 1, 1)
             Commons.I18n.language = "en"
             Quickshell.board = "apple,d211"
+            Quickshell.unit = ""
+            Quickshell.oldState = ""
             setState({})
             panel.cursor = -1
             volte = findChild(page.item,"imsVolte")
@@ -185,6 +192,28 @@ Rectangle {
             compare(status.radioNote, "Falls back to 3G, then 2G, when 4G is unavailable.")
             compare(Quickshell.sent.length, 0)
         }
+        function test_package_upgrade() {
+            Quickshell.oldState = JSON.stringify({hardware:true, rat:"3G", command:"/tmp/bad"})
+            compare(status.s.rat, "4G")
+            Quickshell.state = ""
+            tryCompare(status, "service", true)
+            compare(status.s.rat, "3G")
+            status.setMaximumTechnology("2g")
+            compare(Quickshell.sent, ["/usr/bin/cellular max 2g"])
+            Quickshell.sent = []
+            Quickshell.unit = "[Unit]"
+            tryCompare(status, "service", false)
+            Quickshell.unit = ""
+            Quickshell.state = "bad JSON"
+            tryCompare(status, "service", false)
+            Quickshell.board = "apple,n841"
+            Quickshell.state = ""
+            tryCompare(status, "service", false)
+            setState({capabilities:{networks:["3g"], volte:false, wifi_calling:false}})
+            compare(status.networks, ["3g"])
+            verify(!status.volteSupported && !status.wifiCallingSupported)
+            compare(Quickshell.sent.length, 0)
+        }
         function test_stable() {
             setState({ims_supported:false})
             verify(!volte.visible && !wifi.visible)
@@ -212,17 +241,17 @@ Rectangle {
             compare(Quickshell.sent.length,0)
             mouseMove(buttons[1])
             mouseClick(buttons[1])
-            compare(Quickshell.sent,["/usr/local/bin/cellular max 3g"])
+            compare(Quickshell.sent,["/usr/bin/cellular max 3g"])
             verify(buttons[2].active) // the modem acknowledges separately
             setState({max:"3g"})
             verify(buttons[1].active && !buttons[2].active)
             mouseMove(buttons[0])
             mouseClick(buttons[0])
-            compare(Quickshell.sent[1],"/usr/local/bin/cellular max 2g")
+            compare(Quickshell.sent[1],"/usr/bin/cellular max 2g")
             setState({max:"2g"})
             mouseMove(buttons[2])
             mouseClick(buttons[2])
-            compare(Quickshell.sent[2],"/usr/local/bin/cellular max 4g")
+            compare(Quickshell.sent[2],"/usr/bin/cellular max 4g")
             setState({max:"custom"})
             verify(buttons.every(b => !b.active))
         }
@@ -233,7 +262,7 @@ Rectangle {
             const three = findChild(page.item,"network3g")
             verify(three.hasCursor && !three.active)
             page.item.activateRequested(0)
-            compare(Quickshell.sent,["/usr/local/bin/cellular max 3g"])
+            compare(Quickshell.sent,["/usr/bin/cellular max 3g"])
             setState({busy:"switching"})
             verify(!three.enabled)
             page.item.activateRequested(0)
@@ -250,7 +279,7 @@ Rectangle {
             verify(wifi.height >= 48 && wifi.width === page.width)
             verify(wifi.y >= volte.height)
             mouseClick(wifi, 18, wifi.height/2)
-            tryCompare(Quickshell,"sent",["/usr/local/bin/cellular ims wifi off"])
+            tryCompare(Quickshell,"sent",["/usr/bin/cellular ims wifi off"])
             mouseClick(wifi, 18, wifi.height/2)
             compare(Quickshell.sent.length,1)
             setState({ims_wifi:false,ims:"volte"})
@@ -260,11 +289,11 @@ Rectangle {
             page.item.tabRequested(1)
             compare(panel.cursor,1)
             page.item.activateRequested(0)
-            compare(Quickshell.sent[1],"/usr/local/bin/cellular ims volte off")
+            compare(Quickshell.sent[1],"/usr/bin/cellular ims volte off")
             setState({ims_wifi:false,ims_volte:false,ims:""})
             page.item.moveRequested(0,1)
             page.item.activateRequested(0)
-            compare(Quickshell.sent[2],"/usr/local/bin/cellular ims wifi on")
+            compare(Quickshell.sent[2],"/usr/bin/cellular ims wifi on")
             setState({ims:"",ims_pending:"wificalling"})
             compare(wifi.description,"Connecting")
             setState({ims:"",ims_blocked:["wificalling"]})
@@ -313,7 +342,7 @@ Rectangle {
             compare(panel.generationIndex,2)
             panel.cursor = 1
             page.item.activateRequested(0)
-            compare(Quickshell.sent,["/usr/local/bin/cellular ims volte on"])
+            compare(Quickshell.sent,["/usr/bin/cellular ims volte on"])
             setState({ims_volte:true})
         }
         function test_unknown() {

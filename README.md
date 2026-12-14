@@ -10,6 +10,8 @@ Camera needs a V4L2 camera driver that delivers NV12 frames. It was built for th
 
 For an Intel XMM7480 on an A11 iPhone, see [Cellular](https://github.com/BLTs-Ice/cellular) for the experimental driver and modem service. Calls, mobile data and SMS require a separate [modem provider](components/phone/docs/modems.md), a compatible kernel and a configured SIM. This bundle contains no carrier credentials, Apple firmware, calibration or personal data.
 
+When upgrading to `cellular-intel`, install Phone and Mobile Data together from this source revision. Earlier bundles used a board-specific socket and SMS directory. See the [profile migration notes](components/phone/docs/modems.md#intel-package-upgrades) before restarting the Phone agent.
+
 ## Preview
 
 | [Phone](components/phone) | [Contacts](components/contacts) | [Messages](components/messages) | [Camera](components/camera) |

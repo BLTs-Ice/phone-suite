@@ -118,6 +118,7 @@ private slots:
     void separateModemEndpoints();
     void rejectsIncompleteProfiles();
     void profileSelection();
+    void bundledProfileUpgrade();
     void modemSwapDoesNotReuseSpool();
     void numbersAreNormalized();
     void storeImportsOnceAndAssemblesParts();
@@ -231,12 +232,6 @@ void AgentTests::rejectsIncompleteProfiles() {
 
 void AgentTests::profileSelection() {
     QString why;
-    const auto legacy = ModemEndpoints::load(&why);
-    QVERIFY(legacy);
-    QCOMPARE(legacy->control, "/run/d211-cellular/control.sock");
-    QCOMPARE(legacy->events, legacy->control);
-    QVERIFY(legacy->basebandAudio);
-    QCOMPARE(legacy->status, "/run/d211-cellular/status.json");
     QTemporaryDir dir;
     const auto file = dir.filePath("modem.json");
     qputenv("PHONE_MODEM_CONFIG", QFile::encodeName(file));
@@ -252,6 +247,79 @@ void AgentTests::profileSelection() {
     QCOMPARE(alternate->spool, "/var/lib/service/inbox");
     QVERIFY(!alternate->basebandAudio);
     QVERIFY(alternate->status.isEmpty());
+}
+
+void AgentTests::bundledProfileUpgrade() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QDir root(dir.path());
+    QString why;
+    const auto defaults = ModemEndpoints::load(&why, root);
+    QVERIFY(defaults);
+    QCOMPARE(defaults->control, "/run/cellular/control.sock");
+    QCOMPARE(defaults->events, defaults->control);
+    QCOMPARE(defaults->spool, "/var/lib/cellular/incoming-sms");
+    QCOMPARE(defaults->status, "/run/cellular/status.json");
+    QVERIFY(!defaults->basebandAudio);
+
+    QVERIFY(root.mkpath("proc/device-tree/sound/baseband"));
+    QFile board(root.filePath("proc/device-tree/compatible"));
+    QVERIFY(board.open(QIODevice::WriteOnly));
+    board.write(QByteArrayLiteral("apple,d211\0apple,t8015"));
+    board.close();
+    QVERIFY(root.mkpath("run/d211-cellular"));
+    const auto legacy = ModemEndpoints::load(&why, root);
+    QVERIFY(legacy);
+    QCOMPARE(legacy->control, "/run/d211-cellular/control.sock");
+    QCOMPARE(legacy->events, legacy->control);
+    QCOMPARE(legacy->spool, "/var/lib/d211-cellular/incoming-sms");
+    QCOMPARE(legacy->status, "/run/d211-cellular/status.json");
+    QVERIFY(legacy->basebandAudio);
+
+    // A new package always wins over a stale old runtime, even before startup.
+    QVERIFY(root.mkpath("usr/lib/systemd/system"));
+    QFile unit(root.filePath("usr/lib/systemd/system/cellular.service"));
+    QVERIFY(unit.open(QIODevice::WriteOnly));
+    unit.close();
+    const auto current = ModemEndpoints::load(&why, root);
+    QVERIFY(current && current->basebandAudio);
+    QCOMPARE(current->control, defaults->control);
+
+    QVERIFY(QDir(configHome.path()).mkpath("phone"));
+    QFile config(configHome.filePath("phone/modem.json"));
+    auto clear = qScopeGuard([&] { qunsetenv("PHONE_MODEM_CONFIG"); config.remove(); });
+    QByteArray old = R"({"control":"/run/d211-cellular/control.sock","audio":"d211-pcm",)"
+                     R"("spool":"/var/lib/d211-cellular/incoming-sms","status":"/run/d211-cellular/status.json"})";
+    QVERIFY(config.open(QIODevice::WriteOnly));
+    config.write(old);
+    config.close();
+    const auto upgraded = ModemEndpoints::load(&why, root);
+    QVERIFY(upgraded && upgraded->basebandAudio);
+    QCOMPARE(upgraded->control, current->control);
+    QCOMPARE(upgraded->events, current->events);
+    QCOMPARE(upgraded->spool, current->spool);
+    QCOMPARE(upgraded->status, current->status);
+
+    qputenv("PHONE_MODEM_CONFIG", QFile::encodeName(config.fileName()));
+    const auto pinned = ModemEndpoints::load(&why, root);
+    QVERIFY(pinned);
+    QCOMPARE(pinned->control, legacy->control);
+    qunsetenv("PHONE_MODEM_CONFIG");
+    QVERIFY(config.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    config.write(old.replace("/var/lib/d211-cellular/incoming-sms", "/custom/inbox"));
+    config.close();
+    const auto edited = ModemEndpoints::load(&why, root);
+    QVERIFY(edited);
+    QCOMPARE(edited->control, legacy->control);
+    QCOMPARE(edited->spool, "/custom/inbox");
+    QVERIFY(config.remove());
+
+    QVERIFY(board.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    board.write("apple,n841");
+    board.close();
+    const auto xr = ModemEndpoints::load(&why, root);
+    QVERIFY(xr && !xr->basebandAudio);
+    QCOMPARE(xr->control, current->control);
 }
 
 void AgentTests::modemSwapDoesNotReuseSpool() {

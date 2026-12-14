@@ -1,6 +1,6 @@
 {
-  "control": "/run/d211-cellular/control.sock",
-  "spool": "/var/lib/d211-cellular/incoming-sms",
-  "status": "/run/d211-cellular/status.json",
+  "control": "/run/cellular/control.sock",
+  "spool": "/var/lib/cellular/incoming-sms",
+  "status": "/run/cellular/status.json",
   "audio": "d211-pcm"
 }

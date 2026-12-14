@@ -35,7 +35,7 @@ Choose the Orchard platform for your device. The default layout places Mobile Da
 
 The panel matches the first recognized compatible string in Linux's `/sys/firmware/devicetree/base/compatible`. Each [board directory](devices) has its own `modem.json`. Several boards can share a [provider](providers). An empty compatible list is a placeholder until the board has an actual Linux device tree. Unknown boards expose no controls.
 
-* [D211](devices/d211/modem.json), D201 and D221 share an [XMM7480 profile](providers/xmm7480.json). The original D211 service also works with its older `ims_supported` flag. The iPhone 8 Plus is the hardware development target. D201 and D221 still need testing on hardware.
+* [D211](devices/d211/modem.json), D201 and D221 share an [XMM7480 profile](providers/xmm7480.json). The panel reads `/run/cellular/status.json` and calls `/usr/bin/cellular`. It can read the original D211 status path and older `ims_supported` flag until the new `cellular.service` is installed. The iPhone 8 Plus is the hardware development target. D201 and D221 still need testing on hardware.
 * The [iPhone 6](devices/n61/modem.json) and [iPhone 6s](devices/n71/modem.json) use the external provider contract. Their controls depend on the driver's actual capabilities. A profile does not supply a working driver.
 * Set `limits` in a board description to restrict a shared provider. A board without LTE can use `"limits": {"networks": ["2g", "3g"], "volte": false}`. A null limit delegates the decision to the provider.
 

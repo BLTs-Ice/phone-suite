@@ -18,13 +18,13 @@
     },
     "phone": {
       "repository": "https://github.com/BLTs-Ice/phone",
-      "commit": "1a29dc297ee79cc05c8d60d320c97aed867dc3dd",
-      "sha256": "7b19dc0b96f4aec979d0d7b20ca7def1351eb16be59ac787ad6a40b54c3fa832"
+      "commit": "ed7e2e7cebc147ad6ee1257b3585ca546f39a2fc",
+      "sha256": "747cccfa37540591eb07847b8be680fa070a7f34bf49079aa6199e0472af4699"
     },
     "mobile-data": {
       "repository": "https://github.com/BLTs-Ice/mobile-data",
-      "commit": "d761a198d662efd409a65c997260c1f0a5b2f415",
-      "sha256": "d9536a6b0a17203fc0bd2a6c329aad8b874d42b5c43b71b501a8b9d66e6e6d3f"
+      "commit": "fa2094041965ff1fbb2eb50ce261504501d028d1",
+      "sha256": "b2cc4c6be90ff55481acff94085715fc42874a2d0fd1dc5c1916e18f1e9b1947"
     }
   },
   "omarchy_a": {

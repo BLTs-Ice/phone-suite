@@ -17,13 +17,31 @@ Item {
   WatchedFile { id: deviceTree; path: "/sys/firmware/devicetree/base/compatible" }
   readonly property var profile: Devices.lookup(deviceTree.text)
   WatchedFile { id: file; path: root.profile.status || "" }
+  // Only older Intel packages publish a board-specific status file. Never
+  // revive that state while the current package is disabled or restarting.
+  WatchedFile {
+    id: unit
+    path: root.profile.legacy_status && !file.text ? "/usr/lib/systemd/system/cellular.service" : ""
+  }
+  WatchedFile {
+    id: legacyFile
+    path: unit.path && !unit.text ? root.profile.legacy_status : ""
+  }
   // Retry a missed atomic replacement. A board without a port needs no timer.
-  Timer { interval: 5000; running: file.path !== ""; repeat: true; onTriggered: file.reread() }
+  Timer {
+    interval: 5000
+    running: file.path !== ""
+    repeat: true
+    onTriggered: {
+      file.reread()
+      if (legacyFile.path) legacyFile.reread()
+    }
+  }
 
   readonly property var s: {
     if (file.path === "") return {}
     try {
-      const data = JSON.parse(file.text)
+      const data = JSON.parse(file.text || (legacyFile.path ? legacyFile.text : ""))
       return data && typeof data === "object" && !Array.isArray(data) ? data : {}
     } catch (e) { return {} }
   }
