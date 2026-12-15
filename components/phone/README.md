@@ -4,7 +4,7 @@ A Qt 6 dialer and user-session telephony agent for Linux phones. Dial, answer an
 
 ## Recommended
 
-Get [**Phone Suite**](https://github.com/BLTs-Ice/phone-suite) for all four components in one download. It pairs Phone with [Contacts](https://github.com/BLTs-Ice/contacts) for editing names and photos, [Messages](https://github.com/BLTs-Ice/messages) for SMS and [Mobile Data](https://github.com/BLTs-Ice/mobile-data) for Omarchy A network controls.
+[Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages, Camera and Mobile Data. Phone and its agent handle calls and SMS.
 
 Phone can also run on its own. Calls require a separate [modem provider](docs/modems.md) and a compatible audio path. [Cellular](https://github.com/BLTs-Ice/cellular) is an experimental provider for Intel XMM7480 devices.
 
@@ -48,13 +48,13 @@ The active worker owns `org.omarchy.PhoneVoice.Active`. The window reads `State`
 
 Use a C++17 compiler, CMake 3.21 or newer, Qt 6 with Quick Controls, QML, Network, D-Bus, SVG, image formats, SQLite and Qt Test. The [test workflow](.github/workflows/test.yml) lists the Arch Linux packages.
 
+The tests use a private session bus provided by `dbus-run-session`. Run `bash tests/check-install` after building to check both the system and relocated launchers in a temporary directory.
+
 For the D211 voice helper, add the development files for ALSA, libpulse, libsystemd and webrtc-audio-processing-1. On another device pass `-DPHONE_BUILD_VOICE=OFF` to leave out the PCM helper. The UI and command/event adapter build without these audio libraries.
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local" \
-  -DPHONE_USER_UNIT_DIR=share/systemd/user
-cmake --build build -j2
-QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ctest --test-dir build --output-on-failure
+bin/build -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+CMAKE_BUILD_PARALLEL_LEVEL=2 bin/test
 cmake --install build
 ```
 

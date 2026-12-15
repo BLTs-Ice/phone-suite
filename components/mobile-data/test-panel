@@ -224,6 +224,45 @@ Rectangle {
             page.item.activateRequested(0)
             compare(Quickshell.sent.length,0)
         }
+        function test_data_switch() {
+            const sw = findChild(page.item, "mobileData")
+            verify(sw && sw.visible && sw.enabled && sw.checked)
+            mouseClick(sw)
+            tryCompare(Quickshell, "sent", ["/usr/bin/cellular data off"])
+            verify(!sw.checked && !sw.enabled)
+            panel.cursor = 0
+            page.item.activateRequested(0)
+            verify(!volte.enabled && !wifi.enabled)
+            compare(Quickshell.sent.length, 1)
+            setState({data_wanted:false, data:false, modem:false, registered:false})
+            verify(sw.enabled && !sw.checked)
+            panel.cursor = 0
+            page.item.activateRequested(0)
+            page.item.activateRequested(0)
+            compare(Quickshell.sent, ["/usr/bin/cellular data off", "/usr/bin/cellular data on"])
+            setState({busy:"Connecting", data:false})
+            verify(!sw.enabled && sw.checked)
+            setState({})
+            verify(sw.enabled && sw.checked)
+        }
+        function test_data_recovery() {
+            const sw = findChild(page.item, "mobileData")
+            setState({data:false, data_wanted:false})
+            panel.cursor = 0
+            page.item.activateRequested(0)
+            verify(sw.checked && !sw.enabled)
+            setState({data:false, data_wanted:false, error:"Request rejected"})
+            verify(sw.enabled && !sw.checked)
+            page.item.activateRequested(0)
+            verify(!sw.enabled)
+            Quickshell.unit = "[Unit]"
+            Quickshell.state = ""
+            wait(40)
+            verify(!sw.enabled && !sw.checked)
+            setState({data:false, data_wanted:false})
+            verify(sw.enabled && !sw.checked)
+            compare(Quickshell.sent, ["/usr/bin/cellular data on", "/usr/bin/cellular data on"])
+        }
         function test_buttons() {
             const buttons = ["2g","3g","4g"].map(mode => findChild(page.item,"network"+mode))
             for (let i = 0; i < 3; ++i) {

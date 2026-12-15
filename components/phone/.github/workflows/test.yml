@@ -36,8 +36,8 @@ jobs:
           sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
           locale-gen
 
-      - name: Build
-        run: su tester -c 'cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j2'
+      - name: Build and test with a private session bus
+        run: su tester -c 'LANG=en_US.UTF-8 CMAKE_BUILD_PARALLEL_LEVEL=2 bin/test'
 
-      - name: Test
-        run: su tester -c 'LANG=en_US.UTF-8 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software dbus-run-session -- ctest --test-dir build --no-tests=error --output-on-failure'
+      - name: Check system and per-user launchers
+        run: su tester -c 'bash tests/check-install'

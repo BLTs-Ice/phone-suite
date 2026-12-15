@@ -39,29 +39,14 @@ set_tests_properties(camera_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscre
 # before it is packaged; a package installs the same files under /usr.
 include(GNUInstallDirs)
 install(TARGETS camera RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-# A launcher runs Exec with the session's PATH, which has /usr/bin but not
-# ~/.local/bin: anywhere but /usr the entry names the binary by its full
-# path. Written at install time, because --prefix can change after
-# configuration.
-string(CONFIGURE [=[
-  set(bin_dir "@CMAKE_INSTALL_BINDIR@")
-  cmake_path(ABSOLUTE_PATH bin_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
-  set(entry_dir "@CMAKE_INSTALL_DATADIR@/applications")
-  cmake_path(ABSOLUTE_PATH entry_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
-  file(READ "@CMAKE_CURRENT_SOURCE_DIR@/share/camera.desktop" entry)
-  if(NOT CMAKE_INSTALL_PREFIX STREQUAL "/usr")
-    string(REGEX REPLACE "\nExec=camera" "\nExec=${bin_dir}/camera" entry "${entry}")
-  endif()
-  file(WRITE "$ENV{DESTDIR}${entry_dir}/camera.desktop" "${entry}")
-  message(STATUS "Installing: $ENV{DESTDIR}${entry_dir}/camera.desktop")
-]=] install_entry @ONLY)
-install(CODE "${install_entry}")
-install(FILES share/camera.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-# A system image that carries Omarchy A's icon sets takes the template too.
+# The prefix can still change with cmake --install --prefix. Generate
+# the launcher and service paths together, without the staging DESTDIR.
+configure_file(cmake/install-launchers.cmake.in install-launchers.cmake @ONLY)
+install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/install-launchers.cmake")
 option(OMARCHY_ICON_SETS "Include the Omarchy A system icon templates" OFF)
 if(OMARCHY_ICON_SETS)
   foreach(icon_set IN ITEMS papercraft arcade)
-    install(FILES share/camera.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omarchy/icons/${icon_set})
+    install(FILES share/${PROJECT_NAME}.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omarchy/icons/${icon_set})
   endforeach()
 endif()
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/camera)

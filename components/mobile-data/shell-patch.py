@@ -10,6 +10,7 @@ import tempfile
 from devices import generate
 
 SOURCE = Path(__file__).resolve().parent / "cellular"
+MIGRATION = SOURCE.parent / "migrations/1797329567.sh"
 MARKER = 'panels/cellular"'
 
 WIFI_TILE_END = """            page: "omarchy.network"
@@ -70,7 +71,7 @@ PATCHES = {
             title: cellular.t("title")
             subtitle: cellular.statusText
             on: cellular.dataOn
-            available: cellular.service && !cellular.voiceBusy
+            available: cellular.canChange
             focusKey: "cellular"
             page: "mobile.data"
             onActivated: cellular.toggleData()
@@ -120,8 +121,16 @@ def plan(root):
         path = root / "shell" / name
         text = path.read_text()
         if MARKER in text:
-            if not all(text.count(new) == 1 for _, new in edits):
+            # Upgrade a previously integrated tile without accepting partial patches.
+            updated = text
+            if name == "controlcenter/ControlCenter.qml":
+                updated = text.replace("available: cellular.service && !cellular.voiceBusy\n"
+                                       '            focusKey: "cellular"',
+                                       'available: cellular.canChange\n            focusKey: "cellular"')
+            if not all(updated.count(new) == 1 for _, new in edits):
                 raise ValueError(f"{name} contains an incompatible or partial installation")
+            if updated != text:
+                changes[path] = updated
             continue
         for old, new in edits:
             if text.count(old) != 1:
@@ -139,6 +148,11 @@ def integrate(tree, check=False):
     root = tree.resolve() / "desktop/shell"
     target = root / BUNDLE
     changes = plan(root)
+    migration = root / "migrations" / MIGRATION.name
+    if migration.parent.is_symlink() or migration.is_symlink():
+        raise ValueError("Refusing a redirected migration path")
+    if migration.exists() and migration.read_bytes() != MIGRATION.read_bytes():
+        raise ValueError("Another migration owns " + migration.name)
     if target.is_symlink() or any(p.is_symlink() for p in changes):
         raise ValueError("Refusing to replace a symbolic link")
     if target.exists() and (not (target / "manifest.json").is_file() or
@@ -152,6 +166,7 @@ def integrate(tree, check=False):
         if check:
             return len(changes)
         saved = []
+        created_migration = False
         old_bundle = stage / "old"
         try:
             for index, (path, content) in enumerate(changes.items()):
@@ -159,10 +174,17 @@ def integrate(tree, check=False):
                 shutil.copy2(path, backup)
                 saved.append((path, backup))
                 path.write_text(content)
+            if not migration.exists():
+                migration.parent.mkdir(exist_ok=True)
+                with migration.open("xb") as stream:
+                    created_migration = True
+                    stream.write(MIGRATION.read_bytes())
             if target.exists():
                 target.rename(old_bundle)
             (stage / "new").rename(target)
         except BaseException:
+            if created_migration:
+                migration.unlink(missing_ok=True)
             if old_bundle.exists() and not target.exists():
                 old_bundle.rename(target)
             for path, backup in reversed(saved):

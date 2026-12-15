@@ -1,8 +1,10 @@
 """Integration checks on temporary shell sources and device profiles."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -59,6 +61,50 @@ class ShellPatchTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             panel.integrate(self.tree)
         self.assertEqual(self.snapshot(), before)
+
+    def test_upgrade_preserves_edge_controls(self):
+        center = self.root / "shell/controlcenter/ControlCenter.qml"
+        center.write_text(center.read_text() + "\nfunction toggleNight() {}\n")
+        panel.integrate(self.tree)
+        expected = center.read_text()
+        self.assertIn("function toggleNight()", expected)
+        center.write_text(expected.replace("available: cellular.canChange",
+                                          "available: cellular.service && !cellular.voiceBusy"))
+        self.assertEqual(panel.integrate(self.tree), 1)
+        self.assertEqual(center.read_text(), expected)
+
+    def test_migration_collision_unchanged(self):
+        dest = self.root / "migrations" / panel.MIGRATION.name
+        dest.parent.mkdir()
+        dest.write_text("different migration")
+        before = self.snapshot()
+        with self.assertRaises(ValueError):
+            panel.integrate(self.tree)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_existing_profile(self):
+        panel.integrate(self.tree)
+        migration = self.root / "migrations" / panel.MIGRATION.name
+        config = self.tree / ".config/omarchy-ipad/shell.json"
+        config.parent.mkdir(parents=True)
+        def migrate():
+            subprocess.run(["bash", str(migration)], check=True, timeout=5,
+                           env={**os.environ, "HOME": str(self.tree)}, stdout=subprocess.DEVNULL)
+        profile = {"bar":{"layout":{"left":[{"id":"clock"}, {"id":"omarchy.network"}],
+                                     "right":[{"id":"custom","label":"Özel"}]}}, "home":{"dock":["foot"]}}
+        config.write_text(json.dumps(profile))
+        migrate()
+        profile["bar"]["layout"]["left"].insert(1, {"id":panel.ID})
+        self.assertEqual(json.loads(config.read_text()), profile)
+        for value in (profile, {"disabledPlugins":[panel.ID], "bar":{"layout":{
+                "right":[{"id":"omarchy.network"}]}}}, {"bar":{"layout":{"right":[]}}}):
+            text = json.dumps(value)
+            config.write_text(text)
+            migrate()
+            self.assertEqual(config.read_text(), text)
+        config.write_text("invalid")
+        migrate()
+        self.assertEqual(config.read_text(), "invalid")
 
     def test_partial_source_unchanged(self):
         panel.integrate(self.tree)

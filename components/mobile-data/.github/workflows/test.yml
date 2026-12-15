@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: OrchardLinux/omarchy-a
-          ref: 738287cfd61f494f6e6ecbc3226464853482ac4d
+          ref: 60f317bf8cffee62025b5e6ad0df6dc7cc37a01b
           path: fixture
           persist-credentials: false
       - name: Test profiles and integration

@@ -5,7 +5,7 @@ After=pipewire.service
 [Service]
 Type=dbus
 BusName=org.omarchy.Phone
-ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/phone agent
+ExecStart=@PHONE_UNIT_EXEC@ agent
 Restart=on-failure
 RestartSec=5
 

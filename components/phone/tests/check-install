@@ -1,0 +1,34 @@
+#!/bin/bash
+# Check a system package and a relocated installation without touching the host.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+build=${1:-"$root/build"}
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+for prefix in /usr "/opt/Local Apps"; do
+  target=$stage$prefix
+  icons=$target/share/icons/hicolor/scalable/apps
+  mkdir -p "$icons"
+  printf 'themed\n' > "$icons/active.svg"
+  ln -s active.svg "$icons/phone.svg"
+  DESTDIR="$stage" cmake --install "$build" --prefix "$prefix" >/dev/null
+  test -x "$target/bin/phone"
+  test -L "$icons/phone.svg"
+  grep -Fxq themed "$icons/active.svg"
+  program="\"$prefix/bin/phone\""
+  entry=$program
+  if [[ $prefix == /usr ]]; then
+    program=/usr/bin/phone
+    entry=phone
+  fi
+  grep -Fxq "Exec=$entry %u" "$target/share/applications/phone.desktop"
+  bus="$target/share/dbus-1/services/org.omarchy.PhoneApp.service"
+  grep -Fxq "Exec=$program" "$bus" ||
+    grep -Fxq "Exec=/usr/bin/env QT_QUICK_BACKEND=software $program" "$bus"
+  units=$target/share/systemd/user
+  [[ $prefix != /usr ]] || units=$target/lib/systemd/user
+  grep -Fxq "ExecStart=$program agent" "$units/phone-agent.service"
+  if [[ -x "$target/bin/phone-voice" ]]; then
+    grep -Fxq "ExecStart=${program/\/phone/\/phone-voice}" "$units/phone-voice.service"
+  fi
+done

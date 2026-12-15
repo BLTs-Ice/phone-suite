@@ -7,7 +7,7 @@ ConditionPathExists=/proc/device-tree/sound/baseband
 [Service]
 Type=dbus
 BusName=org.omarchy.PhoneVoice
-ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/phone-voice
+ExecStart=@PHONE_UNIT_EXEC@
 Restart=on-failure
 RestartSec=3
 LimitCORE=0

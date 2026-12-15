@@ -1,0 +1,28 @@
+#!/bin/bash
+# Check a system package and a relocated installation without touching the host.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+build=${1:-"$root/build"}
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+for prefix in /usr "/opt/Local Apps"; do
+  target=$stage$prefix
+  icons=$target/share/icons/hicolor/scalable/apps
+  mkdir -p "$icons"
+  printf 'themed\n' > "$icons/active.svg"
+  ln -s active.svg "$icons/messages.svg"
+  DESTDIR="$stage" cmake --install "$build" --prefix "$prefix" >/dev/null
+  test -x "$target/bin/messages"
+  test -L "$icons/messages.svg"
+  grep -Fxq themed "$icons/active.svg"
+  program="\"$prefix/bin/messages\""
+  entry=$program
+  if [[ $prefix == /usr ]]; then
+    program=/usr/bin/messages
+    entry=messages
+  fi
+  grep -Fxq "Exec=$entry %u" "$target/share/applications/messages.desktop"
+  bus="$target/share/dbus-1/services/org.omarchy.MessagesApp.service"
+  grep -Fxq "Exec=$program" "$bus" ||
+    grep -Fxq "Exec=/usr/bin/env QT_QUICK_BACKEND=software $program" "$bus"
+done

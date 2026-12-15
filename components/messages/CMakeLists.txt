@@ -35,24 +35,11 @@ set_tests_properties(messages_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offs
 # before it is packaged; a package installs the same files under /usr.
 include(GNUInstallDirs)
 install(TARGETS messages RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-# A launcher runs Exec with the session's PATH, which has /usr/bin but not
-# ~/.local/bin: anywhere but /usr the entry names the binary by its full path.
-file(READ share/messages.desktop messages_desktop)
-if(NOT CMAKE_INSTALL_PREFIX STREQUAL "/usr")
-  string(REGEX REPLACE "\nExec=messages" "\nExec=${CMAKE_INSTALL_FULL_BINDIR}/messages" messages_desktop "${messages_desktop}")
-endif()
-file(WRITE ${CMAKE_BINARY_DIR}/messages.desktop "${messages_desktop}")
-install(FILES ${CMAKE_BINARY_DIR}/messages.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-# A local Omarchy install may already have a live icon link. Check at
-# install time because --prefix and DESTDIR can change after configuration.
-string(CONFIGURE [=[
-  set(icon_dir "@CMAKE_INSTALL_DATADIR@/icons/hicolor/scalable/apps")
-  cmake_path(ABSOLUTE_PATH icon_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
-  if(NOT IS_SYMLINK "$ENV{DESTDIR}${icon_dir}/@PROJECT_NAME@.svg")
-    file(INSTALL DESTINATION "${icon_dir}" TYPE FILE FILES "@CMAKE_CURRENT_SOURCE_DIR@/share/@PROJECT_NAME@.svg")
-  endif()
-]=] install_icon @ONLY)
-install(CODE "${install_icon}")
+# The prefix can still change with cmake --install --prefix. Generate
+# the launcher and service paths together, without the staging DESTDIR.
+option(MESSAGES_DBUS_SOFTWARE "Use the software Qt Quick backend for the D-Bus window" OFF)
+configure_file(cmake/install-launchers.cmake.in install-launchers.cmake @ONLY)
+install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/install-launchers.cmake")
 install(FILES share/messages.svg.tpl share/messages.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/messages/icons)
 option(OMARCHY_ICON_SETS "Include the Omarchy A system icon templates" OFF)
 if(OMARCHY_ICON_SETS)
@@ -60,7 +47,4 @@ if(OMARCHY_ICON_SETS)
     install(FILES share/${PROJECT_NAME}.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omarchy/icons/${icon_set})
   endforeach()
 endif()
-# The bus starts the window when the contacts app asks for a conversation.
-configure_file(share/org.omarchy.MessagesApp.service ${CMAKE_BINARY_DIR}/org.omarchy.MessagesApp.service @ONLY)
-install(FILES ${CMAKE_BINARY_DIR}/org.omarchy.MessagesApp.service DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/messages)

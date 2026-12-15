@@ -1,0 +1,36 @@
+# Built locally by Phone Suite from @repository@ at @commit@
+pkgname=@name@
+pkgver=@version@
+pkgrel=1
+pkgdesc='@description@'
+arch=(aarch64)
+url='@repository@'
+license=(MIT)
+depends=(gcc-libs glibc qt6-base qt6-declarative qt6-imageformats qt6-svg qt6-wayland @requires@)
+makedepends=(cmake pkgconf)
+checkdepends=(dbus ttf-dejavu)
+options=(!debug !lto)
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('@sha256@')
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  CMAKE_BUILD_PARALLEL_LEVEL=4 bin/build -DCMAKE_INSTALL_PREFIX=/usr -DOMARCHY_ICON_SETS=ON@options@
+}
+
+check() {
+  cd "$srcdir/$pkgname-$pkgver"
+  export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+  dbus-run-session --config-file="$PWD/tools/demo-bus.conf" -- \
+    ctest --test-dir build --output-on-failure --no-tests=error --timeout 90
+  bash tests/check-install
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  DESTDIR="$pkgdir" cmake --install build
+  test -x "$pkgdir/usr/bin/$pkgname"
+  if [[ $pkgname = phone ]]; then
+    test -x "$pkgdir/usr/bin/phone-voice"
+  fi
+}

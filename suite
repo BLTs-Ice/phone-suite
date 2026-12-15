@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,7 @@ PANEL = COMPONENTS / "mobile-data"
 OUT = ROOT / "out"
 SHELL = Path("desktop/shell")
 BUNDLE = Path("shell/plugins/panels/cellular")
+MIGRATION = PANEL / "migrations/1797329567.sh"
 
 
 def digest(root):
@@ -84,7 +86,7 @@ def apps(jobs, test=True):
         build = OUT / name
         args = ["-DCMAKE_INSTALL_PREFIX=/usr", "-DCMAKE_BUILD_TYPE=Release",
                 "-DOMARCHY_ICON_SETS=ON"]
-        if name in ("phone", "contacts"):
+        if name in ("phone", "contacts", "messages"):
             args.append(f"-D{name.upper()}_DBUS_SOFTWARE=ON")
         run("cmake", "-S", src, "-B", build, *qt_hints(), *args)
         run("cmake", "--build", build, "--parallel", str(jobs), limit=900)
@@ -96,13 +98,20 @@ def apps(jobs, test=True):
         run(sys.executable, "-m", "unittest", "discover", "-s", ".", cwd=PANEL)
 
 
-def stage(dest):
-    dest = dest.resolve()
-    if dest in (Path("/"), Path("/usr"), ROOT, Path.home()) or dest in ROOT.parents:
-        raise ValueError("Choose a package staging directory")
-    dest.mkdir(parents=True, exist_ok=True)
-    for name in APPS:
-        run("cmake", "--install", OUT / name, env={"DESTDIR": str(dest)})
+def migration(shell):
+    target = shell / "migrations" / MIGRATION.name
+    if target.parent.is_symlink() or target.is_symlink():
+        raise ValueError("Refusing a redirected migration path")
+    if target.exists():
+        if target.read_bytes() != MIGRATION.read_bytes():
+            raise ValueError(f"Another migration owns {target.name}")
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(MIGRATION, target)
+
+
+def stage_panel(dest):
+    migration(dest / "usr/share/omarchy")
     target = dest / "usr/share/omarchy" / BUNDLE
     if target.is_symlink():
         raise ValueError("Refusing a redirected panel directory")
@@ -110,15 +119,29 @@ def stage(dest):
     run(sys.executable, "-c",
         "import sys, pathlib, devices; devices.generate(pathlib.Path(sys.argv[1]))",
         str(target / "Devices.js"), cwd=PANEL)
-    licenses = dest / "usr/share/licenses/phone-suite"
+    if not (target / "manifest.json").is_file():
+        raise ValueError("Missing Mobile Data plugin")
+
+
+def stage_licenses(dest, name):
+    licenses = dest / "usr/share/licenses" / name
     licenses.mkdir(parents=True, exist_ok=True)
     for file in ("LICENSE", "LICENSE.shell", "components.lock"):
         shutil.copyfile(ROOT / file, licenses / file)
+
+
+def stage(dest):
+    dest = dest.resolve()
+    if dest in (Path("/"), Path("/usr"), ROOT, Path.home()) or dest in ROOT.parents:
+        raise ValueError("Choose a package staging directory")
+    dest.mkdir(parents=True, exist_ok=True)
+    stage_panel(dest)
+    stage_licenses(dest, "phone-suite")
+    for name in APPS:
+        run("cmake", "--install", OUT / name, env={"DESTDIR": str(dest)})
     for name in APPS:
         if not (dest / "usr/bin" / name).is_file():
             raise ValueError(f"Missing executable for {name}")
-    if not (target / "manifest.json").is_file():
-        raise ValueError("Missing Mobile Data plugin")
 
 
 def patch(tree, check=False):
@@ -126,13 +149,62 @@ def patch(tree, check=False):
 
 
 def clean_metadata(info):
+    if "__pycache__" in Path(info.name).parts:
+        return None
     info.uid = info.gid = info.mtime = 0
     info.uname = info.gname = "root"
+    info.mode = 0o755 if info.isdir() or info.mode & 0o111 else 0o644
     info.pax_headers.clear()
     return info
 
 
-def package(tree, jobs):
+def archive_tree(source, dest, name):
+    with dest.open("wb") as output, gzip.GzipFile(filename="", fileobj=output, mode="wb", mtime=0) as zipped:
+        with tarfile.open(mode="w", fileobj=zipped) as stream:
+            stream.add(source, arcname=name, filter=clean_metadata)
+
+
+def recipes(dest):
+    """Prepare independent Arch recipes. The desktop package owns the panel."""
+    pins = manifest()
+    version = pins["version"]
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version):
+        raise ValueError("Invalid suite version")
+    specs = {
+        "camera": ("Camera with V4L2 capture", "ffmpeg libpipewire"),
+        "contacts": ("Local vCard address book", ""),
+        "messages": ("Conversations and SMS client for the Phone agent", "sqlite"),
+        "phone": ("Dialer, phone agent and PCM call audio",
+                  "sqlite alsa-lib libpulse systemd-libs webrtc-audio-processing-1"),
+    }
+    template = (ROOT / "packaging/arch/PKGBUILD.in").read_text()
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in APPS:
+        if (dest / name).exists() or (dest / name).is_symlink():
+            raise ValueError(f"Recipe destination already contains {name}")
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        for name, (description, requires) in specs.items():
+            pin = pins["components"][name]
+            if pin["repository"] != "https://github.com/BLTs-Ice/" + name or not re.fullmatch(
+                    r"[a-f0-9]{40}", pin["commit"]):
+                raise ValueError(f"Invalid source pin for {name}")
+            root = Path(tmp) / name
+            (root / "arch").mkdir(parents=True)
+            archive = root / f"{name}-{version}.tar.gz"
+            archive_tree(COMPONENTS / name, archive, f"{name}-{version}")
+            source = dict(version=version, commit=pin["commit"], file=archive.name,
+                          sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
+            (root / "source.json").write_text(json.dumps(source, indent=2) + "\n")
+            options = "" if name == "camera" else f" -D{name.upper()}_DBUS_SOFTWARE=ON"
+            values = dict(source, name=name, repository=pin["repository"], options=options,
+                          description=description, requires=requires)
+            recipe = re.sub(r"@([a-z0-9]+)@", lambda match: values[match[1]], template)
+            (root / "arch/PKGBUILD").write_text(recipe)
+        for name in APPS:
+            (Path(tmp) / name).rename(dest / name)
+
+
+def package(tree, jobs, panel_only=False):
     """Only copy and patch the four relevant shell files in temporary storage."""
     pins = manifest()
     OUT.mkdir(exist_ok=True)
@@ -151,39 +223,52 @@ def package(tree, jobs):
         patch(project)
         run(sys.executable, "test-panel", cwd=PANEL,
             env={"OMARCHY_SHELL": str(tree.resolve() / SHELL / "shell")})
-        apps(jobs)
-        stage(root)
+        if panel_only:
+            name, arch = "mobile-data", "any"
+            run(sys.executable, "-m", "unittest", "discover", "-s", ".", cwd=PANEL)
+            stage_panel(root)
+            stage_licenses(root, name)
+        else:
+            name, arch = "phone-suite", platform.machine()
+            apps(jobs)
+            stage(root)
         for file in pins["omarchy_a"]["files"]:
             source = project / SHELL / file
             dest = root / "usr/share/omarchy" / file
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, dest)
             if file == "config/omarchy/shell.json":
-                config = root / "etc/skel/.config/omarchy-ipad/shell.json"
-                config.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(source, config)
-        archive = OUT / f"phone-suite-{pins['version']}-{platform.machine()}.tar.gz"
+                for prefix in ("etc/skel/.config", "usr/share/omarchy/config"):
+                    config = root / prefix / "omarchy-ipad/shell.json"
+                    config.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, config)
+        # Fresh profiles already have the widget. Existing users run the migration once.
+        marker = root / "etc/skel/.local/state/omarchy/migrations" / MIGRATION.name
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+        archive = OUT / f"{name}-{pins['version']}-{arch}.tar.gz"
         temporary = Path(tmp) / "bundle.tar.gz"
-        with temporary.open("wb") as dest, gzip.GzipFile(filename="", fileobj=dest, mode="wb", mtime=0) as zipped:
-            with tarfile.open(mode="w", fileobj=zipped) as stream:
-                stream.add(root, arcname="phone-suite", filter=clean_metadata)
+        archive_tree(root, temporary, name)
         temporary.replace(archive)
         print(archive)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("verify", "build", "stage", "prepare", "package"))
+    needs_dir = ("stage", "prepare", "package", "panel", "recipes")
+    parser.add_argument("command", choices=("verify", "build", *needs_dir))
     parser.add_argument("directory", type=Path, nargs="?")
     parser.add_argument("-j", "--jobs", type=int, default=2)
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("Specify a positive job count")
-    if (args.command in {"stage", "package", "prepare"}) != bool(args.directory):
-        parser.error("Only stage, prepare and package take a directory, which is required")
+    if (args.command in needs_dir) != bool(args.directory):
+        parser.error("Commands requiring a directory are " + ", ".join(needs_dir))
     verify()
-    if args.command == "package":
-        package(args.directory, args.jobs)
+    if args.command in ("package", "panel"):
+        package(args.directory, args.jobs, panel_only=args.command == "panel")
+    elif args.command == "recipes":
+        recipes(args.directory.resolve())
     elif args.command == "prepare":
         patch(args.directory, check=True)
         patch(args.directory)

@@ -130,11 +130,12 @@ Panel {
 
             ToggleSwitch {
               id: dataSwitch
+              objectName: "mobileData"
               anchors.right: parent.right
               anchors.verticalCenter: parent.verticalCenter
               checked: cellular.dataOn
-              busy: cellular.busy !== "" || !cellular.service
-              enabled: cellular.hardware && !cellular.voiceBusy
+              busy: cellular.busy !== "" || cellular.pending !== ""
+              enabled: cellular.canChange
               opacity: enabled ? 1 : 0.45
               hasCursor: root.cursor === 0
               foreground: root.bar.foreground
@@ -268,7 +269,7 @@ Panel {
               id: generation
               width: parent.width
               spacing: Style.space(6)
-              enabled: cellular.service && cellular.hardware && cellular.busy === "" && !cellular.voiceBusy
+              enabled: cellular.canChange
               opacity: enabled ? 1 : 0.45
               readonly property var modes: cellular.networks
               readonly property int current: modes.indexOf(cellular.maximumTechnology)

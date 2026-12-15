@@ -76,7 +76,9 @@ Item {
   onVolteOnChanged: if (imsWaiting === "volte") imsWaiting = ""
   onWifiCallingOnChanged: if (imsWaiting === "wifi") imsWaiting = ""
   Timer { interval: 7000; running: root.imsWaiting !== ""; onTriggered: root.imsWaiting = "" }
-  readonly property bool canSetIms: imsSupported && service && !voiceBusy && imsWaiting === "" && busy === ""
+  readonly property bool canChange: service && hardware && !voiceBusy
+    && busy === "" && pending === "" && imsWaiting === ""
+  readonly property bool canSetIms: imsSupported && canChange
   function toggleIms(key) {
     if (!canSetIms || (key !== "volte" && key !== "wifi")) return
     if (key === "volte" ? !volteSupported : !wifiCallingSupported) return
@@ -130,6 +132,13 @@ Item {
   readonly property bool dataOn: pending === "on" ? true : pending === "off" ? false : requested
   onRequestedChanged: pending = ""
   onBusyChanged: if (busy === "") pending = ""
+  onHardwareChanged: {
+    if (!hardware) {
+      pending = ""
+      imsWaiting = ""
+    }
+  }
+  onErrorChanged: if (error !== "") pending = ""
   // A command the service finished between two reads leaves no busy state
   // behind: drop the optimistic state once the service is idle.
   Timer { interval: 15000; running: root.pending !== "" && root.busy === ""; onTriggered: root.pending = "" }
@@ -157,12 +166,12 @@ Item {
     if (hardware && profile.command) Quickshell.execDetached([profile.command].concat(args))
   }
   function toggleData() {
-    if (!hardware || !service || busy !== "" || voiceBusy) return
+    if (!canChange) return
     root.pending = requested ? "off" : "on"
     send(["data", requested ? "off" : "on"])
   }
   function setMaximumTechnology(mode) {
-    if (!hardware || !service || busy !== "" || voiceBusy || !networks.includes(mode)) return
+    if (!canChange || !networks.includes(mode)) return
     if (mode !== maximumTechnology || radioError !== "") send(["max", mode])
   }
 }

@@ -4,7 +4,7 @@ A Qt 6 SMS client for Linux phones. Browse conversations, search by contact name
 
 ## Recommended
 
-Get [**Phone Suite**](https://github.com/BLTs-Ice/phone-suite) for Messages, [Phone](https://github.com/BLTs-Ice/phone), [Contacts](https://github.com/BLTs-Ice/contacts) and the [Mobile Data](https://github.com/BLTs-Ice/mobile-data) panel in one download. Contacts lets you save unknown numbers from a conversation.
+[Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages, Camera and Mobile Data. Contacts lets you save unknown numbers from a conversation.
 
 Sending and receiving SMS requires the Phone agent and a separate modem provider such as [Cellular](https://github.com/BLTs-Ice/cellular) for the Intel XMM7480. You can still read saved messages offline.
 
@@ -32,10 +32,11 @@ Names come from the shared [Contacts](https://github.com/BLTs-Ice/contacts) vCar
 
 Use a C++17 compiler, CMake 3.21 or newer, Qt 6 with Quick Controls, QML, Network, D-Bus, SVG, image formats, SQLite and Qt Test. The [test workflow](.github/workflows/test.yml) lists the Arch Linux packages.
 
+The tests use a private session bus provided by `dbus-run-session`. Run `bash tests/check-install` after building to check both the system and relocated launchers in a temporary directory. For a software-rendered session add `-DMESSAGES_DBUS_SOFTWARE=ON` to the build command.
+
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local"
-cmake --build build -j2
-QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ctest --test-dir build --output-on-failure
+bin/build -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+CMAKE_BUILD_PARALLEL_LEVEL=2 bin/test
 cmake --install build
 ```
 

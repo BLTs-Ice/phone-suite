@@ -1,0 +1,31 @@
+#!/bin/bash
+# Test an unpacked, locally built aarch64 root without exposing any host session.
+set -euo pipefail
+[[ $# == 1 ]] || { echo "Usage: tests/check-edge UNPACKED_ROOT" >&2; exit 2; }
+root=$(realpath -e -- "$1")
+suite=$(cd "$(dirname "$0")/.." && pwd)
+for dir in usr etc; do
+  [[ -d "$root/$dir" && ! -L "$root/$dir" && ! "$root/$dir" -ef "/$dir" ]] || {
+    echo "Use the usr and etc directories of an extracted image" >&2
+    exit 1
+  }
+done
+test -x "$root/usr/bin/cellular"
+test -f "$root/usr/share/omarchy/shell/plugins/panels/cellular/Status.qml"
+# The only writable paths are in the private mount namespace. Never use
+# the system bus, compositor, camera, network interfaces or a user's files.
+timeout -k 5 100 bwrap --unshare-all --new-session --die-with-parent --clearenv \
+  --ro-bind "$root/usr" /usr --ro-bind "$root/etc" /etc \
+  --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib \
+  --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --dir /home/tablet \
+  --setenv PATH /usr/bin:/bin --setenv LANG C.UTF-8 --setenv HOME /home/tablet \
+  --setenv QT_QPA_PLATFORM offscreen --setenv QT_QUICK_BACKEND software \
+  --setenv QML_DISABLE_DISK_CACHE 1 --setenv XDG_RUNTIME_DIR /tmp/rt \
+  --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/run/no-system-bus \
+  --setenv OMARCHY_PATH /usr/share/omarchy \
+  --ro-bind "$suite/tests/edge" /probe/cases \
+  --ro-bind "$suite/components/phone/tools/demo-bus.conf" /probe/bus.conf \
+  --ro-bind "$suite/components/camera/docs/viewfinder.svg" /probe/viewfinder.svg \
+  --file 3 /sys/firmware/devicetree/base/compatible --file 4 /probe/isolated \
+  --chdir /home/tablet /bin/bash /probe/cases/session.sh \
+  3< <(printf 'apple,d211\0apple,t8015\0') 4</dev/null

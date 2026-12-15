@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: OrchardLinux/omarchy-a
-          ref: 7005cc0dbaa29b7cbd33eceaf27531101fac860f
+          ref: 60f317bf8cffee62025b5e6ad0df6dc7cc37a01b
           path: fixture
           persist-credentials: false
       - name: Test as a desktop user
@@ -35,4 +35,12 @@ jobs:
           chown -R tester .
           sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
           locale-gen
-          su tester -c 'LANG=en_US.UTF-8 ./suite package fixture -j 2 && python3 tests/check_package.py out/*.tar.gz'
+          su tester -c 'set -e
+            export LANG=en_US.UTF-8
+            bash -n tests/check-edge
+            bash -n tests/edge/session.sh
+            python3 -m py_compile tests/edge/provider.py
+            python3 tests/check_recipes.py
+            ./suite panel fixture
+            ./suite package fixture -j 2
+            python3 tests/check_package.py out/phone-suite-*.tar.gz out/mobile-data-*.tar.gz'

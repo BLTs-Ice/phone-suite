@@ -4,7 +4,7 @@ A local vCard address book for Linux phones. Find people by name, company or num
 
 ## Recommended
 
-Get [**Phone Suite**](https://github.com/BLTs-Ice/phone-suite) to use [Phone](https://github.com/BLTs-Ice/phone) and [Messages](https://github.com/BLTs-Ice/messages) directly from a contact card. The bundle includes Contacts and the [Mobile Data](https://github.com/BLTs-Ice/mobile-data) panel for Omarchy A.
+[Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages, Camera and Mobile Data. Contacts works on its own as an offline address book.
 
 You can install Contacts alone. Only calls, SMS and mobile data need a separate modem provider such as [Cellular](https://github.com/BLTs-Ice/cellular) for the Intel XMM7480.
 
@@ -30,10 +30,11 @@ The `org.omarchy.ContactsApp` service provides `Show`, `Add(number)` and `Edit(k
 
 Use a C++17 compiler, CMake 3.21 or newer, Qt 6 with Quick Controls, QML, Network, D-Bus, SVG, image formats and Qt Test. The [test workflow](.github/workflows/test.yml) lists the Arch Linux packages.
 
+The tests use a private session bus provided by `dbus-run-session`. Run `bash tests/check-install` after building to check both the system and relocated launchers in a temporary directory.
+
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local"
-cmake --build build -j2
-QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ctest --test-dir build --output-on-failure
+bin/build -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+CMAKE_BUILD_PARALLEL_LEVEL=2 bin/test
 cmake --install build
 ```
 

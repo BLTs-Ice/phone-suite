@@ -80,24 +80,17 @@ add_test(NAME voice_tests COMMAND voice_tests)
 include(GNUInstallDirs)
 install(TARGETS phone RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES profiles/d211.json profiles/external.json DESTINATION ${CMAKE_INSTALL_DATADIR}/phone/profiles)
-# A launcher runs Exec with the session's PATH, which has /usr/bin but not
-# ~/.local/bin: anywhere but /usr the entry names the binary by its full path.
-file(READ share/phone.desktop phone_desktop)
-if(NOT CMAKE_INSTALL_PREFIX STREQUAL "/usr")
-  string(REGEX REPLACE "\nExec=phone" "\nExec=${CMAKE_INSTALL_FULL_BINDIR}/phone" phone_desktop "${phone_desktop}")
+# The prefix can still change with cmake --install --prefix. Generate
+# the launcher and service paths together, without the staging DESTDIR.
+option(PHONE_DBUS_SOFTWARE "Use the software Qt Quick backend for the D-Bus window" OFF)
+set(PHONE_USER_UNIT_DIR "" CACHE STRING "Override the systemd user unit directory relative to the prefix")
+set(PHONE_UNITS phone-agent)
+if(TARGET phone-voice)
+  install(TARGETS phone-voice RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  list(APPEND PHONE_UNITS phone-voice)
 endif()
-file(WRITE ${CMAKE_BINARY_DIR}/phone.desktop "${phone_desktop}")
-install(FILES ${CMAKE_BINARY_DIR}/phone.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-# A local Omarchy install may already have a live icon link. Check at
-# install time because --prefix and DESTDIR can change after configuration.
-string(CONFIGURE [=[
-  set(icon_dir "@CMAKE_INSTALL_DATADIR@/icons/hicolor/scalable/apps")
-  cmake_path(ABSOLUTE_PATH icon_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
-  if(NOT IS_SYMLINK "$ENV{DESTDIR}${icon_dir}/@PROJECT_NAME@.svg")
-    file(INSTALL DESTINATION "${icon_dir}" TYPE FILE FILES "@CMAKE_CURRENT_SOURCE_DIR@/share/@PROJECT_NAME@.svg")
-  endif()
-]=] install_icon @ONLY)
-install(CODE "${install_icon}")
+configure_file(cmake/install-launchers.cmake.in install-launchers.cmake @ONLY)
+install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/install-launchers.cmake")
 install(FILES share/phone.svg.tpl share/phone.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/phone/icons)
 option(OMARCHY_ICON_SETS "Include the Omarchy A system icon templates" OFF)
 if(OMARCHY_ICON_SETS)
@@ -105,24 +98,4 @@ if(OMARCHY_ICON_SETS)
     install(FILES share/${PROJECT_NAME}.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omarchy/icons/${icon_set})
   endforeach()
 endif()
-configure_file(share/phone-agent.service ${CMAKE_BINARY_DIR}/phone-agent.service @ONLY)
-# A package puts user units in /usr/lib/systemd/user; a `--prefix ~/.local`
-# install needs -DPHONE_USER_UNIT_DIR=share/systemd/user, where systemd looks.
-set(PHONE_USER_UNIT_DIR "lib/systemd/user" CACHE STRING "Where the phone-agent user unit goes, under the prefix")
-install(FILES ${CMAKE_BINARY_DIR}/phone-agent.service DESTINATION ${PHONE_USER_UNIT_DIR})
-if(TARGET phone-voice)
-  install(TARGETS phone-voice RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-  configure_file(share/phone-voice.service ${CMAKE_BINARY_DIR}/phone-voice.service @ONLY)
-  install(FILES ${CMAKE_BINARY_DIR}/phone-voice.service DESTINATION ${PHONE_USER_UNIT_DIR})
-endif()
-# The bus starts the window when the agent asks it to show an incoming call.
-# On the D211, labwc uses Qt Quick's software scene graph. D-Bus activation
-# does not inherit that setting and otherwise starts Mesa's software GL stack.
-option(PHONE_DBUS_SOFTWARE "Use the software Qt Quick backend for the D-Bus window" OFF)
-set(PHONE_DBUS_EXEC "${CMAKE_INSTALL_FULL_BINDIR}/phone")
-if(PHONE_DBUS_SOFTWARE)
-  set(PHONE_DBUS_EXEC "/usr/bin/env QT_QUICK_BACKEND=software ${PHONE_DBUS_EXEC}")
-endif()
-configure_file(share/org.omarchy.PhoneApp.service ${CMAKE_BINARY_DIR}/org.omarchy.PhoneApp.service @ONLY)
-install(FILES ${CMAKE_BINARY_DIR}/org.omarchy.PhoneApp.service DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/phone)
