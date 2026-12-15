@@ -9,7 +9,8 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 pins = json.loads((root / "components.lock").read_text())
 version = pins["version"]
-apps = {"camera", "contacts", "messages", "phone"}
+apps = {"contacts", "messages", "phone"}
+assert set(pins["components"]) == apps | {"mobile-data"}
 
 
 def recipes(directory, *, expected=0, mask=0o022):
@@ -43,6 +44,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert meta["sha256"] in build and meta["commit"] in build
         assert f"pkgname={app}\n" in build and f"pkgver={version}\n" in build
         assert "@" not in build and "tests/check-install" in build
+        assert f"-D{app.upper()}_DBUS_SOFTWARE=ON" in build
         subprocess.run(["bash", "-n", recipe / "arch/PKGBUILD"], check=True, timeout=5)
         source = root / "components" / app
         files = {p.relative_to(source) for p in source.rglob("*")
@@ -66,4 +68,4 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "already contains" in recipes(blocked, expected=1)
     assert list(blocked.iterdir()) == [blocked / "phone"]
     assert not (Path(tmp) / "missing").exists()
-    print("Verified four deterministic local recipes, source hashes and overwrite protection.")
+    print("Verified three deterministic local recipes, source hashes and overwrite protection.")

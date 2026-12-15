@@ -4,7 +4,7 @@ Signal bars in the Omarchy A top bar and on the lock screen, plus a Mobile Data 
 
 ## Recommended
 
-[Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages, Camera and Mobile Data. The panel can also run without the other four apps.
+[Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages and the Mobile Data panel.
 
 The panel works independently of those apps. It needs a separate modem provider such as [Cellular](https://github.com/BLTs-Ice/cellular) for the Intel XMM7480. The panel includes no firmware, SIM data or carrier credentials.
 

@@ -4,7 +4,7 @@ A Qt 6 dialer and user-session telephony agent for Linux phones. Dial, answer an
 
 ## Recommended
 
-[Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages, Camera and Mobile Data. Phone and its agent handle calls and SMS.
+[Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages and the Mobile Data panel. Phone and its agent handle calls and SMS.
 
 Phone can also run on its own. Calls require a separate [modem provider](docs/modems.md) and a compatible audio path. [Cellular](https://github.com/BLTs-Ice/cellular) is an experimental provider for Intel XMM7480 devices.
 

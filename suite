@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a five-component staging tree with no writes to the host system."""
+"""Stage Phone, Contacts, Messages and the Mobile Data panel."""
 import argparse
 import gzip
 import hashlib
@@ -16,7 +16,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 COMPONENTS = ROOT / "components"
-APPS = ("camera", "contacts", "messages", "phone")
+APPS = ("contacts", "messages", "phone")
 PANEL = COMPONENTS / "mobile-data"
 OUT = ROOT / "out"
 SHELL = Path("desktop/shell")
@@ -42,8 +42,9 @@ def manifest():
 
 def verify():
     pins = manifest()["components"]
-    if set(pins) != {*APPS, "mobile-data"}:
-        raise ValueError("Expected all five components")
+    directories = {path.name for path in COMPONENTS.iterdir() if path.is_dir() and not path.name.startswith(".")}
+    if set(pins) != {*APPS, "mobile-data"} or directories != set(pins):
+        raise ValueError("Expected only Contacts, Messages, Phone and Mobile Data")
     for name, pin in pins.items():
         if digest(COMPONENTS / name) != pin["sha256"]:
             raise ValueError(f"Contents of {name} differ from components.lock")
@@ -85,9 +86,7 @@ def apps(jobs, test=True):
         src = COMPONENTS / name
         build = OUT / name
         args = ["-DCMAKE_INSTALL_PREFIX=/usr", "-DCMAKE_BUILD_TYPE=Release",
-                "-DOMARCHY_ICON_SETS=ON"]
-        if name in ("phone", "contacts", "messages"):
-            args.append(f"-D{name.upper()}_DBUS_SOFTWARE=ON")
+                "-DOMARCHY_ICON_SETS=ON", f"-D{name.upper()}_DBUS_SOFTWARE=ON"]
         run("cmake", "-S", src, "-B", build, *qt_hints(), *args)
         run("cmake", "--build", build, "--parallel", str(jobs), limit=900)
         if test:
@@ -171,7 +170,6 @@ def recipes(dest):
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version):
         raise ValueError("Invalid suite version")
     specs = {
-        "camera": ("Camera with V4L2 capture", "ffmpeg libpipewire"),
         "contacts": ("Local vCard address book", ""),
         "messages": ("Conversations and SMS client for the Phone agent", "sqlite"),
         "phone": ("Dialer, phone agent and PCM call audio",
@@ -195,7 +193,7 @@ def recipes(dest):
             source = dict(version=version, commit=pin["commit"], file=archive.name,
                           sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
             (root / "source.json").write_text(json.dumps(source, indent=2) + "\n")
-            options = "" if name == "camera" else f" -D{name.upper()}_DBUS_SOFTWARE=ON"
+            options = f" -D{name.upper()}_DBUS_SOFTWARE=ON"
             values = dict(source, name=name, repository=pin["repository"], options=options,
                           description=description, requires=requires)
             recipe = re.sub(r"@([a-z0-9]+)@", lambda match: values[match[1]], template)

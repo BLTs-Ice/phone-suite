@@ -13,7 +13,7 @@ done
 test -x "$root/usr/bin/cellular"
 test -f "$root/usr/share/omarchy/shell/plugins/panels/cellular/Status.qml"
 # The only writable paths are in the private mount namespace. Never use
-# the system bus, compositor, camera, network interfaces or a user's files.
+# the system bus, compositor, network interfaces or a user's files.
 timeout -k 5 100 bwrap --unshare-all --new-session --die-with-parent --clearenv \
   --ro-bind "$root/usr" /usr --ro-bind "$root/etc" /etc \
   --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib \
@@ -25,7 +25,6 @@ timeout -k 5 100 bwrap --unshare-all --new-session --die-with-parent --clearenv 
   --setenv OMARCHY_PATH /usr/share/omarchy \
   --ro-bind "$suite/tests/edge" /probe/cases \
   --ro-bind "$suite/components/phone/tools/demo-bus.conf" /probe/bus.conf \
-  --ro-bind "$suite/components/camera/docs/viewfinder.svg" /probe/viewfinder.svg \
   --file 3 /sys/firmware/devicetree/base/compatible --file 4 /probe/isolated \
   --chdir /home/tablet /bin/bash /probe/cases/session.sh \
   3< <(printf 'apple,d211\0apple,t8015\0') 4</dev/null

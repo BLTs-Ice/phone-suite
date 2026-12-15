@@ -1,30 +1,25 @@
 {
-  "version": "0.1.4",
+  "version": "0.1.5",
   "components": {
-    "camera": {
-      "repository": "https://github.com/BLTs-Ice/camera",
-      "commit": "4c5c5104db31bded9c011dcdad435624a9e2eb63",
-      "sha256": "3462673a1e9c78f4b945bd895df6ef8a5a09c36cc8b38bd5b2c9651bae9d580e"
-    },
     "contacts": {
       "repository": "https://github.com/BLTs-Ice/contacts",
-      "commit": "1053403bc757753b29956085ca24bdda1189dcae",
-      "sha256": "b85078c974744341f00836db11a3fe1352c4c15802118fb51cc07699212f7587"
+      "commit": "2ef406478714ca6261128d6c98fc033a3d5ee1b4",
+      "sha256": "3880e986a97237d55bd393dafb07be9e02e8714cd19d4681686782834f8ac89d"
     },
     "messages": {
       "repository": "https://github.com/BLTs-Ice/messages",
-      "commit": "082aba9358ea83cf99eb503ff6a0a6bb9ceab3e2",
-      "sha256": "096b13341eda4016a2d8e948f1a3fcc0fe87b12713c5008e676f0b56d54e348e"
+      "commit": "df669307fd6fa5ea52ee05ee6e3cdb92e8afe994",
+      "sha256": "dc6ae484c2336085845598739c2135c3c709e4ed402bcc06eab9b3465e63a238"
     },
     "phone": {
       "repository": "https://github.com/BLTs-Ice/phone",
-      "commit": "7aaa0d19502c2fa992418855b468469713918780",
-      "sha256": "92f408c46193e5de39516c252b651cf4e6ff2bc82e70a321ba2f7ace1af427ba"
+      "commit": "f9af554f3086d7b0f3eaa2a679b92e84fec997c6",
+      "sha256": "785f70e3248a7615eeac1ea981d32dfa851f309c8daa68ad567cafbee5e06659"
     },
     "mobile-data": {
       "repository": "https://github.com/BLTs-Ice/mobile-data",
-      "commit": "7967547f679631989912261130aaa854aad08721",
-      "sha256": "e2affd663f8272045b85484f0380b08e5375e8bd98c03689b439d4c06614f0fc"
+      "commit": "d138cdd5cc55dd9ff3b3dc00ac6133d46ec0cec0",
+      "sha256": "ab8afa36e98aa2d55f858a1fd60b5b7ddbb5bd65bceda6083dcdc25182c5c635"
     }
   },
   "omarchy_a": {

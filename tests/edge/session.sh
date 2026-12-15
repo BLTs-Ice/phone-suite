@@ -29,13 +29,13 @@ wait_for_file() {
 }
 
 render() {
-  OMARCHY_LOOK_SIZE=414x736 OMARCHY_LOOK_DELAY_MS=1000 CAMERA_LOOK_PICTURE=/probe/viewfinder.svg \
+  OMARCHY_LOOK_SIZE=414x736 OMARCHY_LOOK_DELAY_MS=1000 \
     OMARCHY_LOOK_SCREENSHOT="/tmp/$2.png" timeout -k 3 10 "/usr/bin/$1"
   test -s "/tmp/$2.png"
 }
 
-for app in camera contacts messages phone; do render "$app" "$app"; done
-echo "All four apps opened in a clean profile"
+for app in contacts messages phone; do render "$app" "$app"; done
+echo "All three apps opened in a clean profile"
 python3 -I -B /probe/cases/provider.py &
 provider=$!
 wait_for_file /run/cellular/control.sock

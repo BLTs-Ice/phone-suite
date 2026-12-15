@@ -4,7 +4,7 @@ A local vCard address book for Linux phones. Find people by name, company or num
 
 ## Recommended
 
-[Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages, Camera and Mobile Data. Contacts works on its own as an offline address book.
+[Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages and the Mobile Data panel. Contacts works on its own as an offline address book.
 
 You can install Contacts alone. Only calls, SMS and mobile data need a separate modem provider such as [Cellular](https://github.com/BLTs-Ice/cellular) for the Intel XMM7480.
 

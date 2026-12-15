@@ -29,13 +29,13 @@ dbus = {f"usr/share/dbus-1/services/org.omarchy.{app.title()}App.service": app
         for app in ("contacts", "messages", "phone")}
 required = {
     *panel_required, *dbus, "usr/share/phone/profiles/d211.json",
-    "usr/bin/camera", "usr/bin/contacts", "usr/bin/messages", "usr/bin/phone", "usr/bin/phone-voice",
+    "usr/bin/contacts", "usr/bin/messages", "usr/bin/phone", "usr/bin/phone-voice",
     "usr/lib/systemd/user/phone-agent.service", "usr/lib/systemd/user/phone-voice.service",
     "usr/share/licenses/phone-suite/components.lock",
     "usr/share/licenses/phone-suite/LICENSE.shell",
     "usr/share/licenses/phone-suite/LICENSE",
 }
-for app in ("camera", "contacts", "phone", "messages"):
+for app in dbus.values():
     required.add(f"usr/share/applications/{app}.desktop")
     for icon_set in ("papercraft", "arcade"):
         required.add(f"usr/share/omarchy/icons/{icon_set}/{app}.svg.tpl")
@@ -49,6 +49,7 @@ with tarfile.open(sys.argv[1]) as archive:
         assert entry.isfile() or entry.isdir(), path
         assert entry.uid == entry.gid == 0 and not entry.mode & 0o022, path
         assert entry.uname == entry.gname == "root", path
+        assert not any(part.split(".")[0] == "camera" for part in path.parts), path
         if not entry.isfile():
             continue
         name = path.relative_to("phone-suite").as_posix()
@@ -63,6 +64,7 @@ with tarfile.open(sys.argv[1]) as archive:
             assert data == expected.read_bytes(), name
         if name.endswith("components.lock"):
             assert data == (source.parent / "components.lock").read_bytes()
+            assert set(json.loads(data)["components"]) == {*dbus.values(), "mobile-data"}
         if name in dbus:
             program = dbus[name]
             assert f"Name=org.omarchy.{program.title()}App" in data.decode().splitlines(), name
@@ -77,11 +79,13 @@ with tarfile.open(sys.argv[1]) as archive:
             assert profile["status"] == "/run/cellular/status.json"
             assert profile["spool"] == "/var/lib/cellular/incoming-sms"
         assert ".wants/" not in name and not name.startswith(("var/", "run/", "etc/cellular/")), name
-        if name.startswith("usr/share/applications/") and path.stem in {"camera", "contacts", "phone", "messages"}:
+        if name.startswith("usr/share/applications/"):
+            assert path.name in {f"{app}.desktop" for app in dbus.values()}, name
             text = data.decode()
             for lang in locales - {"en"}:
                 assert f"Name[{lang.split('-')[0]}]=" in text, (name, lang)
         if name.startswith("usr/bin/"):
+            assert path.name in {*dbus.values(), "phone-voice"}, name
             assert entry.mode & 0o111 and data.startswith(b"\x7fELF"), name
         if name.endswith("/Devices.js"):
             assert b"apple,d211" in data and b"apple,n71" in data

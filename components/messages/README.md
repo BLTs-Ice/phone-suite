@@ -4,7 +4,7 @@ A Qt 6 SMS client for Linux phones. Browse conversations, search by contact name
 
 ## Recommended
 
-[Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages, Camera and Mobile Data. Contacts lets you save unknown numbers from a conversation.
+[Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages and the Mobile Data panel. Contacts lets you save unknown numbers from a conversation.
 
 Sending and receiving SMS requires the Phone agent and a separate modem provider such as [Cellular](https://github.com/BLTs-Ice/cellular) for the Intel XMM7480. You can still read saved messages offline.
 
