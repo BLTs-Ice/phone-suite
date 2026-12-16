@@ -1,0 +1,43 @@
+#!/bin/bash
+# The package owns the QML files and both qmldir links. One root-owned
+# selector enables them together. Unsupported shells retain the bar popup.
+set -euo pipefail
+export PATH=/usr/bin:/bin
+lib=/usr/lib/phone-suite
+selector=/var/lib/phone-suite-shell
+maps=$lib/imports
+
+selected() {
+  [[ -L $selector && $(readlink -- "$selector") == "$maps" ]]
+}
+
+disable() {
+  if selected; then unlink -- "$selector"; fi
+}
+
+compatible() (
+  cd /usr/share/omarchy || return 1
+  sha256sum --quiet --strict -c "$lib/stock.sha256" >/dev/null 2>&1 || return 1
+  # An explicit qmldir must keep every public type in each directory.
+  local files=(shell/controlcenter/*.qml shell/plugins/status/*.qml)
+  [[ ${#files[@]} == 7 && -f shell/plugins/status/RotationLock.qml &&
+     -f shell/controlcenter/PhoneSuiteControlCenter.qml &&
+     -f shell/controlcenter/PhoneSuiteControlCenterModules.qml &&
+     -f shell/plugins/status/PhoneSuiteStatusCluster.qml &&
+     -r $maps/controlcenter && -r $maps/status ]]
+)
+
+case ${1:-} in
+  --disable) disable; exit 0 ;;
+  --check) selected && compatible && exit 0; exit 1 ;;
+  '') ;;
+  *) exit 2 ;;
+esac
+
+if compatible; then
+  if ! selected; then ln -sT -- "$maps" "$selector"; fi
+  echo 'Phone Suite enabled Mobile Data in Control Center and signal bars on the lock screen.'
+else
+  disable
+  echo 'Phone Suite kept the top bar popup. This shell does not match the tested Control Center and lock screen.' >&2
+fi

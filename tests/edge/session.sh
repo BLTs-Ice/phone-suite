@@ -85,6 +85,12 @@ cp -a "$OMARCHY_PATH/shell" /tmp/qs
 cp /probe/cases/shell.qml /tmp/qs/shell.qml
 if [[ -f /tmp/qs/plugins/panels/cellular/Standalone.qml ]]; then
   export SUITE_STANDALONE=1
+  if [[ -L /var/lib/phone-suite-shell ]]; then
+    /usr/lib/phone-suite/select-shell --check
+    test -f /tmp/qs/controlcenter/qmldir
+    test -f /tmp/qs/plugins/status/qmldir
+    export SUITE_SURFACES=1
+  fi
 fi
 WAYLAND_DISPLAY=wayland-0 QT_QPA_PLATFORM=wayland \
   timeout -k 3 27 quickshell -n --no-detailed-logs -p /tmp/qs >/tmp/qs.log 2>&1 || {

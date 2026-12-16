@@ -36,9 +36,11 @@ jobs:
           locale-gen
           su tester -c 'set -e
             export LANG=en_US.UTF-8
-            bash -n tests/check-edge
-            bash -n tests/edge/session.sh
-            python3 -m py_compile tests/edge/provider.py
+            for script in install.sh packaging/device/{phone-suite-setup,select-shell,phone-suite.install} \
+                tests/check-{edge,setup,installer} tests/edge/{session.sh,test-service}; do
+              bash -n "$script"
+            done
+            python3 -m py_compile tests/edge/{provider,check-radio}.py
             python3 tests/check_recipes.py
             ./suite panel fixture
             ./suite package fixture -j 2

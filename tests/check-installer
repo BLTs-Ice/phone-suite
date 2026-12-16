@@ -1,0 +1,75 @@
+#!/bin/bash
+# Exercise the public installer without a network, a real modem or system changes.
+set -eu -o pipefail
+if [[ ${0##*/} == check-installer ]]; then
+  [[ $# == 2 ]] || { echo 'Usage: tests/check-installer ROOT PACKAGE' >&2; exit 2; }
+  suite=$(cd "$(dirname "$0")/.." && pwd)
+  root=$(realpath -e -- "$1")
+  [[ ! -L "$root/usr" && ! "$root/usr" -ef /usr && ! "$root/etc" -ef /etc ]]
+  test -x "$root/usr/bin/phone-suite-setup"
+  exec timeout -k 3 50 bwrap --unshare-all --new-session --die-with-parent --clearenv \
+    --ro-bind "$root/usr" /usr --ro-bind "$root/etc" /etc \
+    --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib \
+    --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --dir /home/tablet \
+    --dir /var/lib/pacman/local --dir /var/log --setenv LANG C.UTF-8 \
+    --setenv PATH /usr/bin:/bin --setenv HOME /home/tablet \
+    --ro-bind "$suite/install.sh" /probe/install.sh --ro-bind "$root/usr/bin/pacman" /probe/pkginfo \
+    --ro-bind "$2" /probe/package --ro-bind "$0" /probe/test \
+    --ro-bind "$0" /usr/bin/curl --ro-bind "$0" /usr/bin/sudo \
+    --ro-bind "$0" /usr/bin/pacman --ro-bind "$0" /usr/share/omarchy/bin/omarchy-shell \
+    --ro-bind "$0" /usr/bin/phone-suite-setup --chdir /home/tablet \
+    /usr/bin/script -qec 'bash /probe/test' /dev/null
+fi
+test -f /probe/package && test -f /probe/test && test ! -e /run/systemd
+case "$0" in
+  /usr/bin/omarchy-shell) [[ "$*" == "shell ping" ]]; exit ;;
+  /usr/bin/curl)
+    echo curl >> /tmp/steps
+    [[ $* == *'--proto =https --proto-redir =https'* ]]
+    while [[ $1 != -o ]]; do shift; done
+    [[ $2 == /tmp/phone-suite.*/phone-suite-*.pkg.tar.zst ]]
+    [[ $3 == "https://github.com/BLTs-Ice/phone-suite/releases/download/v$version/phone-suite-$version-1-aarch64.pkg.tar.zst" ]]
+    cp /probe/package "$2"
+    if [[ -e /tmp/incomplete ]]; then exit 18; fi
+    if [[ -e /tmp/corrupt ]]; then echo broken >> "$2"; fi
+    exit 0 ;;
+  /usr/bin/pacman)
+    case $1 in
+      -Qp) exec /probe/pkginfo "$@" ;;
+      -Q) test -e /tmp/installed; cat /tmp/installed ;;
+      -Qkq) test -e /tmp/installed ;;
+      *) exit 2 ;;
+    esac
+    exit ;;
+  /usr/bin/sudo)
+    [[ $1 == /usr/bin/pacman && $2 == -U && -t 0 && $# == 3 ]]
+    cmp -s "$3" /probe/package
+    echo "phone-suite $version-1" >/tmp/installed
+    echo pacman >> /tmp/steps
+    exit ;;
+  /usr/bin/phone-suite-setup) echo "setup$*" >>/tmp/steps; exit ;;
+esac
+
+version=$(sed -n 's/^version=//p' /probe/install.sh)
+export version
+run() {
+  : >/tmp/steps
+  bash -s -- "$@" </probe/install.sh >/tmp/log 2>&1
+}
+trap 'cat /tmp/log /tmp/steps' ERR
+for reason in incomplete corrupt; do
+  touch "/tmp/$reason"
+  if run; then exit 1; fi
+  [[ $(cat /tmp/steps) == curl ]]
+  ! compgen -G '/tmp/phone-suite.*' >/dev/null || exit 1
+  unlink "/tmp/$reason"
+done
+echo "Download failure and checksum mismatch stopped before sudo."
+run
+[[ $(cat /tmp/steps) == $'curl\npacman\nsetup' ]]
+run --apps-only
+[[ $(cat /tmp/steps) == 'setup--apps-only' ]]
+echo 'phone-suite 99.0.0-1' >/tmp/installed
+if run; then exit 1; fi
+test ! -s /tmp/steps
+echo "Verified package, terminal prompt, repeat install, apps-only and downgrade guard."

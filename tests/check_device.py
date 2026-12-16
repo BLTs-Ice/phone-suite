@@ -13,6 +13,12 @@ def check(package, image=None):
     version = json.loads(lock)["version"]
     assert package.name == f"phone-suite-{version}-1-aarch64.pkg.tar.zst"
     files = {}
+    shell = "usr/share/omarchy/shell/"
+    links = {shell + "controlcenter/qmldir": "/var/lib/phone-suite-shell/controlcenter",
+             shell + "plugins/status/qmldir": "/var/lib/phone-suite-shell/status"}
+    additions = {shell + "controlcenter/PhoneSuiteControlCenter.qml",
+                 shell + "controlcenter/PhoneSuiteControlCenterModules.qml",
+                 shell + "plugins/status/PhoneSuiteStatusCluster.qml"}
     # Use bsdtar for zstd support even on versions of Python before 3.14.
     with subprocess.Popen(["bsdtar", "-cf", "-", "@" + str(package)], stdout=subprocess.PIPE) as tool:
         with tarfile.open(fileobj=tool.stdout, mode="r|") as archive:
@@ -20,6 +26,11 @@ def check(package, image=None):
                 path = entry.name.removeprefix("./").rstrip("/")
                 assert entry.uid == entry.gid == 0
                 assert ".." not in PurePosixPath(path).parts and not path.startswith("/")
+                if entry.issym():
+                    assert path in links and links.pop(path) == entry.linkname
+                    if image:
+                        assert not (image / path).exists() and not (image / path).is_symlink()
+                    continue
                 assert entry.mode & 0o7022 == 0, path
                 if entry.isdir():
                     assert path == "usr" or path.startswith("usr/")
@@ -27,11 +38,11 @@ def check(package, image=None):
                         assert not (image / path).is_symlink(), path
                     continue
                 assert entry.isfile() and path not in files, path
-                if path not in (".BUILDINFO", ".MTREE", ".PKGINFO"):
+                if path not in (".BUILDINFO", ".MTREE", ".PKGINFO", ".INSTALL"):
                     assert path.startswith("usr/")
                     if path.startswith("usr/share/omarchy/"):
-                        assert path.startswith(("usr/share/omarchy/shell/plugins/panels/cellular/",
-                                                "usr/share/omarchy/icons/")), path
+                        assert path in additions or path.startswith((
+                            shell + "plugins/panels/cellular/", "usr/share/omarchy/icons/")), path
                     if path.startswith("usr/bin/"):
                         assert entry.mode == 0o755
                     if image:
@@ -40,6 +51,22 @@ def check(package, image=None):
         assert not tool.stdout.read().strip(b"\0")
         assert tool.wait(timeout=20) == 0
     metadata = files[".PKGINFO"].decode().splitlines()
+    assert not links and additions <= files.keys()
+    device = root / "packaging/device"
+    for installed, source in {
+        ".INSTALL": "phone-suite.install",
+        "usr/share/libalpm/hooks/phone-suite-shell.hook": "phone-suite-shell.hook",
+        "usr/lib/phone-suite/select-shell": "select-shell",
+        "usr/lib/phone-suite/imports/controlcenter": "controlcenter.qmldir",
+        "usr/lib/phone-suite/imports/status": "status.qmldir",
+    }.items():
+        assert files[installed] == (device / source).read_bytes(), installed
+    expected = "".join(f"{checksum}  {name}\n" for name, checksum in
+                       json.loads(lock)["omarchy_a"]["files"].items() if name.endswith(".qml"))
+    assert files["usr/lib/phone-suite/stock.sha256"].decode() == expected
+    assert b'focusKey: "cellular"' in files[shell + "controlcenter/PhoneSuiteControlCenter.qml"]
+    assert b'"mobile.data": cellular' in files[shell + "controlcenter/PhoneSuiteControlCenterModules.qml"]
+    assert b"Cellular.SignalIcon" in files[shell + "plugins/status/PhoneSuiteStatusCluster.qml"]
     assert "pkgname = phone-suite" in metadata
     assert f"pkgver = {version}-1" in metadata and "arch = aarch64" in metadata
     assert files["usr/share/licenses/phone-suite/components.lock"] == lock
@@ -57,11 +84,12 @@ def check(package, image=None):
     assert setup == (root / "packaging/device/phone-suite-setup").read_bytes()
     plugin = "usr/share/omarchy/shell/plugins/panels/cellular/"
     manifest = json.loads(files[plugin + "manifest.json"])
-    assert manifest["id"] == "mobile.data" and manifest["entryPoints"]["barWidget"] == "Standalone.qml"
+    assert manifest["id"] == "mobile.data" and manifest["entryPoints"]["barWidget"] == "SuiteWidget.qml"
+    assert files[plugin + "SuiteWidget.qml"] == (device / "SuiteWidget.qml").read_bytes()
     for name in ("SimPin.qml", "SimRequest.qml", "Standalone.qml", "Devices.js"):
         assert files[plugin + name]
     assert not any(p.endswith((".der", ".nvm", ".sqlite", ".py", ".pyc")) or "camera" in p for p in files)
-    print(f"Verified {len(files) - 3} native package files for {version} on aarch64.")
+    print(f"Verified {len(files) - 4} regular files and two import links for {version} on aarch64.")
     if image:
         print("No file conflicts with the supplied root.")
 

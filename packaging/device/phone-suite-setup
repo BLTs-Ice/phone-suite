@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run in the logged-in Omarchy session. No pacman hooks or changes to shell sources.
+# Run as the desktop user in an Omarchy session. Installation never restarts the shell.
 set -euo pipefail
 export PATH=/usr/bin:/bin
 export OMARCHY_PATH=/usr/share/omarchy
@@ -10,14 +10,15 @@ fail() {
 }
 
 usage() {
-  echo "Usage: phone-suite-setup [--cellular]"
+  echo "Usage: phone-suite-setup [--apps-only | --cellular]"
   echo "Enable the user services and add Mobile Data to this Omarchy bar."
-  echo "--cellular also enables the Intel modem on a provisioned D211 using sudo."
+  echo "On a provisioned device this also enables data, VoLTE and Wi-Fi Calling where supported."
+  echo "Carrier charges may apply. --apps-only skips the modem. --cellular requires it."
 }
 
 case "${1:-}" in
   -h|--help) usage; exit 0 ;;
-  ''|--cellular) ;;
+  ''|--apps-only|--cellular) ;;
   *) usage >&2; exit 2 ;;
 esac
 [[ $# -le 1 ]] || { usage >&2; exit 2; }
@@ -45,25 +46,146 @@ if [[ -d /proc/device-tree/sound/baseband ]]; then
   systemctl --user enable --now phone-voice.service
 fi
 echo "Phone Suite is set up for this user. The signal icon appears when the modem is ready."
-[[ ${1:-} == --cellular ]] || exit 0
 
-[[ -r /sys/firmware/devicetree/base/compatible ]] &&
-  grep -zFxq 'apple,d211' /sys/firmware/devicetree/base/compatible ||
-  fail "Automatic Intel modem setup is available only on D211."
-[[ -x /usr/lib/cellular/cellulard && -x /usr/bin/cellular &&
-   -f /usr/lib/systemd/system/cellular.service ]] ||
-  fail "Install cellular-intel first."
-pci=/sys/bus/pci/devices/0000:01:00.0
-[[ -r $pci/vendor && -r $pci/device && $(<"$pci/vendor") == 0x8086 && $(<"$pci/device") == 0x7480 ]] ||
-  fail "The Intel XMM7480 is unavailable. Check the running kernel."
-echo "Enabling the modem can register this SIM on the network. Carrier charges may apply."
-for file in /var/lib/cellular/{activation-ticket.der,firmware/ios/bbticket.der}; do
-  sudo /usr/bin/test -s "$file" ||
-    fail "Modem provisioning is incomplete. Restore this device's own files before enabling it."
-done
-sudo /usr/bin/mkdir -p /etc/cellular
-sudo /usr/bin/touch /etc/cellular/enabled
-sudo /usr/bin/systemctl enable --now cellular.service
-systemctl is-active --quiet cellular.service ||
-  fail "Cellular service did not start. Check systemctl status cellular.service."
-echo "Cellular service is running. Registration can take a moment. Open Mobile Data for SIM controls."
+integration() {
+  timeout -k 1 3 omarchy-shell phone.suite status 2>/dev/null
+}
+
+load_surfaces() {
+  local current i
+  for ((i=0; i<12; i++)); do
+    current=$(integration || :)
+    case $current in
+      ready) return 0 ;;
+      stock) break ;;
+    esac
+    sleep 0.2
+  done
+  [[ $current == stock ]] || return 1
+  timeout -k 1 3 omarchy-shell lock status 2>/dev/null |
+    jq -e '.locked == false and .pending == false and .authenticating == false' >/dev/null || return 1
+  timeout -k 1 3 omarchy-shell phone.suite refresh >/dev/null 2>&1 || :
+  for ((i=0; i<25; i++)); do
+    sleep 0.2
+    [[ $(integration || :) == ready ]] && return 0
+  done
+  return 1
+}
+
+if /usr/lib/phone-suite/select-shell --check; then
+  if load_surfaces; then
+    echo "Mobile Data is loaded in Control Center. The lock screen uses the same signal indicator."
+  else
+    echo "Desktop integration installed but not confirmed yet. Unlock or start a new session to load it."
+  fi
+else
+  echo "Mobile Data is available from the bar. The installed desktop uses its own Control Center and lock screen."
+fi
+[[ ${1:-} != --apps-only ]] || exit 0
+mode=${1:-auto}
+
+unavailable() {
+  echo "Cellular setup skipped. $*" >&2
+  if [[ $mode == --cellular ]]; then exit 1; fi
+  exit 0
+}
+[[ -x /usr/bin/cellular ]] || unavailable "Install a compatible cellular provider first."
+echo "Enabling mobile data, VoLTE and Wi-Fi Calling where supported. Carrier charges may apply."
+if ! systemctl is-active --quiet cellular.service; then
+  # Only the packaged Intel service has this provisioning and start procedure.
+  [[ -x /usr/lib/cellular/cellulard && -f /usr/lib/systemd/system/cellular.service ]] ||
+    unavailable "Start your cellular provider first."
+  [[ -r /sys/firmware/devicetree/base/compatible ]] &&
+    grep -zFxq 'apple,d211' /sys/firmware/devicetree/base/compatible ||
+    unavailable "Automatic Intel modem startup requires a provisioned D211."
+  pci=/sys/bus/pci/devices/0000:01:00.0
+  [[ -r $pci/vendor && -r $pci/device && $(<"$pci/vendor") == 0x8086 && $(<"$pci/device") == 0x7480 ]] ||
+    unavailable "The Intel XMM7480 is unavailable. Check the running kernel."
+  for file in /var/lib/cellular/{activation-ticket.der,firmware/ios/bbticket.der}; do
+    sudo /usr/bin/test -s "$file" ||
+      unavailable "Modem provisioning is incomplete. Restore this device's own files before enabling it."
+  done
+  sudo /usr/bin/mkdir -p /etc/cellular
+  sudo /usr/bin/touch /etc/cellular/enabled
+  sudo /usr/bin/systemctl enable --now cellular.service
+  systemctl is-active --quiet cellular.service ||
+    fail "Cellular service did not start. Check systemctl status cellular.service."
+fi
+
+# Use the same unprivileged client and advertised capabilities as the widget.
+# Never write settings files, submit SIM credentials or toggle an existing choice.
+state=
+read_state() {
+  state=$(timeout -k 2 4 cellular status 2>/dev/null | jq -ce '
+    select(.hardware == true and (.modem | type == "boolean")
+      and (.data_wanted | type == "boolean") and (.capabilities | type == "object"))
+    | if (has("sim_lock") or .capabilities.sim_pin == true) then .
+      # The original Intel provider predates SIM lock reporting. Only trust
+      # a live SIM after registration, or request a cold start from ROM.
+      elif .modem == false then .sim_lock = "unknown"
+      elif .registered == true then .sim_lock = "ready"
+      else .sim_lock = "initializing" end
+    | .capabilities.volte = (.capabilities.volte == true and
+        (.capabilities.networks | type == "array" and index("4g") != null))')
+}
+
+matches() { jq -e "$1" >/dev/null <<<"$state"; }
+
+wait_for_modem() {
+  local deadline=$((SECONDS + $1))
+  while (( SECONDS < deadline )); do
+    if read_state; then
+      matches '(.call // "idle") == "idle" and .ims_stopping != true' ||
+        unavailable "Finish the current call before changing preferences."
+      case $(jq -r '.sim_lock' <<<"$state") in
+        absent|pin|puk|blocked|other)
+          unavailable "Check the SIM in Mobile Data, then run phone-suite-setup again." ;;
+        ready) if matches '.modem and (.busy // "") == ""'; then return 0; fi ;;
+        # A cold Intel modem needs the first data request to start preparation.
+        unknown) if matches '.modem == false and .data_wanted == false and (.busy // "") == ""'; then return 0; fi ;;
+      esac
+    fi
+    sleep 1
+  done
+  unavailable "The modem is still starting. Check Mobile Data and retry phone-suite-setup."
+}
+
+enable() {
+  # A disconnected client may already have saved the request. Never resend it.
+  if ! timeout -k 2 45 cellular "$@" on >/dev/null 2>&1; then
+    echo "Could not confirm the request for $*. Checking modem status." >&2
+  fi
+}
+
+wait_for_modem 60
+if matches '.data_wanted == false'; then
+  echo "Requesting mobile data..."
+  enable data
+  wait_for_modem 75
+fi
+matches '.modem and .sim_lock == "ready"' || unavailable "The modem is not ready."
+if matches '.ims_supported != false and .capabilities.volte and .ims_volte == false'; then
+  enable ims volte
+  wait_for_modem 15
+fi
+if matches '.ims_supported != false and .capabilities.wifi_calling == true and .ims_wifi == false'; then
+  enable ims wifi
+  wait_for_modem 15
+fi
+
+jq -r '
+  def voice($supported; $on; $access):
+    if .ims_supported == false or $supported != true then "unavailable"
+    elif $on != true then "off"
+    elif .ims == $access then "registered"
+    elif ((.ims_blocked // []) | index($access)) != null then "enabled, registration rejected"
+    else "enabled, not registered" end;
+  "Mobile data: " + (if .data then "connected" elif .data_wanted then "enabled, waiting for network" else "off" end),
+  "VoLTE: " + voice(.capabilities.volte; .ims_volte; "volte"),
+  "Wi-Fi Calling: " + voice(.capabilities.wifi_calling; .ims_wifi; "wificalling")
+' <<<"$state"
+matches '.data_wanted == true and
+  (.ims_supported == false or
+   ((.capabilities.volte != true or .ims_volte == true) and
+    (.capabilities.wifi_calling != true or .ims_wifi == true)))' ||
+  fail "Some preferences were not saved. Check the Mobile Data panel."

@@ -22,6 +22,7 @@ OUT = ROOT / "out"
 SHELL = Path("desktop/shell")
 BUNDLE = Path("shell/plugins/panels/cellular")
 MIGRATION = PANEL / "migrations/1797329567.sh"
+DEVICE = ROOT / "packaging/device"
 
 
 def digest(root):
@@ -123,11 +124,12 @@ def stage_panel(dest, standalone=False):
         raise ValueError("Missing Mobile Data plugin")
     if standalone:
         shutil.copyfile(PANEL / "standalone/Standalone.qml", target / "Standalone.qml")
+        shutil.copyfile(DEVICE / "SuiteWidget.qml", target / "SuiteWidget.qml")
         file = target / "manifest.json"
         plugin = json.loads(file.read_text())
         if plugin["entryPoints"]["barWidget"] != "BarSignal.qml" or plugin["id"] != "mobile.data":
             raise ValueError("Unexpected Mobile Data widget")
-        plugin["entryPoints"]["barWidget"] = "Standalone.qml"
+        plugin["entryPoints"]["barWidget"] = "SuiteWidget.qml"
         file.write_text(json.dumps(plugin, indent=2) + "\n")
 
 
@@ -166,6 +168,77 @@ def patch(tree, check=False):
     run(sys.executable, PANEL / "shell-patch.py", *(["--check"] if check else []), tree)
 
 
+def integrated_shell(tree, project):
+    """Use the image integration on a private copy of the pinned shell inputs."""
+    (project / SHELL / BUNDLE.parent).mkdir(parents=True)
+    for file, checksum in manifest()["omarchy_a"]["files"].items():
+        data = (tree / SHELL / file).read_bytes()
+        if hashlib.sha256(data).hexdigest() != checksum:
+            raise ValueError(f"Use the clean Omarchy A revision in components.lock ({file} differs)")
+        dest = project / SHELL / file
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+    patch(project, check=True)
+    patch(project)
+    return project / SHELL
+
+
+def fit_phone_controls(text):
+    """Fit the extra tile without hiding the bottom rows on a rotated phone."""
+    # The shell has a fixed-height, non-scrolling main sheet. Keep its portrait
+    # layout. On a wide phone each group of three fits on a single row.
+    half = "(content.width - root.gap) / 2"
+    edits = [
+        ("        id: content\n", """        id: content
+        readonly property bool wide: root.phone && root.screenWidth > root.screenHeight
+        readonly property real third: Math.floor((width - 2 * root.gap) / 3)
+        readonly property real networkWidth: wide && cellular.hardware ? third : (width - root.gap) / 2
+""", 1),
+        ("width: " + half, "width: content.networkWidth", 2),
+        ("width: cellular.hardware ? content.width : " + half,
+         "width: cellular.hardware && !content.wide ? content.width : content.networkWidth", 1),
+        ("columns: 1\n          spacing: root.gap\n          Slider {",
+         "columns: content.wide ? 3 : 1\n          spacing: root.gap\n          Slider {", 1),
+        ("Slider {\n            width: content.width",
+         "Slider {\n            width: content.wide ? content.third : content.width", 3),
+        ("height: root.phone ? width : Style.space(64)",
+         "height: root.phone && !content.wide ? width : Style.space(64)", 2),
+    ]
+    for before, after, count in edits:
+        if text.count(before) != count:
+            raise ValueError(f"Unexpected Control Center layout: {before}")
+        text = text.replace(before, after)
+    return text
+
+
+def stage_surfaces(shell, dest):
+    """Keep the desktop's originals and export the three new types via qmldir."""
+    lib = dest / "usr/lib/phone-suite"
+    maps = lib / "imports"
+    maps.mkdir(parents=True)
+    checks = []
+    for file, checksum in manifest()["omarchy_a"]["files"].items():
+        if not file.endswith(".qml"):
+            continue
+        source = shell / file
+        target = dest / "usr/share/omarchy" / file
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target = target.with_name("PhoneSuite" + target.name)
+        if source.name == "ControlCenter.qml":
+            target.write_text(fit_phone_controls(source.read_text()))
+        else:
+            shutil.copyfile(source, target)
+        checks.append(f"{checksum}  {file}\n")
+    (lib / "stock.sha256").write_text("".join(checks))
+    for name in ("controlcenter", "status"):
+        shutil.copyfile(DEVICE / (name + ".qmldir"), maps / name)
+    shutil.copyfile(DEVICE / "select-shell", lib / "select-shell")
+    (lib / "select-shell").chmod(0o755)
+    hooks = dest / "usr/share/libalpm/hooks"
+    hooks.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(DEVICE / "phone-suite-shell.hook", hooks / "phone-suite-shell.hook")
+
+
 def clean_metadata(info):
     if "__pycache__" in Path(info.name).parts:
         return None
@@ -190,25 +263,26 @@ def device(tree, jobs):
     version = pins["version"]
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version):
         raise ValueError("Invalid suite version")
-    for file, checksum in pins["omarchy_a"]["files"].items():
-        if hashlib.sha256((tree / SHELL / file).read_bytes()).hexdigest() != checksum:
-            raise ValueError(f"Unexpected desktop fixture: {file}")
-    run(sys.executable, "test-panel", cwd=PANEL,
-        env={"OMARCHY_SHELL": str(tree.resolve() / SHELL / "shell")})
-    apps(jobs)
     folder = OUT / f"device-{version}"
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+        shell = integrated_shell(tree, Path(tmp) / "desktop")
+        run(sys.executable, "test-panel", cwd=PANEL,
+            env={"OMARCHY_SHELL": str(tree.resolve() / SHELL / "shell")})
+        apps(jobs)
         payload = Path(tmp) / "payload"
         stage(payload, standalone=True)
+        stage_surfaces(shell, payload)
         archive = Path(tmp) / f"phone-suite-{version}-device.tar.gz"
         archive_tree(payload, archive, "phone-suite")
-        template = (ROOT / "packaging/device/PKGBUILD.in").read_text()
+        template = (DEVICE / "PKGBUILD.in").read_text()
         recipe = template.replace("@version@", version).replace(
             "@sha256@", hashlib.sha256(archive.read_bytes()).hexdigest())
         file = Path(tmp) / "PKGBUILD"
         file.write_text(recipe)
-        for item in (archive, file):
+        scriptlet = Path(tmp) / "phone-suite.install"
+        shutil.copyfile(DEVICE / scriptlet.name, scriptlet)
+        for item in (archive, file, scriptlet):
             item.replace(folder / item.name)
     print("Run makepkg --nodeps in", folder)
 
@@ -259,16 +333,7 @@ def package(tree, jobs, panel_only=False):
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         project = Path(tmp) / "checkout"
         root = Path(tmp) / "overlay"
-        (project / SHELL / BUNDLE.parent).mkdir(parents=True)
-        for file, checksum in pins["omarchy_a"]["files"].items():
-            source = tree / SHELL / file
-            if hashlib.sha256(source.read_bytes()).hexdigest() != checksum:
-                raise ValueError(f"Use the clean Omarchy A revision in components.lock ({file} differs)")
-            dest = project / SHELL / file
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, dest)
-        patch(project, check=True)
-        patch(project)
+        integrated_shell(tree, project)
         run(sys.executable, "test-panel", cwd=PANEL,
             env={"OMARCHY_SHELL": str(tree.resolve() / SHELL / "shell")})
         if panel_only:

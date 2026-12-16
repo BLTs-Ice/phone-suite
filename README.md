@@ -1,22 +1,48 @@
 # Phone Suite
 
-Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.6) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
+Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.7) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
 
-## Install on a phone
+## Install or update on a phone
 
-Download `phone-suite-0.1.6-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.6` from the release. Run these commands in a terminal on the phone in the download folder.
+In a terminal on an **ARM64 Omarchy A** phone, run this as your desktop user. It installs Contacts, Messages, Phone and Mobile Data in one pacman transaction. **On a provisioned phone the default setup turns on mobile data, VoLTE and Wi-Fi Calling where supported. Your carrier may charge for data, including roaming.** The installer places no calls and sends no SMS.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/main/install.sh | bash
+```
+
+To leave the modem and its preferences untouched, use this command instead.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/main/install.sh | bash -s -- --apps-only
+```
+
+The [installer](install.sh) checks the pinned SHA-256 digest, package name and version before asking pacman to install it. Enter your password only at the local sudo prompt. It then enables the Phone agent and, on devices with a baseband sound path, the call audio helper. Running it again checks the installed version and repeats setup. Use `--apps-only` to preserve settings you turned off.
+
+- **Top bar** — Tap the signal bars beside Wi-Fi for the Mobile Data panel. Bars appear once the modem is running. The network label appears while mobile data is connected.
+- **Control Center** — Swipe down from the upper right. Tap Mobile Data to turn data on or off. Hold it for network mode, SIM security, VoLTE and Wi-Fi Calling. In landscape the three connection buttons share a row.
+- **Lock screen** — The signal indicator is read-only. The desktop can hide it when space beside a notch is limited.
+
+On a provisioned D211, setup can start the installed Intel service. It needs a compatible kernel, the device's own modem files and a ready SIM. Setup never enters a PIN or PUK. If prompted, unlock the SIM in Mobile Data and rerun `phone-suite-setup`. Enabled calling preferences and actual carrier registration are reported separately. Wi-Fi Calling needs a suitable Wi-Fi connection.
+
+The native package was tested on Omarchy A Edge `444fc8195097` with the [Intel provider at 8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520). The installer also handles the original provider's status format. SIM controls and contact import depend on provider support. Local contacts work offline.
+
+### Manual installation
+
+Download `phone-suite-0.1.7-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.7` from the [release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.7). In the download folder, run
 
 ```sh
-grep -F '  phone-suite-0.1.6-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.6 | sha256sum -c - &&
-sudo pacman -U ./phone-suite-0.1.6-1-aarch64.pkg.tar.zst &&
+grep -F '  phone-suite-0.1.7-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.7 | sha256sum -c - &&
+sudo pacman -U ./phone-suite-0.1.7-1-aarch64.pkg.tar.zst &&
 phone-suite-setup
 ```
 
-Run the setup command as your desktop user. It enables the user agent, enables the audio helper on devices with a baseband sound path and adds Mobile Data next to Wi-Fi. Run it again to restore a missing widget. Existing placements are preserved. The standalone widget opens the controls from the top bar. The package leaves the system Control Center, lock screen and desktop configuration files intact.
+Use `phone-suite-setup --apps-only` to restore a missing bar widget without changing modem settings. Existing placements are preserved. `phone-suite-setup --cellular` reports an error if provisioning or the SIM is unavailable.
 
-On a provisioned D211 with an Intel XMM7480 you can use `phone-suite-setup --cellular` in place of the last command. It also uses sudo to enable and start the system modem service. This can register your SIM with the network. Carrier charges may apply. The installer sends no messages and places no calls. Use the Mobile Data menu to control data usage.
+### Desktop compatibility
 
-Tested with Omarchy A Edge `444fc8195097` and the [Intel provider at 8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520). The phone needs a compatible kernel and its own provisioning files. SIM security and import controls require a provider that implements these features. The package includes no modem firmware. Local contacts work offline.
+Phone Suite supplies separate QML components for the tested desktop. Pacman owns the additions. The original Control Center, lock screen, and user configuration files stay in place. An Omarchy A package update rechecks the three upstream files. If they change, the original desktop components take over and the top bar popup remains available. Setup requests a single in-process refresh only if needed on an unlocked desktop. A locked desktop can finish loading the changes after unlock.
+
+To uninstall the apps, run `sudo pacman -R phone-suite`. Start a new desktop session if the old UI is still in memory. Removing the suite leaves personal data and the separate modem service and its preferences in place. Turn off mobile data first if you no longer want it.
 
 ## What’s included
 
@@ -67,8 +93,8 @@ Build the native package on an aarch64 Arch Linux host with `base-devel`. Run ma
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.1.6 && makepkg)
-python3 tests/check_device.py out/device-0.1.6/phone-suite-0.1.6-1-aarch64.pkg.tar.zst
+(cd out/device-0.1.7 && makepkg)
+python3 tests/check_device.py out/device-0.1.7/phone-suite-0.1.7-1-aarch64.pkg.tar.zst
 ```
 
 ### Optional image overlays for builders
@@ -76,7 +102,7 @@ python3 tests/check_device.py out/device-0.1.6/phone-suite-0.1.6-1-aarch64.pkg.t
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.6-$(uname -m).tar.gz out/mobile-data-0.1.6-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.7-$(uname -m).tar.gz out/mobile-data-0.1.7-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -120,7 +146,7 @@ Run `orchard build ../omarchy-a --platform apple-16k --packages ../packages`. Th
 
 The D211 setup also needs a compatible kernel, the separate `cellular-intel` recipe, the device's own modem files and a provisioned SIM. When using that provider, include `cellular-intel aarch64` in the image package list. The panel reads `/run/cellular/status.json` and invokes `/usr/bin/cellular`. Phone connects to `/run/cellular/control.sock` and shares the local contact book with Messages and Contacts.
 
-Follow the [modem setup guide](components/phone/docs/modems.md) before starting the Phone agent. The staging archives leave the modem service and user units disabled. Installing the plugin never requests a mobile data connection.
+Follow the [modem setup guide](components/phone/docs/modems.md) before starting the Phone agent. The staging archives leave the modem service and user units disabled. The native installer runs setup automatically and can request a mobile data connection.
 
 ## Test an Edge image offline
 
@@ -130,9 +156,10 @@ On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst
 tests/check-edge ../unpacked-root
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
+tests/check-installer ../unpacked-root out/device-0.1.7/phone-suite-0.1.7-1-aarch64.pkg.tar.zst
 ```
 
-The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It exercises the Mobile Data popup or the image-integrated Control Center, paginated SIM contact reads, a simulated SIM swap and a masked unlock. A local test socket checks command order and rejects duplicate requests. The setup test uses the image's plugin registry with an in-memory bar layout and substitutes for sudo and systemctl.
+The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It exercises the Mobile Data popup, Control Center, lock screen indicator, paginated SIM contact reads, a simulated SIM swap and a masked unlock. A local test socket checks command order and rejects duplicate requests. The setup test uses the image's plugin registry with an in-memory bar layout and substitutes for sudo and systemctl. It checks two provider formats, locked cards, active calls and repeated setup. The installer test simulates downloads and privileged commands. It rejects truncated or corrupt archives and older versions.
 
 The test has no access to host devices or network interfaces. A hardware test is still needed for SIM registration, network traffic, calls, SMS and audio.
 

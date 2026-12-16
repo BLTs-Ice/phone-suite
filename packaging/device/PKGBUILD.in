@@ -2,18 +2,19 @@
 pkgname=phone-suite
 pkgver=@version@
 pkgrel=1
-pkgdesc='Phone, Messages, Contacts and the Mobile Data bar widget for Omarchy A'
+pkgdesc='Phone, Messages, Contacts and Mobile Data for Omarchy A'
 arch=(aarch64)
 url='https://github.com/BLTs-Ice/phone-suite'
 license=('GPL-2.0-or-later' 'MIT')
 depends=(bash coreutils gcc-libs glibc qt6-base qt6-declarative qt6-imageformats qt6-svg
          qt6-wayland sqlite alsa-lib libpulse systemd systemd-libs webrtc-audio-processing-1
-         quickshell)
+         quickshell jq)
 optdepends=('cellular-intel: cellular service for supported Intel iPhones'
             'pipewire-pulse: session audio for voice calls')
 provides=("phone=$pkgver" "contacts=$pkgver" "messages=$pkgver" "mobile-data=$pkgver")
 conflicts=(phone contacts messages mobile-data)
 options=(!strip !debug !lto)
+install=phone-suite.install
 source=("phone-suite-$pkgver-device.tar.gz")
 sha256sums=('@sha256@')
 PKGEXT='.pkg.tar.zst'
@@ -22,7 +23,13 @@ package() {
   cd "$srcdir/phone-suite"
   test -x usr/bin/phone-suite-setup
   test -f usr/share/omarchy/shell/plugins/panels/cellular/Standalone.qml
-  test ! -e usr/share/omarchy/shell/controlcenter
+  test -f usr/share/omarchy/shell/controlcenter/PhoneSuiteControlCenter.qml
+  test -f usr/share/omarchy/shell/controlcenter/PhoneSuiteControlCenterModules.qml
+  test -f usr/share/omarchy/shell/plugins/status/PhoneSuiteStatusCluster.qml
   test ! -e usr/share/omarchy/config
   cp -a usr "$pkgdir/"
+  # Quickshell generates its usual type lists when these links have no target.
+  local shell="$pkgdir/usr/share/omarchy/shell"
+  ln -s /var/lib/phone-suite-shell/controlcenter "$shell/controlcenter/qmldir"
+  ln -s /var/lib/phone-suite-shell/status "$shell/plugins/status/qmldir"
 }

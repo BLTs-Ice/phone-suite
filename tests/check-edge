@@ -12,10 +12,16 @@ for dir in usr etc; do
 done
 test -x "$root/usr/bin/cellular"
 test -f "$root/usr/share/omarchy/shell/plugins/panels/cellular/Status.qml"
+imports=()
+if [[ -L $root/var/lib/phone-suite-shell ]]; then
+  test "$(readlink "$root/var/lib/phone-suite-shell")" = /usr/lib/phone-suite/imports
+  imports=(--symlink /usr/lib/phone-suite/imports /var/lib/phone-suite-shell)
+fi
 # The only writable paths are in the private mount namespace. Never use
 # the system bus, compositor, network interfaces or a user's files.
 timeout -k 5 100 bwrap --unshare-all --new-session --die-with-parent --clearenv \
   --ro-bind "$root/usr" /usr --ro-bind "$root/etc" /etc \
+  "${imports[@]}" \
   --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib \
   --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --dir /home/tablet \
   --setenv PATH /usr/bin:/bin --setenv LANG C.UTF-8 --setenv HOME /home/tablet \

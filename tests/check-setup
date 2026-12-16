@@ -9,8 +9,10 @@ if [[ $0 != /probe/check-setup ]]; then
     [[ -d "$root/$dir" && ! -L "$root/$dir" && ! "$root/$dir" -ef "/$dir" ]] || exit 1
   done
   test -x "$root/usr/bin/phone-suite-setup"
-  exec timeout -k 5 50 bwrap --unshare-all --new-session --die-with-parent --clearenv \
+  test "$(readlink "$root/var/lib/phone-suite-shell")" = /usr/lib/phone-suite/imports
+  exec timeout -k 5 95 bwrap --unshare-all --new-session --die-with-parent --clearenv \
     --ro-bind "$root/usr" /usr --ro-bind "$root/etc" /etc \
+    --symlink /usr/lib/phone-suite/imports /var/lib/phone-suite-shell \
     --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib \
     --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --dir /home/tablet \
     --setenv PATH /usr/bin:/bin --setenv LANG C.UTF-8 --setenv HOME /home/tablet \
@@ -19,6 +21,7 @@ if [[ $0 != /probe/check-setup ]]; then
     --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/run/no-system-bus \
     --setenv OMARCHY_PATH /usr/share/omarchy \
     --ro-bind "$suite/tests/check-setup" /probe/check-setup \
+    --ro-bind "$suite/tests/edge/check-radio.py" /probe/check-radio.py \
     --ro-bind "$suite/components/phone/tools/demo-bus.conf" /probe/bus.conf \
     --ro-bind "$suite/tests/edge/setup.qml" /usr/share/omarchy/shell/shell.qml \
     --ro-bind "$suite/tests/edge/test-service" /usr/bin/systemctl \
@@ -55,9 +58,11 @@ for ((i=0; i<60; i++)); do
   sleep 0.1
 done
 [[ $(omarchy-shell shell ping) == ready ]]
+[[ $(omarchy-shell phone.suite status) == ready ]]
+[[ $(omarchy-shell phone.suite refresh) == ready ]]
 omarchy-shell shell layout >/tmp/initial
-phone-suite-setup
-phone-suite-setup
+phone-suite-setup --apps-only
+phone-suite-setup --apps-only
 omarchy-shell shell layout >/tmp/after
 python3 -I -B - <<'PY'
 import json
@@ -72,10 +77,12 @@ after = json.loads(Path("/tmp/after").read_text())
 assert expected == after, after
 actions = Path("/tmp/service-actions").read_text().splitlines()
 assert not any(line.startswith("sudo ") for line in actions)
+assert not any("cellular.service" in line for line in actions)
 assert actions.count("systemctl --user enable --now phone-agent.service") == 2
 PY
 if phone-suite-setup --cellular >/tmp/radio.log 2>&1; then exit 1; fi
 grep -q 'Modem provisioning is incomplete' /tmp/radio.log
 test ! -e /etc/cellular/enabled
+python3 -I -B /probe/check-radio.py
 kill -TERM "$shell" "$wm"
 echo "Setup placed a single widget, kept the layout intact and refused an unprovisioned modem."

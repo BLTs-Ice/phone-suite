@@ -10,6 +10,7 @@ ShellRoot {
     property int step: 0
     property int ticks: 0
     readonly property bool standalone: Quickshell.env("SUITE_STANDALONE") === "1"
+    readonly property bool integrated: !standalone || Quickshell.env("SUITE_SURFACES") === "1"
 
     function findItem(item, name) {
         if (!item) return null
@@ -55,7 +56,7 @@ ShellRoot {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             active: root.standalone && !!host.page
-            source: active ? "plugins/panels/cellular/Standalone.qml" : ""
+            source: active ? "plugins/panels/cellular/SuiteWidget.qml" : ""
             onLoaded: item.bar = host.page.bar
         }
     }
@@ -109,8 +110,9 @@ ShellRoot {
                 } else if (root.step === 6 && pin.phase === "result" && pin.message === "done" &&
                            !pin.digits && !pin.token && state.registered && state.canChange) {
                     pin.leave()
-                    console.log("Mobile Data integration OK,", root.standalone ? "standalone bar popup" :
-                                "Control Center, bar and lock indicator", "and one masked SIM unlock")
+                    console.log("Mobile Data integration OK,", root.standalone ? "standalone bar popup" : "image bar",
+                                root.integrated ? "with Control Center and lock indicator" : "with stock shell",
+                                "and one masked SIM unlock")
                     Qt.quit()
                 }
                 return
@@ -118,31 +120,32 @@ ShellRoot {
             if (!state.hardware || !state.modem || !state.registered || state.rat !== "4G" ||
                 state.bars !== 3 || state.t("title") !== "Mobil Veri") return
             if (!button.visible) return
-            if (!root.standalone && !lockCluster.items.some(row => row.module === "cellular" && row.shown)) return
+            const hasSignal = lockCluster.items.some(row => row.module === "cellular" && row.shown)
             const tile = control.focusables.find(c => c && c.focusKey === "cellular")
-            if (!root.standalone && (!tile || tile.page !== "mobile.data" || tile.title !== "Mobil Veri")) return
+            if (root.integrated !== hasSignal || root.integrated !== !!tile) return
+            if (root.integrated && (tile.page !== "mobile.data" || tile.title !== "Mobil Veri")) return
             if (root.step === 0 && state.canChange && !state.requested && !state.connected) {
                 console.log("Ready D211", state.t("title"), state.maximumTechnology, state.bars)
-                if (root.standalone) {
+                if (!root.integrated) {
                     panel.cursor = 0
                     content.activateRequested(0)
                     content.activateRequested(0)
                 } else {
-                    if (!tile.available || tile.on) return
+                    if (!tile.available || tile.on || !pages.open(tile.page) || host.page.moduleName !== "mobile.data") return
                     tile.activate()
                     tile.activate()
                     if (tile.available) { console.error("Duplicate action allowed"); Qt.quit(); return }
                 }
                 root.step++
             } else if (root.step === 1 && state.canChange && state.requested && state.connected && state.barLabel === "4G") {
-                if (!root.standalone && (!tile.on || !tile.available)) return
+                if (root.integrated && (!tile.on || !tile.available)) return
                 console.log("Data on", state.barLabel)
                 panel.cursor = 0
                 content.activateRequested(0)
                 content.activateRequested(0)
                 root.step++
             } else if (root.step === 2 && state.canChange && !state.requested && !state.connected && state.barLabel === "") {
-                if (!root.standalone && (tile.on || !tile.available)) return
+                if (root.integrated && (tile.on || !tile.available)) return
                 console.log("Data off")
                 panel.cursor = panel.generationIndex
                 content.moveRequested(-1, 0)

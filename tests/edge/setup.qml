@@ -4,10 +4,23 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import "services"
+import "controlcenter" as Center
+import "plugins/panels/cellular" as Cellular
 
 ShellRoot {
     id: root
     property var config: ({})
+    property bool keyboardVisible: false
+    property QtObject controlCenter: QtObject {
+        property var page: null
+        property int pageRoom: 620
+        property var modules: pages
+        function showPage(panel) { page = panel; panel.hostShown = true }
+        function leavePage(panel) { page = null; panel.hostShown = false }
+    }
+    Center.ControlCenterModules { id: pages; center: root.controlCenter; shell: root }
+    Cellular.SuiteWidget { bar: root.controlCenter.page ? root.controlCenter.page.bar : null }
+    Component.onCompleted: pages.open("omarchy.network")
     FileView {
         id: settings
         path: Quickshell.env("OMARCHY_PATH") + "/config/omarchy-ipad/shell.json"

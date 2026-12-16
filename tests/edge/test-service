@@ -5,6 +5,7 @@ set -eu
 printf '%s %s\n' "$(basename "$0")" "$*" >> /tmp/service-actions
 case "$(basename "$0") $*" in
   "systemctl --user daemon-reload"|"systemctl --user enable --now phone-agent.service"|"systemctl --user enable --now phone-voice.service") exit 0 ;;
+  "systemctl is-active --quiet cellular.service") test -S /run/cellular/control.sock ;;
   "sudo /usr/bin/test -s /var/lib/cellular/activation-ticket.der") exit 1 ;;
   *) echo "Unexpected service request" >&2; exit 99 ;;
 esac
