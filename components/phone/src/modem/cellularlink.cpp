@@ -62,6 +62,8 @@ void CellularLink::readEvents() {
         const QString kind = event.value("event").toString();
         if (kind == QLatin1String("call"))
             emit callEvent(event);
+        else if (kind == QLatin1String("sim"))
+            emit simEvent(event);
         else if (kind == QLatin1String("sms"))
             emit smsRecord(event.value("record").toString());
     }

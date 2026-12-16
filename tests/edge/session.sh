@@ -42,6 +42,15 @@ wait_for_file /run/cellular/control.sock
 /usr/bin/phone agent &
 agent=$!
 wait_for_file /run/cellular/subscribed
+cellular sim contacts list | python3 -I -B -c '
+import json, sys
+line = sys.stdin.read()
+assert line.startswith("ok ")
+data = json.loads(line[3:])
+assert data["used"] == 2 and data["free"] == 15 and data["scanned"] == data["total"] == 17
+assert [row["name"] for row in data["contacts"]] == ["Işık", "Öykü"]
+assert data["contacts"][1]["emails"] == ["demo1@example.org"]
+print("SIM phonebook pagination through the Rust client OK")'
 for app in phone messages; do
   render "$app" "$app-ready"
   if cmp -s "/tmp/$app-ready.png" "/tmp/$app.png"; then
@@ -74,13 +83,21 @@ wm=$!
 wait_for_file "$XDG_RUNTIME_DIR/wayland-0"
 cp -a "$OMARCHY_PATH/shell" /tmp/qs
 cp /probe/cases/shell.qml /tmp/qs/shell.qml
+if [[ -f /tmp/qs/plugins/panels/cellular/Standalone.qml ]]; then
+  export SUITE_STANDALONE=1
+fi
 WAYLAND_DISPLAY=wayland-0 QT_QPA_PLATFORM=wayland \
   timeout -k 3 27 quickshell -n --no-detailed-logs -p /tmp/qs >/tmp/qs.log 2>&1 || {
     cat /tmp/qs.log >&2
     exit 1
   }
-grep -F 'Control Center, bar and lock indicator OK' /tmp/qs.log || { cat /tmp/qs.log >&2; exit 1; }
+grep -F 'Mobile Data integration OK' /tmp/qs.log || { cat /tmp/qs.log >&2; exit 1; }
+if grep -E 'TypeError|ReferenceError|is not a type|Cannot assign|Unable to assign|Binding loop' /tmp/qs.log; then
+  exit 1
+fi
 test -f /run/cellular/done
+dbus-send --session --print-reply --reply-timeout=2000 --dest=org.omarchy.Phone \
+  /org/omarchy/Phone org.omarchy.Phone.RadioState | grep -Fq '"sim":"ready"'
 dbus-send --session --print-reply --reply-timeout=2000 --dest=org.omarchy.Phone \
   /org/omarchy/Phone org.omarchy.Phone.Calls | grep -Fq 'string "[]"'
 kill -TERM "$agent" "$wm"

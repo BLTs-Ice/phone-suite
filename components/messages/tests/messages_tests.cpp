@@ -373,6 +373,26 @@ private slots:
         QCOMPARE(client.read.size(), 1);
     }
 
+    void lockedSimKeepsTheConversation() {
+        QTemporaryDir dir;
+        QVERIFY(addRows(dir.filePath("phone.sqlite"), Conversations));
+        MessageStore store(dir.filePath("phone.sqlite"));
+        FakeClient client;
+        Backend backend(&store, &client);
+        backend.open("Parcel");
+        client.radio.receive(R"({"sim":"puk"})");
+        QVERIFY(client.radio.canUnlock());
+        QVERIFY(!backend.send("Draft"));
+        QVERIFY(!backend.sendTo("+12025550102","Draft"));
+        QCOMPARE(backend.peer(),QString("Parcel"));
+        backend.retry(8);
+        QVERIFY(client.retried.isEmpty() && client.sent.isEmpty());
+        client.radio.receive(R"({"sim":"ready"})");
+        QVERIFY(client.sent.isEmpty());
+        QVERIFY(backend.send("Draft"));
+        QCOMPARE(client.sent.size(),1);
+    }
+
     void sendingGoesToTheAgent() {
         QTemporaryDir dir;
         QVERIFY(addRows(dir.filePath("phone.sqlite"), Conversations));

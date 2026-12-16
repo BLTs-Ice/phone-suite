@@ -9,18 +9,14 @@
 
 #include "phonenumber.h"
 
-namespace {
-
 // A contact is the same as another when its name and numbers are.
-QString fingerprint(const Contact &contact) {
+QString ContactBook::fingerprint(const Contact &contact) {
     QStringList numbers;
     for (const Contact::Field &phone : contact.phones)
         numbers << PhoneNumber::key(phone.value);
     numbers.sort();
     return contact.displayName().toCaseFolded() + '|' + numbers.join(',');
 }
-
-} // namespace
 
 ContactBook::ContactBook(const QString &root, QObject *parent)
     : QObject(parent),
@@ -96,6 +92,13 @@ QString ContactBook::fileFor(const QString &account, const QString &uid) const {
 }
 
 bool ContactBook::save(const QString &account, Contact &contact) {
+    if (!write(account, contact))
+        return false;
+    reload();
+    return true;
+}
+
+bool ContactBook::write(const QString &account, Contact &contact) {
     m_error.clear();
     if (contact.uid.isEmpty())
         contact.uid = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -111,12 +114,12 @@ bool ContactBook::save(const QString &account, Contact &contact) {
     }
     QSaveFile file(path);
     file.setDirectWriteFallback(false);
+    const QByteArray data = VCard::write(contact).toUtf8();
     if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
-        || file.write(VCard::write(contact).toUtf8()) < 0 || !file.commit()) {
+        || file.write(data) != data.size() || !file.commit()) {
         m_error = tr("Can't save the contact: %1").arg(file.errorString());
         return false;
     }
-    reload();
     return true;
 }
 
@@ -134,25 +137,27 @@ bool ContactBook::remove(const QString &key) {
 }
 
 int ContactBook::import(const QString &account, const QString &text) {
+    return importCards(account, VCard::parse(text));
+}
+
+int ContactBook::importCards(const QString &account, const QList<Contact> &cards) {
+    m_error.clear();
     QSet<QString> known;
     for (const Entry &entry : m_entries)
         if (entry.account == account)
             known.insert(fingerprint(entry.contact));
     int added = 0;
-    {
-    // One change for the whole file, not one per card.
-    const QSignalBlocker quiet(this);
-    for (Contact card : VCard::parse(text)) {
+    // Only read the directory once after a batch, including partial writes.
+    for (Contact card : cards) {
         if (card.displayName().isEmpty() || known.contains(fingerprint(card)))
             continue;
         // A card from elsewhere keeps its content but gets its own UID here,
         // so importing the same file into two accounts can't collide.
         card.uid.clear();
-        if (!save(account, card))
+        if (!write(account, card))
             break;
         known.insert(fingerprint(card));
         ++added;
-    }
     }
     reload();
     return added;

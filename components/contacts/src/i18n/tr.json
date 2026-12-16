@@ -1,4 +1,16 @@
 {
+  "Import from SIM": "SIM’den içe aktar",
+  "Try again": "Yeniden dene",
+  "Reading SIM contacts…": "SIM kişileri okunuyor…",
+  "SIM slots used %1/%2 · Skipped %3": "SIM’de dolu %1/%2 · Atlanan %3",
+  "Copies contacts to this phone. The SIM stays unchanged.": "Kişileri bu telefona kopyalar. SIM’deki kayıtlar korunur.",
+  "No new contacts to import": "İçe aktarılacak yeni kişi yok",
+  "Select all": "Tümünü seç",
+  "Some email data could not be read": "Bazı e-posta bilgileri okunamadı",
+  "Import (%1)": "İçe aktar (%1)",
+  "Could not read the SIM. Try again.": "SIM okunamadı. Yeniden dene.",
+  "Insert and unlock your SIM in Mobile Data first.": "Önce SIM’i tak ve Mobil Veri’den kilidini aç.",
+  "SIM changed or disconnected. Read it again.": "SIM değişti veya bağlantı kesildi. Yeniden oku.",
   "%Ln contacts imported": {
     "one": "%Ln kişi içe aktarıldı",
     "other": "%Ln kişi içe aktarıldı"

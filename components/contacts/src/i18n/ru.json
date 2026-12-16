@@ -1,4 +1,16 @@
 {
+  "Import from SIM": "Импорт с SIM-карты",
+  "Try again": "Повторить",
+  "Reading SIM contacts…": "Чтение контактов SIM…",
+  "SIM slots used %1/%2 · Skipped %3": "Занято на SIM %1/%2 · Пропущено %3",
+  "Copies contacts to this phone. The SIM stays unchanged.": "Копирует контакты на телефон. SIM-карта не изменится.",
+  "No new contacts to import": "Нет новых контактов для импорта",
+  "Select all": "Выбрать все",
+  "Some email data could not be read": "Не удалось прочитать часть адресов почты",
+  "Import (%1)": "Импорт (%1)",
+  "Could not read the SIM. Try again.": "Не удалось прочитать SIM. Повторите попытку.",
+  "Insert and unlock your SIM in Mobile Data first.": "Вставьте и разблокируйте SIM в разделе «Мобильные данные».",
+  "SIM changed or disconnected. Read it again.": "SIM заменена или отключена. Прочитайте заново.",
   "%Ln contacts imported": {
     "one": "Импортирован %Ln контакт",
     "few": "Импортировано %Ln контакта",

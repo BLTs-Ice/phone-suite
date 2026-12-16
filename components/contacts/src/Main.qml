@@ -30,8 +30,19 @@ ApplicationWindow {
     // The contact shown or edited ("" in the editor: a new one).
     property string currentKey: ""
     property var current: ({})
-    readonly property bool typing: search.activeFocus || editor.typing || editor.pickingPhoto
+    readonly property bool typing: search.activeFocus || editor.typing || editor.pickingPhoto || simImport.visible
     property string editNotice: ""
+    function importContacts() {
+        if (backend.sim.supported())
+            simImport.open()
+        else
+            backend.importFile()
+    }
+    SimImportDialog {
+        id: simImport
+        unit: win.u
+        onFileRequested: backend.importFile()
+    }
 
     readonly property var phoneKinds: [
         { type: "cell", label: qsTr("Mobile") },
@@ -120,12 +131,12 @@ ApplicationWindow {
     }
 
     Shortcut { sequences: ["?"]; enabled: !win.typing; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequences: ["F1"]; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequences: ["F1"]; enabled: !simImport.visible; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
     Shortcut { sequence: "N"; enabled: !win.typing && win.page !== 2; onActivated: win.startNew() }
-    Shortcut { sequence: "Ctrl+N"; enabled: win.page !== 2; onActivated: win.startNew() }
-    Shortcut { sequence: "I"; enabled: !win.typing && win.page === 0; onActivated: backend.importFile() }
+    Shortcut { sequence: "Ctrl+N"; enabled: win.page !== 2 && !simImport.visible; onActivated: win.startNew() }
+    Shortcut { sequence: "I"; enabled: !win.typing && win.page === 0 && !simImport.visible; onActivated: win.importContacts() }
     Shortcut { sequence: "/"; enabled: !win.typing; onActivated: { win.page = 0; search.forceActiveFocus() } }
     Shortcut { sequence: "E"; enabled: !win.typing && win.page === 1; onActivated: win.startEdit() }
     Shortcut { sequence: "C"; enabled: !win.typing && win.page === 1 && details.firstNumber !== ""; onActivated: backend.call(details.firstNumber) }
@@ -145,6 +156,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Escape"
+        enabled: !simImport.visible
         onActivated: editor.pickingPhoto ? editor.goUp() : win.typing ? win.contentItem.forceActiveFocus() : win.back()
     }
 
@@ -188,7 +200,8 @@ ApplicationWindow {
                             objectName: "importButton"
                             unit: win.u
                             glyph: "\u{F02FA}" // md-import
-                            onClicked: backend.importFile()
+                            Accessible.name: qsTr("Import")
+                            onClicked: win.importContacts()
                         }
                         GlyphButton {
                             objectName: "newButton"
@@ -358,7 +371,7 @@ ApplicationWindow {
             Repeater {
                 model: [
                     { keys: "N", action: qsTr("Add a contact") },
-                    { keys: "I", action: qsTr("Import a .vcf file") },
+                    { keys: "I", action: qsTr("Import") },
                     { keys: "/", action: qsTr("Search the contacts") },
                     { keys: "↑ ↓", action: qsTr("Pick a contact") },
                     { keys: "Enter", action: qsTr("Open it") },

@@ -1,13 +1,29 @@
 # Phone Suite
 
-Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. [Download the source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) for the three apps, the panel, translations, device profiles and tests. The archive includes all four components without submodules.
+Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.6) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
+
+## Install on a phone
+
+Download `phone-suite-0.1.6-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.6` from the release. Run these commands in a terminal on the phone in the download folder.
+
+```sh
+grep -F '  phone-suite-0.1.6-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.6 | sha256sum -c - &&
+sudo pacman -U ./phone-suite-0.1.6-1-aarch64.pkg.tar.zst &&
+phone-suite-setup
+```
+
+Run the setup command as your desktop user. It enables the user agent, enables the audio helper on devices with a baseband sound path and adds Mobile Data next to Wi-Fi. Run it again to restore a missing widget. Existing placements are preserved. The standalone widget opens the controls from the top bar. The package leaves the system Control Center, lock screen and desktop configuration files intact.
+
+On a provisioned D211 with an Intel XMM7480 you can use `phone-suite-setup --cellular` in place of the last command. It also uses sudo to enable and start the system modem service. This can register your SIM with the network. Carrier charges may apply. The installer sends no messages and places no calls. Use the Mobile Data menu to control data usage.
+
+Tested with Omarchy A Edge `444fc8195097` and the [Intel provider at 8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520). The phone needs a compatible kernel and its own provisioning files. SIM security and import controls require a provider that implements these features. The package includes no modem firmware. Local contacts work offline.
 
 ## What’s included
 
-- [Phone](https://github.com/BLTs-Ice/phone) places calls. Its background agent handles calls and SMS.
-- [Messages](https://github.com/BLTs-Ice/messages) displays conversations and sends texts through the Phone agent.
-- [Contacts](https://github.com/BLTs-Ice/contacts) maintains the shared address book and works offline.
-- [Mobile Data](https://github.com/BLTs-Ice/mobile-data) shows signal strength on the top bar and lock screen and provides network controls in Control Center.
+- [Phone](https://github.com/BLTs-Ice/phone) shows the active VoLTE or Wi-Fi Calling transport when available. Its agent handles calls, SMS and SIM insertion and removal notifications.
+- [Messages](https://github.com/BLTs-Ice/messages) shows SIM availability and sends texts through the Phone agent. Both apps link to the SIM controls when the card is locked.
+- [Contacts](https://github.com/BLTs-Ice/contacts) previews and imports selected SIM contacts into the local address book. It skips duplicates and cancels stale previews when the SIM changes.
+- [Mobile Data](https://github.com/BLTs-Ice/mobile-data) shows signal strength and provides data, network and IMS controls. The SIM page supports PIN entry, enabling, changing and disabling the PIN, and PUK recovery with a new PIN. Only enter codes you know. Incorrect attempts can permanently block the SIM.
 
 Starting with 0.1.5, [Camera](https://github.com/BLTs-Ice/camera) ships separately. Upgrading the suite leaves independently installed apps alone.
 
@@ -37,17 +53,30 @@ All previews use English demo data.
 
 All four components follow Omarchy’s language setting and fall back to English. They include English, French, German, Italian, Portuguese, Russian, Spanish (Mexico) and Turkish. Browse the catalogs for [Phone](components/phone/src/i18n), [Contacts](components/contacts/src/i18n), [Messages](components/messages/src/i18n) and [Mobile Data](components/mobile-data/cellular/i18n).
 
-## Build a combined package
+## Build from source
 
 Use a native Linux system with Python 3.11+, Git, CMake, a C++17 compiler, Make, pkg-config, D-Bus, Qt 6 Base, Declarative, SVG, Image Formats and an SQLite Qt driver. The optional D211 call audio helper uses ALSA, libpulse, libsystemd and webrtc-audio-processing-1. The panel tests use the Qt tools under `/usr/lib/qt6/bin` on Arch Linux.
 
 ```sh
 ./suite verify
 git clone https://github.com/OrchardLinux/omarchy-a.git ../omarchy-a
-git -C ../omarchy-a checkout --detach 60f317bf8cffee62025b5e6ad0df6dc7cc37a01b
+git -C ../omarchy-a checkout --detach 444fc819509758262347a01996603a86bce95edb
+```
+
+Build the native package on an aarch64 Arch Linux host with `base-devel`. Run makepkg as an ordinary user.
+
+```sh
+./suite device ../omarchy-a -j 2
+(cd out/device-0.1.6 && makepkg)
+python3 tests/check_device.py out/device-0.1.6/phone-suite-0.1.6-1-aarch64.pkg.tar.zst
+```
+
+### Optional image overlays for builders
+
+```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.5-*.tar.gz out/mobile-data-0.1.5-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.6-$(uname -m).tar.gz out/mobile-data-0.1.6-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -91,7 +120,7 @@ Run `orchard build ../omarchy-a --platform apple-16k --packages ../packages`. Th
 
 The D211 setup also needs a compatible kernel, the separate `cellular-intel` recipe, the device's own modem files and a provisioned SIM. When using that provider, include `cellular-intel aarch64` in the image package list. The panel reads `/run/cellular/status.json` and invokes `/usr/bin/cellular`. Phone connects to `/run/cellular/control.sock` and shares the local contact book with Messages and Contacts.
 
-Follow the [modem setup guide](components/phone/docs/modems.md) before starting the Phone agent. The suite leaves the modem service and user units disabled. Installing the plugin never requests a mobile data connection.
+Follow the [modem setup guide](components/phone/docs/modems.md) before starting the Phone agent. The staging archives leave the modem service and user units disabled. Installing the plugin never requests a mobile data connection.
 
 ## Test an Edge image offline
 
@@ -99,12 +128,14 @@ On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst
 
 ```sh
 tests/check-edge ../unpacked-root
+# For the native package, also test shell registration and the provisioning guard.
+tests/check-setup ../unpacked-root
 ```
 
-The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It drives the Mobile Data tile and page through Quickshell and the installed Rust client. A local test socket checks the command order and rejects duplicate requests.
+The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It exercises the Mobile Data popup or the image-integrated Control Center, paginated SIM contact reads, a simulated SIM swap and a masked unlock. A local test socket checks command order and rejects duplicate requests. The setup test uses the image's plugin registry with an in-memory bar layout and substitutes for sudo and systemctl.
 
 The test has no access to host devices or network interfaces. A hardware test is still needed for SIM registration, network traffic, calls, SMS and audio.
 
 ## Licenses
 
-Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/60f317bf8cffee62025b5e6ad0df6dc7cc37a01b) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.
+Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/444fc819509758262347a01996603a86bce95edb) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.

@@ -1,0 +1,28 @@
+# Native ARM64 binaries, tests and sources are prepared by ./suite device.
+pkgname=phone-suite
+pkgver=@version@
+pkgrel=1
+pkgdesc='Phone, Messages, Contacts and the Mobile Data bar widget for Omarchy A'
+arch=(aarch64)
+url='https://github.com/BLTs-Ice/phone-suite'
+license=('GPL-2.0-or-later' 'MIT')
+depends=(bash coreutils gcc-libs glibc qt6-base qt6-declarative qt6-imageformats qt6-svg
+         qt6-wayland sqlite alsa-lib libpulse systemd systemd-libs webrtc-audio-processing-1
+         quickshell)
+optdepends=('cellular-intel: cellular service for supported Intel iPhones'
+            'pipewire-pulse: session audio for voice calls')
+provides=("phone=$pkgver" "contacts=$pkgver" "messages=$pkgver" "mobile-data=$pkgver")
+conflicts=(phone contacts messages mobile-data)
+options=(!strip !debug !lto)
+source=("phone-suite-$pkgver-device.tar.gz")
+sha256sums=('@sha256@')
+PKGEXT='.pkg.tar.zst'
+
+package() {
+  cd "$srcdir/phone-suite"
+  test -x usr/bin/phone-suite-setup
+  test -f usr/share/omarchy/shell/plugins/panels/cellular/Standalone.qml
+  test ! -e usr/share/omarchy/shell/controlcenter
+  test ! -e usr/share/omarchy/config
+  cp -a usr "$pkgdir/"
+}

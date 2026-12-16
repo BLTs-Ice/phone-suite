@@ -24,7 +24,7 @@ Use a clean, disposable [Omarchy A](https://github.com/OrchardLinux/omarchy-a) c
 
 ```sh
 git clone https://github.com/OrchardLinux/omarchy-a.git ../omarchy-a
-git -C ../omarchy-a checkout --detach 60f317bf8cffee62025b5e6ad0df6dc7cc37a01b
+git -C ../omarchy-a checkout --detach 444fc819509758262347a01996603a86bce95edb
 python3 shell-patch.py --check ../omarchy-a
 python3 shell-patch.py ../omarchy-a
 orchard build ../omarchy-a --platform apple-16k
@@ -32,7 +32,7 @@ orchard build ../omarchy-a --platform apple-16k
 
 Choose the Orchard platform for your device. The default layout places Mobile Data before Wi-Fi. A one-time Omarchy migration adds the widget to an existing layout with a single Wi-Fi widget. It leaves a disabled plugin, a pre-existing placement or a layout without Wi-Fi alone. The controls stay hidden until the provider reports hardware. The panel waits for the provider to acknowledge a data request before accepting another one. Installing it never initiates a connection.
 
-This integration targets Omarchy A Edge `60f317bf8cff`. It preserves the Night Light and Focus controls. Use a fresh upstream checkout to build without the panel.
+This integration targets Omarchy A Edge `444fc8195097`. It preserves the Night Light and Focus controls. Use a fresh upstream checkout to build without the panel.
 
 ## Device trees and providers
 
@@ -64,7 +64,15 @@ Publish a small, atomically replaced UTF-8 JSON file. The [external profile](pro
 * `capabilities.networks` lists selectable limits. The current connection (`rat`) and the selected limit (`max`) never determine what the radio supports. Each button requires agreement between the board and provider.
 * `capabilities.volte` also requires 4G. Wi-Fi Calling can be available on its own. An explicit `ims_supported: false` disables both. `ims_volte` and `ims_wifi` describe saved preferences. `ims` and `ims_call` use `volte`, `wificalling` or an empty string.
 * Commands are `data on|off`, `max 2g|3g|4g`, `ims volte on|off` and `ims wifi on|off`. State changes are acknowledged by the next status update. During a call or a provider transition, conflicting controls are unavailable. Providers must enforce their own access and capability checks.
-* When a provider advertises `capabilities.sim_pin`, the panel reflects `sim_lock` in the bar tooltip and mobile data page. A missing or locked SIM clears stale signal and network labels. Existing data and calling preferences can be turned off while locked. Use the provider's protected prompt for PIN and PUK entry. The panel never asks for credentials.
+* When a provider advertises `capabilities.sim_pin`, the panel reflects `sim_lock` in the bar tooltip and mobile data page. A missing or locked SIM clears stale signal and network labels. Existing data and calling preferences can be turned off while locked.
+
+### SIM security
+
+Open **Mobile Data → SIM security**. A locked card offers PIN entry or PUK recovery. A ready card offers the applicable enable, disable and change actions. The provider must report the lock state, remaining attempts and a single-use token. PINs are 4–8 digits. Unblocking requires the operator's eight-digit PUK and two matching entries of a new PIN. **Never guess a PUK.** Check with the carrier if the remaining attempts are low.
+
+The masked keypad sends a single confirmation over the trusted local Unix socket. It keeps credentials out of command arguments, the clipboard, notifications and D-Bus. Closing the page clears its input. A timeout or lost response never triggers an automatic retry. Check the current SIM state before trying again.
+
+The standalone Phone Suite package loads [Standalone.qml](standalone/Standalone.qml) to show this page directly from the bar. Image builders can integrate it into Control Center and the lock screen with the shell patch.
 
 ## Tests
 

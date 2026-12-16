@@ -23,6 +23,7 @@ class Backend : public QObject {
     Q_PROPERTY(QObject *recents READ recents CONSTANT)
     Q_PROPERTY(QObject *contacts READ contacts CONSTANT)
     Q_PROPERTY(bool agentAvailable READ agentAvailable NOTIFY agentAvailableChanged)
+    Q_PROPERTY(QObject *radio READ radio CONSTANT)
     Q_PROPERTY(bool voiceActive READ voiceActive NOTIFY voiceActiveChanged)
     Q_PROPERTY(bool audioReady READ audioReady NOTIFY voiceActiveChanged)
     Q_PROPERTY(bool muted READ muted NOTIFY voiceActiveChanged)
@@ -53,6 +54,7 @@ public:
     Q_INVOKABLE bool editContact(const QString &key);
     Q_INVOKABLE bool message(const QString &number);
     bool agentAvailable() const;
+    QObject *radio() const;
     bool voiceActive() const;
     bool audioReady() const;
     bool muted() const;

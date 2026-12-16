@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file alias="SimNotice.qml">SimNotice.qml</file>
         <file alias="GlyphLabel.qml">GlyphLabel.qml</file>
         <file alias="GlyphButton.qml">GlyphButton.qml</file>
         <file alias="Avatar.qml">Avatar.qml</file>

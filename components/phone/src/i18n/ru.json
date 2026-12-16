@@ -1,4 +1,13 @@
 {
+  "Enter the SIM PIN in Mobile Data": "Введите PIN SIM в разделе «Мобильные данные»",
+  "Enter the PUK in Mobile Data": "Введите PUK в разделе «Мобильные данные»",
+  "No SIM card": "Нет SIM-карты",
+  "SIM blocked. Contact your carrier.": "SIM заблокирована. Обратитесь к оператору.",
+  "SIM is not ready": "SIM не готова",
+  "SIM tray removed": "Лоток SIM извлечён",
+  "SIM card removed": "SIM-карта извлечена",
+  "SIM card inserted": "SIM-карта вставлена",
+  "Wi-Fi Calling": "Вызов по Wi-Fi",
   "%Ln min": {
     "one": "%Ln мин",
     "few": "%Ln мин",

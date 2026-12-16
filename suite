@@ -109,8 +109,9 @@ def migration(shell):
         shutil.copyfile(MIGRATION, target)
 
 
-def stage_panel(dest):
-    migration(dest / "usr/share/omarchy")
+def stage_panel(dest, standalone=False):
+    if not standalone:
+        migration(dest / "usr/share/omarchy")
     target = dest / "usr/share/omarchy" / BUNDLE
     if target.is_symlink():
         raise ValueError("Refusing a redirected panel directory")
@@ -120,6 +121,14 @@ def stage_panel(dest):
         str(target / "Devices.js"), cwd=PANEL)
     if not (target / "manifest.json").is_file():
         raise ValueError("Missing Mobile Data plugin")
+    if standalone:
+        shutil.copyfile(PANEL / "standalone/Standalone.qml", target / "Standalone.qml")
+        file = target / "manifest.json"
+        plugin = json.loads(file.read_text())
+        if plugin["entryPoints"]["barWidget"] != "BarSignal.qml" or plugin["id"] != "mobile.data":
+            raise ValueError("Unexpected Mobile Data widget")
+        plugin["entryPoints"]["barWidget"] = "Standalone.qml"
+        file.write_text(json.dumps(plugin, indent=2) + "\n")
 
 
 def stage_licenses(dest, name):
@@ -129,18 +138,28 @@ def stage_licenses(dest, name):
         shutil.copyfile(ROOT / file, licenses / file)
 
 
-def stage(dest):
+def stage(dest, standalone=False):
     dest = dest.resolve()
     if dest in (Path("/"), Path("/usr"), ROOT, Path.home()) or dest in ROOT.parents:
         raise ValueError("Choose a package staging directory")
     dest.mkdir(parents=True, exist_ok=True)
-    stage_panel(dest)
+    stage_panel(dest, standalone)
     stage_licenses(dest, "phone-suite")
     for name in APPS:
         run("cmake", "--install", OUT / name, env={"DESTDIR": str(dest)})
     for name in APPS:
         if not (dest / "usr/bin" / name).is_file():
             raise ValueError(f"Missing executable for {name}")
+    if standalone:
+        # Some icon themes map "phone" to a device rather than a dialer.
+        launcher = dest / "usr/share/applications/phone.desktop"
+        icon = "/usr/share/phone/icons/phone.svg"
+        if not (dest / icon.lstrip("/")).is_file() or "\nIcon=phone\n" not in launcher.read_text():
+            raise ValueError("Missing phone launcher or icon")
+        launcher.write_text(launcher.read_text().replace("\nIcon=phone\n", f"\nIcon={icon}\n"))
+        setup = dest / "usr/bin/phone-suite-setup"
+        shutil.copyfile(ROOT / "packaging/device/phone-suite-setup", setup)
+        setup.chmod(0o755)
 
 
 def patch(tree, check=False):
@@ -161,6 +180,37 @@ def archive_tree(source, dest, name):
     with dest.open("wb") as output, gzip.GzipFile(filename="", fileobj=output, mode="wb", mtime=0) as zipped:
         with tarfile.open(mode="w", fileobj=zipped) as stream:
             stream.add(source, arcname=name, filter=clean_metadata)
+
+
+def device(tree, jobs):
+    """Build an additive Arch package for an already running Omarchy A."""
+    if platform.machine() != "aarch64":
+        raise ValueError("The device package needs an aarch64 build host")
+    pins = manifest()
+    version = pins["version"]
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version):
+        raise ValueError("Invalid suite version")
+    for file, checksum in pins["omarchy_a"]["files"].items():
+        if hashlib.sha256((tree / SHELL / file).read_bytes()).hexdigest() != checksum:
+            raise ValueError(f"Unexpected desktop fixture: {file}")
+    run(sys.executable, "test-panel", cwd=PANEL,
+        env={"OMARCHY_SHELL": str(tree.resolve() / SHELL / "shell")})
+    apps(jobs)
+    folder = OUT / f"device-{version}"
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+        payload = Path(tmp) / "payload"
+        stage(payload, standalone=True)
+        archive = Path(tmp) / f"phone-suite-{version}-device.tar.gz"
+        archive_tree(payload, archive, "phone-suite")
+        template = (ROOT / "packaging/device/PKGBUILD.in").read_text()
+        recipe = template.replace("@version@", version).replace(
+            "@sha256@", hashlib.sha256(archive.read_bytes()).hexdigest())
+        file = Path(tmp) / "PKGBUILD"
+        file.write_text(recipe)
+        for item in (archive, file):
+            item.replace(folder / item.name)
+    print("Run makepkg --nodeps in", folder)
 
 
 def recipes(dest):
@@ -253,7 +303,7 @@ def package(tree, jobs, panel_only=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    needs_dir = ("stage", "prepare", "package", "panel", "recipes")
+    needs_dir = ("stage", "prepare", "package", "panel", "recipes", "device")
     parser.add_argument("command", choices=("verify", "build", *needs_dir))
     parser.add_argument("directory", type=Path, nargs="?")
     parser.add_argument("-j", "--jobs", type=int, default=2)
@@ -263,7 +313,9 @@ def main():
     if (args.command in needs_dir) != bool(args.directory):
         parser.error("Commands requiring a directory are " + ", ".join(needs_dir))
     verify()
-    if args.command in ("package", "panel"):
+    if args.command == "device":
+        device(args.directory, args.jobs)
+    elif args.command in ("package", "panel"):
         package(args.directory, args.jobs, panel_only=args.command == "panel")
     elif args.command == "recipes":
         recipes(args.directory.resolve())

@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 #include <functional>
+#include "radiostatus.h"
 
 // The phone agent (org.omarchy.Phone on the session bus), as the apps use
 // it. Every call is asynchronous, and an answer arrives through its callback.
@@ -13,6 +14,7 @@ class PhoneClient : public QObject {
 public:
     using Done = std::function<void(bool ok, const QString &error)>;
     using QObject::QObject;
+    RadioStatus radio;
     enum class Control { Mute, Speaker };
     struct Voice {
         int id = -1;

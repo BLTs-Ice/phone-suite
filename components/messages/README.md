@@ -28,6 +28,10 @@ The [provider guide](https://github.com/BLTs-Ice/phone/blob/main/docs/modems.md)
 
 Names come from the shared [Contacts](https://github.com/BLTs-Ice/contacts) vCard directory. Add an unknown number from the conversation view. The single window accepts `sms:` and `smsto:` links and exposes `Show` and `Open(number)` on `org.omarchy.MessagesApp`. Portrait mode uses one page at a time. In landscape, the list and conversation share the screen.
 
+### SIM changes
+
+The current Phone agent reports a missing or locked SIM to Messages. Tap the PIN or PUK banner to open Mobile Data. You can still read conversations and compose a draft while locked. Once the SIM is ready, review the destination before sending. The agent marks unsent queued messages as failed on a reported SIM removal or provider disconnect. Sending them again requires an explicit retry.
+
 ## Build and install
 
 Use a C++17 compiler, CMake 3.21 or newer, Qt 6 with Quick Controls, QML, Network, D-Bus, SVG, image formats, SQLite and Qt Test. The [test workflow](.github/workflows/test.yml) lists the Arch Linux packages.

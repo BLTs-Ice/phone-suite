@@ -11,6 +11,7 @@ ApplicationWindow {
     minimumHeight: 480
     visible: true
     title: qsTr("Messages")
+    header: SimNotice { unit: win.u }
     color: theme.background
 
     Material.theme: theme.light ? Material.Light : Material.Dark
@@ -318,7 +319,7 @@ ApplicationWindow {
                             id: composer
                             Layout.fillWidth: true
                             unit: win.u
-                            canSend: backend.agentAvailable
+                            canSend: backend.agentAvailable && !backend.radio.warning
                             onSent: (text) => backend.send(text)
                         }
                     }
@@ -382,7 +383,7 @@ ApplicationWindow {
                             id: newComposer
                             Layout.fillWidth: true
                             unit: win.u
-                            canSend: backend.agentAvailable && backend.numberFrom(toField.text) !== ""
+                            canSend: backend.agentAvailable && !backend.radio.warning && backend.numberFrom(toField.text) !== ""
                             onSent: (text) => {
                                 if (backend.sendTo(toField.text, text)) {
                                     toField.clear()

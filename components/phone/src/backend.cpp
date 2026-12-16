@@ -62,6 +62,7 @@ Backend::Backend(CallStore *store, PhoneClient *client, KeyTones *tones, QObject
 }
 
 bool Backend::agentAvailable() const { return m_client->available(); }
+QObject *Backend::radio() const { return &m_client->radio; }
 bool Backend::voiceActive() const {
     return callState() == QLatin1String("active") && m_client->voice().id == callId();
 }
@@ -283,6 +284,10 @@ bool Backend::call(const QString &number) {
         return false;
     if (isEmergency(peer)) {
         fail(tr("Emergency calls are unavailable. Use another phone."));
+        return false;
+    }
+    if (!m_client->radio.warning().isEmpty()) {
+        fail(m_client->radio.warning());
         return false;
     }
     if (!m_client->available()) {

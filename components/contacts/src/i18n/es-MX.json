@@ -1,4 +1,16 @@
 {
+  "Import from SIM": "Importar desde la SIM",
+  "Try again": "Reintentar",
+  "Reading SIM contacts…": "Leyendo contactos de la SIM…",
+  "SIM slots used %1/%2 · Skipped %3": "SIM en uso %1/%2 · Omitidos %3",
+  "Copies contacts to this phone. The SIM stays unchanged.": "Copia los contactos a este teléfono. La SIM no cambia.",
+  "No new contacts to import": "No hay contactos nuevos para importar",
+  "Select all": "Seleccionar todo",
+  "Some email data could not be read": "No se pudieron leer algunos correos",
+  "Import (%1)": "Importar (%1)",
+  "Could not read the SIM. Try again.": "No se pudo leer la SIM. Reintenta.",
+  "Insert and unlock your SIM in Mobile Data first.": "Inserta y desbloquea la SIM en Datos móviles.",
+  "SIM changed or disconnected. Read it again.": "La SIM cambió o se desconectó. Vuelve a leerla.",
   "%Ln contacts imported": {
     "one": "Se importó %Ln contacto",
     "many": "Se importaron %Ln contactos",

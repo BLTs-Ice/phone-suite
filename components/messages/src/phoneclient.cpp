@@ -18,6 +18,7 @@ DBusPhoneClient::DBusPhoneClient(QObject *parent) : PhoneClient(parent) {
     auto *watcher = new QDBusServiceWatcher(Service, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, [this](const QString &, const QString &, const QString &owner) {
         const bool available = !owner.isEmpty();
+        radio.refresh(available);
         if (available != m_available) {
             m_available = available;
             emit availableChanged();
@@ -26,6 +27,8 @@ DBusPhoneClient::DBusPhoneClient(QObject *parent) : PhoneClient(parent) {
         }
     });
     m_available = bus.interface() && bus.interface()->isServiceRegistered(Service);
+    radio.subscribe();
+    radio.refresh(m_available);
     bus.connect(Service, Path, Service, "MessagesChanged", this, SIGNAL(messagesChanged(qlonglong)));
     bus.connect(Service, Path, Service, "CallStateChanged", this, SIGNAL(callStateChanged(int, QString, QString, QString)));
 }

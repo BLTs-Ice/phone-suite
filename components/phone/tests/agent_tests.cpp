@@ -125,6 +125,9 @@ private slots:
     void deliveryReportsUpdateTheSentMessage();
     void unreadableRecordsAreKept();
     void spoolIsImportedThenAcknowledged();
+    void simTransitionsAreConfirmedOnce();
+    void quickSwapRequiresFreshStatus();
+    void callHandoverUpdatesOnlyTheBearer();
     void incomingCallRingsUntilAnswered();
     void refusesConcurrentDialRequests();
     void withoutAWindowTheCallIsANotification();
@@ -447,6 +450,117 @@ void AgentTests::spoolIsImportedThenAcknowledged() {
     QTRY_VERIFY(r->service->commands.contains("sms-ack 102.json"));
     QCOMPARE(r->store->count("messages"), 2);
     QVERIFY(QDir(r->spool).entryList({"*.json"}, QDir::Files).isEmpty());
+}
+
+void AgentTests::simTransitionsAreConfirmedOnce() {
+    auto r = rig();
+    started(*r);
+    QSignalSpy changes(r->agent.get(), &Agent::RadioChanged);
+    auto event = [&](const QString &kind, const QString &state = {}) {
+        r->service->emitEvent({{"event","sim"},{"kind",kind},{"state",state},
+                               {"pin_attempts",3},{"subscriber","private"}});
+    };
+    event("snapshot","ready");
+    QTRY_VERIFY(!changes.isEmpty());
+    QVERIFY(r->notifier.shown.isEmpty());
+    event("edge-out");
+    event("removed");
+    event("state","absent");
+    QTRY_COMPARE(r->notifier.shown.size(), 1);
+    QCOMPARE(r->notifier.shown.first().kind, Notifier::Sim);
+    QCOMPARE(r->notifier.shown.first().summary, "SIM tray removed");
+    QCOMPARE(r->agent->SendSms(Number,"test"), 0);
+    r->agent->Dial(Number);
+    event("edge-in");
+    event("debounce");
+    event("inserted");
+    event("state","initializing");
+    event("state","absent");
+    event("edge-in");
+    event("state","pin");
+    QTRY_VERIFY(r->agent->RadioState().contains("\"sim\":\"pin\""));
+    QCOMPARE(r->notifier.shown.size(), 2);
+    QCOMPARE(r->notifier.shown.last().summary, "SIM card inserted");
+    QVERIFY(r->notifier.shown.last().body.contains("PIN"));
+    QVERIFY(!r->agent->RadioState().contains("private"));
+    QVERIFY(!r->agent->RadioState().contains("attempts"));
+    QCOMPARE(r->agent->SendSms(Number,"test"), 0);
+    QVERIFY(!r->agent->RetrySms(1));
+    event("refresh");
+    event("state","ready");
+    event("state","ready");
+    QTRY_VERIFY(r->agent->RadioState().contains("\"sim\":\"ready\""));
+    QCOMPARE(r->notifier.shown.size(), 2);
+    QVERIFY(r->service->commands.isEmpty());
+    // Poll-only firmware may report confirmed changes without tray edges.
+    event("state","absent");
+    event("state","ready");
+    QTRY_COMPARE(r->notifier.shown.size(), 4);
+    QVERIFY(!r->ringer.ringing());
+    QCOMPARE(r->windowAsked,0);
+    r->service->events->abort();
+    QTRY_VERIFY(!r->link->connected());
+    QCOMPARE(r->notifier.shown.size(), 4);
+}
+
+void AgentTests::quickSwapRequiresFreshStatus() {
+    auto r = rig();
+    const QJsonObject ready{{"modem", true}, {"sim_lock", "ready"},
+                            {"capabilities", QJsonObject{{"sim_pin", true}}}};
+    r->agent->setStatusPath(r->dir.filePath("status.json"), 350);
+    QVERIFY(writeRecord(r->dir.path(), "status.json", ready));
+    started(*r);
+    auto edge = [&](const QString &kind) {
+        r->service->emitEvent({{"event", "sim"}, {"kind", kind}});
+    };
+    edge("edge-out");
+    edge("edge-in");
+    QTRY_VERIFY(r->agent->RadioState().contains("initializing"));
+    QTest::qWait(500);
+    // A report that pre-dates the swap must not enable calls or messages.
+    QVERIFY(r->agent->RadioState().contains("initializing"));
+    QCOMPARE(r->notifier.shown.size(), 1);
+    edge("edge-out");
+    QTRY_VERIFY(r->agent->RadioState().contains("absent"));
+    edge("edge-in");
+    QTRY_VERIFY(r->agent->RadioState().contains("initializing"));
+    QTest::qWait(15);
+    QVERIFY(writeRecord(r->dir.path(), "status.json", ready));
+    QTRY_VERIFY(r->agent->RadioState().contains("ready"));
+    edge("inserted");
+    QTest::qWait(100);
+    QVERIFY(r->agent->RadioState().contains("ready"));
+    QCOMPARE(r->notifier.shown.size(), 2);
+    QVERIFY(r->service->commands.isEmpty());
+}
+
+void AgentTests::callHandoverUpdatesOnlyTheBearer() {
+    auto r = rig();
+    r->agent->setStatusPath(r->dir.filePath("status.json"));
+    QVERIFY(writeRecord(r->dir.path(), "status.json", {{"modem",true},{"sim_lock","pin"},
+                                                       {"capabilities", QJsonObject{{"sim_pin",true}}}}));
+    started(*r);
+    QVERIFY(r->agent->RadioState().contains("\"sim\":\"pin\""));
+    QVERIFY(r->notifier.shown.isEmpty());
+    r->service->emitEvent({{"event","sim"},{"kind","state"},{"state","ready"}});
+    QSignalSpy calls(r->agent.get(), &Agent::CallStateChanged);
+    auto active = call(256,"outgoing","active");
+    active["bearer"] = "volte";
+    r->service->emitEvent(active);
+    QTRY_VERIFY(r->agent->RadioState().contains("volte"));
+    // Simulate the provider's atomic status-file replacement.
+    for (const auto *access : {"wificalling","volte"}) {
+        QVERIFY(writeRecord(r->dir.path(),"next.json",{{"call_id",256},{"ims_call",access}}));
+        QVERIFY(QFile::remove(r->dir.filePath("status.json")));
+        QVERIFY(QFile::rename(r->dir.filePath("next.json"),r->dir.filePath("status.json")));
+        QTRY_VERIFY(r->agent->RadioState().contains(access));
+    }
+    QCOMPARE(calls.size(),1);
+    QCOMPARE(r->store->count("calls"),1);
+    r->service->emitEvent(call(256,"outgoing","ended"));
+    QTRY_COMPARE(r->agent->Calls(),QString("[]"));
+    QVERIFY(!r->agent->RadioState().contains("volte"));
+    QVERIFY(r->service->commands.isEmpty());
 }
 
 void AgentTests::incomingCallRingsUntilAnswered() {

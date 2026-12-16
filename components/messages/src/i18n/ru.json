@@ -1,4 +1,9 @@
 {
+  "Enter the SIM PIN in Mobile Data": "Введите PIN SIM в разделе «Мобильные данные»",
+  "Enter the PUK in Mobile Data": "Введите PUK в разделе «Мобильные данные»",
+  "No SIM card": "Нет SIM-карты",
+  "SIM blocked. Contact your carrier.": "SIM заблокирована. Обратитесь к оператору.",
+  "SIM is not ready": "SIM не готова",
   "%Ln SMS": {
     "one": "%Ln СМС",
     "few": "%Ln СМС",

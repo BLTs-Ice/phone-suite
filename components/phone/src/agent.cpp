@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QPointer>
@@ -48,9 +49,30 @@ Agent::Agent(Store *store, Modem *link, Notifier *notifier, Ringer *ringer, cons
         });
     };
     connect(m_link, &Modem::callEvent, this, &Agent::callEvent);
+    connect(m_link, &Modem::simEvent, this, &Agent::simEvent);
+    // The provider publishes a state event only on a change. A fast swap
+    // between two ready cards can generate edges without that last event.
+    m_trayCheck.setSingleShot(true);
+    connect(&m_trayCheck, &QTimer::timeout, this, [this] {
+        if (!m_link->connected() || m_statusPath.isEmpty()
+            || QFileInfo(m_statusPath).lastModified().toMSecsSinceEpoch() <= m_trayNotice)
+            return;
+        const auto state = snapshot();
+        if (state["modem"].toBool() && state["capabilities"].toObject()["sim_pin"].toBool())
+            setSim(state["sim_lock"].toString());
+    });
+    connect(&m_callWatch, &QFileSystemWatcher::directoryChanged, this, [this] {
+        const auto state = snapshot();
+        const int id = state["call_id"].toInt(-1);
+        if (m_calls.contains(id))
+            updateBearer(id, state["ims_call"].toString());
+    });
     connect(m_link, &Modem::smsRecord, this, &Agent::scanSpool);
     connect(m_link, &Modem::connectedChanged, this, [this](bool connected) {
         if (connected) {
+            const auto state = snapshot();
+            const bool supported = state["capabilities"].toObject()["sim_pin"].toBool();
+            setSim(supported && state["modem"].toBool() ? state["sim_lock"].toString() : QString(), true);
             // Records stored while the agent was away or disconnected.
             scanSpool();
             sendNext();
@@ -61,6 +83,9 @@ Agent::Agent(Store *store, Modem *link, Notifier *notifier, Ringer *ringer, cons
         for (auto it = m_calls.begin(); it != m_calls.end(); ++it)
             endCall(it.key(), it.value());
         m_calls.clear();
+        watchCall(false);
+        clearOutbox();
+        setSim({}, true);
     });
 }
 
@@ -75,6 +100,108 @@ void Agent::start() {
     // The spool is scanned once the service answers: a stored record is only
     // acknowledged over its socket.
     m_link->start();
+}
+
+QJsonObject Agent::snapshot() const {
+    QFile file(m_statusPath);
+    if (m_statusPath.isEmpty() || !file.open(QIODevice::ReadOnly) || file.size() > 65536)
+        return {};
+    return QJsonDocument::fromJson(file.read(65536)).object();
+}
+
+QString Agent::RadioState() const {
+    // Expose no subscriber data, PIN counters, tokens or network addresses.
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{"sim", m_sim}, {"call", m_bearerId},
+                                                      {"bearer", m_bearer}}).toJson(QJsonDocument::Compact));
+}
+
+bool Agent::simUnavailable() const {
+    return !m_sim.isEmpty() && m_sim != "ready";
+}
+
+void Agent::setSim(const QString &state, bool baseline) {
+    static const QStringList states{"ready", "absent", "pin", "puk", "blocked", "other", "initializing", "unknown"};
+    if (!states.contains(state) && !(baseline && state.isEmpty()))
+        return;
+    if (baseline || (state != "initializing" && state != "unknown"))
+        m_trayCheck.stop();
+    const auto previous = baseline ? Unset : m_presence;
+    if (baseline)
+        m_presence = Unset;
+    if (state == "absent")
+        m_presence = Empty;
+    else if (!state.isEmpty() && state != "initializing" && state != "unknown")
+        m_presence = Present;
+    if (previous != Unset && previous != m_presence) {
+        const bool inserted = m_presence == Present;
+        const auto body = state == "pin" ? tr("Enter the SIM PIN in Mobile Data")
+                        : state == "puk" ? tr("Enter the PUK in Mobile Data") : QString();
+        m_notifier->show("sim-tray", Notifier::Sim, inserted ? tr("SIM card inserted") : tr("SIM card removed"), body);
+    }
+    if (m_sim == state)
+        return;
+    m_sim = state;
+    if (simUnavailable())
+        clearOutbox();
+    emit RadioChanged(RadioState());
+}
+
+void Agent::simEvent(const QJsonObject &event) {
+    const QString kind = event["kind"].toString();
+    if (kind == "snapshot" || kind == "state") {
+        setSim(event["state"].toString(), kind == "snapshot");
+    } else if (kind == "edge-out" || kind == "removed") {
+        if (m_presence != Empty) {
+            m_notifier->show("sim-tray", Notifier::Sim,
+                             kind == "edge-out" ? tr("SIM tray removed") : tr("SIM card removed"), {});
+            m_presence = Empty;
+        }
+        setSim("absent");
+    } else if (kind == "edge-in" || kind == "inserted") {
+        if (kind == "inserted" && (m_presence == Present || m_trayCheck.isActive()))
+            return;
+        // An empty tray can be pushed back in. Announce a card only when
+        // the provider confirms one, never on the electrical edge alone.
+        if (m_presence == Unset)
+            m_presence = Empty;
+        setSim("initializing");
+        if (!m_statusPath.isEmpty()) {
+            m_trayNotice = QDateTime::currentMSecsSinceEpoch();
+            m_trayCheck.start();
+        }
+    }
+}
+
+void Agent::watchCall(bool active) {
+    if (!active) {
+        if (!m_callWatch.directories().isEmpty())
+            m_callWatch.removePaths(m_callWatch.directories());
+        updateBearer(-1, {});
+    } else if (!m_statusPath.isEmpty() && m_callWatch.directories().isEmpty()) {
+        // A handover updates the atomically replaced file without changing
+        // the call state. Watch only during a call, with no polling timer.
+        m_callWatch.addPath(QFileInfo(m_statusPath).absolutePath());
+    }
+}
+
+void Agent::updateBearer(int id, const QString &bearer) {
+    const auto name = bearer == "volte" || bearer == "wificalling" ? bearer : QString();
+    if (name.isEmpty())
+        id = -1;
+    if (m_bearerId == id && m_bearer == name)
+        return;
+    m_bearerId = id;
+    m_bearer = name;
+    emit RadioChanged(RadioState());
+}
+
+// An unsent SMS must never be silently replayed on a different SIM.
+void Agent::clearOutbox() {
+    while (!m_outbox.isEmpty()) {
+        const auto id = m_outbox.dequeue().id;
+        m_store->setOutgoingResult(id, "failed", {});
+        emit MessagesChanged(id);
+    }
 }
 
 // ------------------------------------------------------------------ messages
@@ -126,6 +253,11 @@ void Agent::scanSpool() {
 }
 
 qlonglong Agent::SendSms(const QString &number, const QString &text) {
+    if (!m_link->connected() || simUnavailable()) {
+        if (calledFromDBus())
+            sendErrorReply(QDBusError::Failed, tr("SIM is not ready"));
+        return 0;
+    }
     const QString peer = PhoneNumber::normalize(number);
     if (peer.isEmpty() || text.isEmpty()) {
         if (calledFromDBus())
@@ -145,6 +277,11 @@ qlonglong Agent::SendSms(const QString &number, const QString &text) {
 }
 
 bool Agent::RetrySms(qlonglong id) {
+    if (!m_link->connected() || simUnavailable()) {
+        if (calledFromDBus())
+            sendErrorReply(QDBusError::Failed, tr("SIM is not ready"));
+        return false;
+    }
     QString peer, text;
     if (!m_store->takeForRetry(id, &peer, &text)) {
         if (calledFromDBus())
@@ -167,7 +304,7 @@ void Agent::MarkRead(const QString &peer) {
 
 void Agent::sendNext() {
     // One message at a time: the service sends each part and waits for the network.
-    if (m_sending || m_outbox.isEmpty() || !m_link->connected())
+    if (m_sending || m_outbox.isEmpty() || !m_link->connected() || simUnavailable())
         return;
     m_sending = true;
     const Outgoing message = m_outbox.dequeue();
@@ -207,6 +344,10 @@ void Agent::callEvent(const QJsonObject &event) {
         qInfo("phone-agent: call %d %s", id, qPrintable(direction));
     }
     Call &call = m_calls[id];
+    if (state != "ended" && event.contains("bearer")) {
+        watchCall(true);
+        updateBearer(id, event["bearer"].toString());
+    }
     // After a reconnect the service reports its calls again: a state already
     // known neither rings again nor notifies twice.
     if (call.state == state && !call.state.isEmpty() && call.row)
@@ -233,6 +374,8 @@ void Agent::callEvent(const QJsonObject &event) {
         // Retain the fields until the final signal has been constructed.
         // The call reference points into the map.
         const auto ended = m_calls.take(id);
+        if (m_calls.isEmpty() || m_bearerId == id)
+            watchCall(false);
         emit CallStateChanged(id, ended.direction, state, ended.number);
         return;
     } else {
@@ -286,6 +429,11 @@ QString Agent::forward(const ModemRequest &operation) {
 }
 
 QString Agent::Dial(const QString &number) {
+    if (simUnavailable()) {
+        if (calledFromDBus())
+            sendErrorReply(QDBusError::Failed, tr("SIM is not ready"));
+        return {};
+    }
     if (!m_link->connected() || !m_calls.isEmpty() || !m_dialGuard.hasExpired()) {
         if (calledFromDBus())
             sendErrorReply(QDBusError::Failed, tr("Cannot start another call right now"));

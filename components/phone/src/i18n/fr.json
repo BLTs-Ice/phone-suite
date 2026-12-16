@@ -1,4 +1,13 @@
 {
+  "Enter the SIM PIN in Mobile Data": "Saisissez le PIN de la SIM dans Données mobiles",
+  "Enter the PUK in Mobile Data": "Saisissez le PUK dans Données mobiles",
+  "No SIM card": "Aucune carte SIM",
+  "SIM blocked. Contact your carrier.": "SIM bloquée. Contactez votre opérateur.",
+  "SIM is not ready": "SIM non prête",
+  "SIM tray removed": "Tiroir SIM retiré",
+  "SIM card removed": "Carte SIM retirée",
+  "SIM card inserted": "Carte SIM insérée",
+  "Wi-Fi Calling": "Appel Wi-Fi",
   "%Ln min": {
     "one": "%Ln min",
     "many": "%Ln min",

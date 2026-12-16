@@ -26,5 +26,6 @@ public:
 signals:
     void connectedChanged(bool connected);
     void callEvent(const QJsonObject &event);
+    void simEvent(const QJsonObject &event);
     void smsRecord(const QString &name);
 };

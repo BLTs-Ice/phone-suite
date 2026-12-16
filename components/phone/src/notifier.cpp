@@ -32,6 +32,8 @@ QString Notifier::glyph(Kind kind) {
         return QString::fromUcs4(U"\U000F03F2"); // md-phone
     case MissedCall:
         return QString::fromUcs4(U"\U000F03FA"); // md-phone_missed
+    case Sim:
+        return QString::fromUcs4(U"\U000F04A7"); // md-sim
     }
     return {};
 }
@@ -39,7 +41,7 @@ QString Notifier::glyph(Kind kind) {
 void Notifier::show(const QString &key, Kind kind, const QString &summary, const QString &body, bool urgent) {
     QDBusMessage call = notifications("Notify");
     const QVariantMap hints{{"urgency", QVariant::fromValue(uchar(urgent ? 2 : 1))}, {"omarchy-glyph", glyph(kind)}};
-    const QString app = kind == Message ? QStringLiteral("SMS") : tr("Calls");
+    const QString app = kind == Message ? QStringLiteral("SMS") : kind == Sim ? QStringLiteral("SIM") : tr("Calls");
     call << app << m_ids.value(key, 0u) << QString() << summary << body << QStringList() << hints << (urgent ? 0 : -1);
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, key](QDBusPendingCallWatcher *w) {

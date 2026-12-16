@@ -1,0 +1,81 @@
+#!/bin/bash
+# Check installation of the additive widget with the actual shell CLI and plugin registry.
+set -euo pipefail
+if [[ $0 != /probe/check-setup ]]; then
+  [[ $# == 1 ]] || { echo "Usage: tests/check-setup UNPACKED_ROOT" >&2; exit 2; }
+  root=$(realpath -e -- "$1")
+  suite=$(cd "$(dirname "$0")/.." && pwd)
+  for dir in usr etc; do
+    [[ -d "$root/$dir" && ! -L "$root/$dir" && ! "$root/$dir" -ef "/$dir" ]] || exit 1
+  done
+  test -x "$root/usr/bin/phone-suite-setup"
+  exec timeout -k 5 50 bwrap --unshare-all --new-session --die-with-parent --clearenv \
+    --ro-bind "$root/usr" /usr --ro-bind "$root/etc" /etc \
+    --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib \
+    --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --dir /home/tablet \
+    --setenv PATH /usr/bin:/bin --setenv LANG C.UTF-8 --setenv HOME /home/tablet \
+    --setenv QT_QPA_PLATFORM offscreen --setenv QT_QUICK_BACKEND software \
+    --setenv QML_DISABLE_DISK_CACHE 1 --setenv XDG_RUNTIME_DIR /tmp/rt \
+    --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/run/no-system-bus \
+    --setenv OMARCHY_PATH /usr/share/omarchy \
+    --ro-bind "$suite/tests/check-setup" /probe/check-setup \
+    --ro-bind "$suite/components/phone/tools/demo-bus.conf" /probe/bus.conf \
+    --ro-bind "$suite/tests/edge/setup.qml" /usr/share/omarchy/shell/shell.qml \
+    --ro-bind "$suite/tests/edge/test-service" /usr/bin/systemctl \
+    --ro-bind "$suite/tests/edge/test-service" /usr/bin/sudo \
+    --file 3 /sys/firmware/devicetree/base/compatible --file 4 /probe/isolated \
+    --file 5 /sys/bus/pci/devices/0000:01:00.0/vendor --file 6 /sys/bus/pci/devices/0000:01:00.0/device \
+    --chdir /home/tablet /bin/bash /probe/check-setup \
+    3< <(printf 'apple,d211\0apple,t8015\0') 4</dev/null 5< <(echo 0x8086) 6< <(echo 0x7480)
+fi
+test -f /probe/isolated
+test ! -e /run/systemd
+if [[ ${1:-} != session ]]; then
+  mkdir -m 700 "$XDG_RUNTIME_DIR"
+  mkdir -p "$HOME/.config/labwc" "$HOME/.config/omarchy/plugins"
+  : > "$HOME/.config/labwc/autostart"
+  : > "$HOME/.config/labwc/shutdown"
+  printf '<labwc_config/>\n' > "$HOME/.config/labwc/rc.xml"
+  exec dbus-run-session --config-file=/probe/bus.conf -- bash /probe/check-setup session
+fi
+WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
+  labwc -C "$HOME/.config/labwc" >/tmp/labwc.log 2>&1 &
+wm=$!
+for ((i=0; i<60; i++)); do
+  [[ -S $XDG_RUNTIME_DIR/wayland-0 ]] && break
+  sleep 0.1
+done
+test -S "$XDG_RUNTIME_DIR/wayland-0"
+export WAYLAND_DISPLAY=wayland-0 QT_QPA_PLATFORM=wayland
+quickshell -n --no-detailed-logs -p "$OMARCHY_PATH/shell" >/tmp/registry.log 2>&1 &
+shell=$!
+trap 'cat /tmp/registry.log >&2' ERR
+for ((i=0; i<60; i++)); do
+  if [[ $(omarchy-shell shell ping 2>/dev/null) == ready ]]; then break; fi
+  sleep 0.1
+done
+[[ $(omarchy-shell shell ping) == ready ]]
+omarchy-shell shell layout >/tmp/initial
+phone-suite-setup
+phone-suite-setup
+omarchy-shell shell layout >/tmp/after
+python3 -I -B - <<'PY'
+import json
+from pathlib import Path
+
+expected = json.loads(Path("/tmp/initial").read_text())
+# Omarchy materializes its empty tray on the first layout edit.
+expected.setdefault("tray", [])
+row = expected["right"]
+row.insert(next(n for n, item in enumerate(row) if item["id"] == "omarchy.network"), {"id": "mobile.data"})
+after = json.loads(Path("/tmp/after").read_text())
+assert expected == after, after
+actions = Path("/tmp/service-actions").read_text().splitlines()
+assert not any(line.startswith("sudo ") for line in actions)
+assert actions.count("systemctl --user enable --now phone-agent.service") == 2
+PY
+if phone-suite-setup --cellular >/tmp/radio.log 2>&1; then exit 1; fi
+grep -q 'Modem provisioning is incomplete' /tmp/radio.log
+test ! -e /etc/cellular/enabled
+kill -TERM "$shell" "$wm"
+echo "Setup placed a single widget, kept the layout intact and refused an unprovisioned modem."

@@ -17,6 +17,13 @@ BarWidget {
   Status { id: cellular }
 
   readonly property var center: root.bar && root.bar.shell ? root.bar.shell.controlCenter : null
+  // The desktop image hosts the page in Control Center. An installed
+  // widget can open the very same page in a native bar popup instead.
+  property var openPage: function() {
+    if (root.center) root.center.load().openPage("mobile.data")
+    else Quickshell.execDetached(["quickshell", "ipc", "-p", "/usr/share/omarchy/shell",
+                                 "call", "omarchy.controlcenter", "page", "mobile.data"])
+  }
 
   WidgetButton {
     id: button
@@ -27,13 +34,7 @@ BarWidget {
     tooltipText: cellular.statusText
     fixedWidth: vertical ? -1 : Math.max(Style.bar.iconSlot, Math.ceil(icon.width) + Style.space(10))
     fixedHeight: vertical ? Style.bar.iconSlot : -1
-    onPressed: function(mouseButton) {
-      // A plugin's bar may not hand out the shell; the shell's own IPC
-      // opens the page either way.
-      if (root.center) root.center.load().openPage("mobile.data")
-      else Quickshell.execDetached(["quickshell", "ipc", "-p", "/usr/share/omarchy/shell",
-                                    "call", "omarchy.controlcenter", "page", "mobile.data"])
-    }
+    onPressed: root.openPage()
 
     SignalIcon {
       id: icon

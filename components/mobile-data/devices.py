@@ -45,6 +45,8 @@ def check(config):
     if not {"command", "status", "legacy_status"}.intersection(config) and networks == []:
         return
     fields = {"command": "/usr/", "status": "/run/"}
+    if "sim_socket" in config:
+        fields["sim_socket"] = "/run/"
     if "legacy_status" in config:
         fields["legacy_status"] = "/run/"
     for field, prefix in fields.items():

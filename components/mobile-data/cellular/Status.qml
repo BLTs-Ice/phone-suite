@@ -66,14 +66,19 @@ Item {
   }
   readonly property bool volteSupported: networks.includes("4g") && supportsVoice("volte")
   readonly property bool wifiCallingSupported: supportsVoice("wifi_calling")
-  // A SIM notice invalidates old signal and connection samples. Only the
-  // provider reads the SIM. A panel never collects or submits PINs.
-  readonly property string simState: modem && caps.sim_pin === true &&
-    ["absent", "initializing", "pin", "puk", "blocked", "other", "unknown"].includes(s.sim_lock)
-    ? s.sim_lock : ""
+  // Credentials are handled only in the user-opened SIM page. A provider
+  // cannot select a socket by writing a path to its status file.
+  readonly property bool simControls: modem && caps.sim_pin === true && !!profile.sim_socket &&
+    (s.sim_lock === "pin" || s.sim_lock === "puk" ||
+     (s.sim_lock === "ready" && typeof s.sim_pin_enabled === "boolean"))
+  readonly property string simState: {
+    if (!modem || caps.sim_pin !== true || s.sim_lock === "ready") return ""
+    return ["absent", "initializing", "pin", "puk", "blocked", "other"].includes(s.sim_lock)
+      ? s.sim_lock : "unknown"
+  }
   readonly property bool waitingForSim: simState !== ""
-  readonly property bool registered: !waitingForSim && s.registered === true
-  readonly property bool connected: !waitingForSim && s.data === true
+  readonly property bool registered: modem && !waitingForSim && s.registered === true
+  readonly property bool connected: modem && !waitingForSim && s.data === true
   readonly property bool imsSupported: volteSupported || wifiCallingSupported
   readonly property bool voiceBusy: s.ims_stopping === true || (s.call || "idle") !== "idle"
   readonly property bool volteOn: volteSupported && s.ims_volte === true

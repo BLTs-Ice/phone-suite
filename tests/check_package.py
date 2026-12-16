@@ -22,7 +22,8 @@ panel_required = {
     f"{shell}/plugins/status/StatusCluster.qml",
     f"{shell}/controlcenter/ControlCenter.qml",
     f"{shell}/controlcenter/ControlCenterModules.qml",
-    *(f"{panel}/{f}" for f in ("Devices.js", "BarSignal.qml", "Panel.qml", "Status.qml", "SignalIcon.qml", "manifest.json")),
+    *(f"{panel}/{f}" for f in ("Devices.js", "BarSignal.qml", "Panel.qml", "Status.qml", "SignalIcon.qml",
+                               "SimPin.qml", "SimRequest.qml", "manifest.json")),
     *(f"{panel_locale_dir}/{code}.json" for code in locales),
 }
 dbus = {f"usr/share/dbus-1/services/org.omarchy.{app.title()}App.service": app
@@ -91,6 +92,7 @@ with tarfile.open(sys.argv[1]) as archive:
             assert b"apple,d211" in data and b"apple,n71" in data
             d211 = data.split(b'"apple,d211": {', 1)[1].split(b"}", 1)[0]
             assert b'"/run/cellular/status.json"' in d211 and b'"/usr/bin/cellular"' in d211
+            assert b'"/run/cellular/control.sock"' in d211
     assert not required - paths, required - paths
     layouts = {shared[key] for key in layout_paths}
     assert len(layouts) == 1

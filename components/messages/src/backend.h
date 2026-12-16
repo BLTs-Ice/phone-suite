@@ -23,6 +23,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool peerKnown READ peerKnown NOTIFY peerChanged)
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     Q_PROPERTY(bool agentAvailable READ agentAvailable NOTIFY agentAvailableChanged)
+    Q_PROPERTY(QObject *radio READ radio CONSTANT)
     Q_PROPERTY(bool storeAvailable READ storeAvailable NOTIFY storeAvailableChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     // The window is in front: only then is an open conversation read.
@@ -38,6 +39,7 @@ public:
     QString filter() const { return m_filter; }
     void setFilter(const QString &filter);
     bool agentAvailable() const;
+    QObject *radio() const;
     bool storeAvailable() const { return m_storeAvailable; }
     QString error() const { return m_error; }
     bool active() const { return m_active; }

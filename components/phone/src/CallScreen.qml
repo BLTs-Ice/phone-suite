@@ -86,7 +86,12 @@ Rectangle {
         case "alerting": return qsTr("Ringing…")
         case "incoming": return qsTr("Incoming call")
         case "connecting": return qsTr("Connecting…")
-        case "active": return backend.callSince > 0 ? clock((now - backend.callSince) / 1000) : ""
+        case "active": {
+            const time = backend.callSince > 0 ? clock((now - backend.callSince) / 1000) : ""
+            const access = backend.radio.activeCall === backend.callId ? backend.radio.access : ""
+            const label = access === "wificalling" ? qsTr("Wi-Fi Calling") : access === "volte" ? "VoLTE" : ""
+            return label ? label + " · " + time : time
+        }
         case "held": return qsTr("On hold")
         case "ending": return qsTr("Ending…")
         case "ended": return qsTr("Call ended")

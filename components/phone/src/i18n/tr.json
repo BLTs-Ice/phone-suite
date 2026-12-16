@@ -1,4 +1,13 @@
 {
+  "Enter the SIM PIN in Mobile Data": "Mobil Veri’den SIM PIN’ini gir",
+  "Enter the PUK in Mobile Data": "Mobil Veri’den PUK kodunu gir",
+  "No SIM card": "SIM kart yok",
+  "SIM blocked. Contact your carrier.": "SIM bloke oldu. Operatörünle iletişime geç.",
+  "SIM is not ready": "SIM henüz hazır değil",
+  "SIM tray removed": "SIM tepsisi çıkarıldı",
+  "SIM card removed": "SIM kart çıkarıldı",
+  "SIM card inserted": "SIM kart takıldı",
+  "Wi-Fi Calling": "Wi-Fi ile Arama",
   "%Ln min": {
     "one": "%Ln dk",
     "other": "%Ln dk"

@@ -22,6 +22,7 @@ Backend::Backend(MessageStore *store, PhoneClient *client, QObject *parent)
 }
 
 bool Backend::agentAvailable() const { return m_client->available(); }
+QObject *Backend::radio() const { return &m_client->radio; }
 
 QString Backend::peerName() const { return displayName(m_peer); }
 
@@ -147,6 +148,10 @@ void Backend::open(const QString &peer) {
 bool Backend::send(const QString &text) {
     if (m_peer.isEmpty() || text.trimmed().isEmpty())
         return false;
+    if (!m_client->radio.warning().isEmpty()) {
+        fail(m_client->radio.warning());
+        return false;
+    }
     if (!m_client->available()) {
         fail(tr("The phone agent is not running"));
         return false;
@@ -159,6 +164,10 @@ bool Backend::send(const QString &text) {
 }
 
 bool Backend::sendTo(const QString &number, const QString &text) {
+    if (!m_client->radio.warning().isEmpty()) {
+        fail(m_client->radio.warning());
+        return false;
+    }
     const QString peer = numberFrom(number);
     if (peer.isEmpty()) {
         fail(tr("Not a phone number"));
@@ -169,6 +178,10 @@ bool Backend::sendTo(const QString &number, const QString &text) {
 }
 
 void Backend::retry(qlonglong id) {
+    if (!m_client->radio.warning().isEmpty()) {
+        fail(m_client->radio.warning());
+        return;
+    }
     m_client->retrySms(id, [this](bool ok, const QString &error) {
         if (!ok)
             fail(error);

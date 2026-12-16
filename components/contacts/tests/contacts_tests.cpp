@@ -261,6 +261,104 @@ private slots:
         QCOMPARE(book.nameFor("05555550110"), QString());
     }
 
+    void simPreviewIsReadOnlyAndInvalidatedOnSwap() {
+        QTemporaryDir dir;
+        const QString base = dir.path();
+        const QString client = base + "/cellular";
+        const QString result = base + "/result";
+        QVERIFY(write(client, "#!/bin/sh\n[ \"$*\" = 'sim contacts list' ] || exit 1\ncat \"$(dirname \"$0\")/result\"\n"));
+        QVERIFY(QFile::setPermissions(client, QFile::ReadOwner | QFile::ExeOwner));
+        QVERIFY(write(base + "/status.json", R"({"sim_lock":"ready","capabilities":{"sim_contacts":true}})"));
+        const QByteArray listing = R"(ok {"total":250,"used":5,"scanned":250,"free":245,"contacts":[
+            {"slot":1,"name":"Çağrı","number":"+12025550101","complete":true,"emails":["person@example.com"]},
+            {"slot":2,"name":"İzmir","number":"+12025550102","complete":true,"email_incomplete":true},
+            {"slot":3,"hidden":true,"complete":false},
+            {"slot":4,"name":"Broken","number":null,"extension":true,"complete":false},
+            {"slot":5,"name":"Çağrı","number":"+12025550101","complete":true}]})";
+        QVERIFY(write(result, listing));
+        QLocalServer server;
+        QVERIFY(server.listen(base + "/control.sock"));
+        QPointer<QLocalSocket> events;
+        connect(&server, &QLocalServer::newConnection, this, [&] {
+            auto *peer = server.nextPendingConnection();
+            connect(peer, &QLocalSocket::readyRead, this, [&, peer] {
+                QCOMPARE(peer->readLine(), QByteArray("sim events\n"));
+                events = peer;
+                peer->write("ok\n{\"event\":\"sim\",\"kind\":\"snapshot\",\"state\":\"ready\"}\n");
+            });
+        });
+        ContactBook book(base + "/people");
+        SimImport sim(&book, base, client);
+        Backend backend(&book, nullptr, nullptr, nullptr, &sim);
+        Theme theme(base);
+        Translator translator(base + "/language");
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        window->resize(360, 610);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto tap = [&](const QString &name) {
+            auto *button = item(window->contentItem(), name);
+            QVERIFY(button && button->isVisible() && button->isEnabled());
+            QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+        };
+        tap("importButton");
+        QTRY_VERIFY(item(window->contentItem(), "readSim"));
+        tap("readSim");
+        QTRY_COMPARE(sim.phase(), "review");
+        QCOMPARE(sim.selected(), 2);
+        QCOMPARE(sim.total(), 250);
+        QCOMPARE(sim.skipped(), 3);
+        QVERIFY(sim.rows()[1].toMap()["partial"].toBool());
+        QVERIFY(book.entries().isEmpty());
+        events->write("{\"event\":\"sim\",\"kind\":\"edge-out\"}\n");
+        QTRY_COMPARE(sim.phase(), "error");
+        QVERIFY(sim.rows().isEmpty());
+        sim.save();
+        QVERIFY(book.entries().isEmpty());
+        tap("readSim");
+        QTRY_COMPARE(sim.phase(), "review");
+        sim.selectAll(false);
+        sim.select(0, true);
+        QCOMPARE(sim.selected(), 1);
+        tap("saveSim");
+        QTRY_COMPARE(book.entries().size(), 1);
+        QCOMPARE(book.entries().first().contact.name, QString("Çağrı"));
+        QCOMPARE(book.entries().first().contact.emails.first().value, QString("person@example.com"));
+        QCOMPARE(book.nameFor("+12025550101"), QString("Çağrı"));
+        sim.start();
+        QTRY_COMPARE(sim.phase(), "review");
+        QCOMPARE(sim.selected(), 1);
+        sim.save();
+        sim.save();
+        QCOMPARE(book.entries().size(), 2);
+        sim.start();
+        QTRY_COMPARE(sim.phase(), "review");
+        QCOMPARE(sim.selected(), 0);
+        sim.cancel();
+        QVERIFY(write(result, R"(ok {"total":2,"used":0,"free":2,"scanned":1,"contacts":[]})"));
+        sim.start();
+        QTRY_COMPARE(sim.phase(), "error");
+        QVERIFY(sim.rows().isEmpty());
+        QVERIFY(write(base + "/status.json", R"({"sim_lock":"pin","capabilities":{"sim_contacts":true}})"));
+        sim.start();
+        QCOMPARE(sim.phase(), "error");
+        QVERIFY(!sim.message().isEmpty());
+        QVERIFY(write(base + "/status.json", "{}"));
+        QVERIFY(!sim.supported());
+        QCOMPARE(book.entries().size(), 2);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
     void bookImportsOnce() {
         QTemporaryDir dir;
         ContactBook book(dir.path());

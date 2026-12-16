@@ -36,6 +36,12 @@ With both IMS services enabled, the tested service can transfer an active Wi-Fi 
 - `org.omarchy.PhoneApp.Show` presents the window. `Dial(number)` fills the keypad. `Call(number)` explicitly places a call. Opening a `tel:` link only fills the keypad.
 - The agent and window guard the interval between dial and the first call event. One call is supported at a time. The keypad draft survives a search.
 
+### SIM and network changes
+
+On a compatible provider the agent shows one notification per reported tray removal and confirms insertion once a card is detected. It ignores repeated hardware notices and starts quietly when a card is already present. A PIN or PUK banner opens Mobile Data. Dialing and SMS submission wait for the SIM to be ready. The call screen follows the active call's VoLTE or Wi-Fi Calling bearer across a handover.
+
+The optional `RadioState()` and `RadioChanged` session bus messages carry only the SIM state, active IMS call ID and access technology. The agent never requests PINs. Service support is required for detection, including a swap between two ready cards.
+
 ## Call audio
 
 The optional `phone-voice` helper uses the D211 duplex PCM, ALSA and the PipeWire Pulse server. It checks both the current event and the active call ID before connecting the microphone. It releases audio and the sleep inhibitor when a call is held, disconnected or ended. The IMS service supplies a separate media worker.

@@ -2,6 +2,7 @@
   "status": "/run/cellular/status.json",
   "legacy_status": "/run/d211-cellular/status.json",
   "command": "/usr/bin/cellular",
+  "sim_socket": "/run/cellular/control.sock",
   "networks": ["2g", "3g", "4g"],
   "volte": true,
   "wifi_calling": true,

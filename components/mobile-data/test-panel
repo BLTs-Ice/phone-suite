@@ -34,7 +34,7 @@ def module(root,name,parts):
 
 
 def main(work):
-    for name in ("Panel","Status","BarSignal","SignalIcon"):
+    for name in ("Panel","Status","BarSignal","SignalIcon","SimPin","SimRequest"):
         subprocess.run([QT/"qmlformat",PANEL/(name+".qml")],check=True,
                        stdout=subprocess.DEVNULL,timeout=5)
     shutil.copytree(PANEL,work/"page")
@@ -44,6 +44,8 @@ def main(work):
     catalogs={str(p.resolve()):p.read_text() for p in sorted((work/"page/i18n").glob("*.json"))}
     module(work,"Quickshell",{
         "Quickshell":"""!QtObject {
+          property var simWire: []
+          property var simReply: []
           property var sent: []
           readonly property var catalogs: ("""+json.dumps(catalogs)+""")
           property string state: "{}"
@@ -52,6 +54,34 @@ def main(work):
           property string board: "apple,d211"
           function execDetached(args) { sent = sent.concat([args.join(" ")]) }
         }"""})
+    # Only a simulated Unix socket is available in these tests. Keep the
+    # real framing, single-use request and keypad components in the path.
+    module(work,"Quickshell.Io",{
+        "SplitParser":"""QtObject {
+          property string splitMarker
+          signal read(string data)
+        }""",
+        "Socket":"""import Quickshell
+        QtObject {
+          property string path
+          property bool connected
+          property QtObject parser
+          signal connectionStateChanged()
+          signal error()
+          onConnectedChanged: connectionStateChanged()
+          function write(line) {
+            if (path !== "/run/cellular/control.sock" || !line.endsWith("\\n")) throw Error("bad socket")
+            Quickshell.simWire = Quickshell.simWire.concat([line.trim()])
+          }
+          function flush() {
+            const answer = Quickshell.simReply.shift()
+            if (answer === undefined) return
+            Qt.callLater(function() {
+              if (connected) parser.read(answer === null ? "error: failed" : "ok " + JSON.stringify(answer))
+            })
+          }
+        }"""})
+
     module(work,"qs.Commons",{
         "WatchedFile":"""import Quickshell
            QtObject {
@@ -181,6 +211,107 @@ Rectangle {
             setState({sim_lock:"pin", capabilities:{sim_pin:true}})
             compare(status.statusText, labels["sim.pin"])
             compare(Quickshell.sent.length, 0)
+        }
+        function openSecurity(lock, protection, attempts) {
+            const c = {sim_pin:true,networks:["2g","3g","4g"],volte:true,wifi_calling:true}
+            setState({sim_lock:lock,sim_pin_enabled:protection,capabilities:c,data:false,data_wanted:false})
+            Quickshell.simWire = []
+            Quickshell.simReply = [{token:"a".repeat(32),attempts:attempts,state:lock}]
+            const button = findChild(page.item,"simSecurity")
+            verify(button.enabled && button.visible)
+            mouseClick(button)
+            const pin = findChild(page.item,"simPinPage")
+            verify(!!pin)
+            return pin
+        }
+        function enterDigits(pin, digits) {
+            for (const d of digits) findChild(pin, "simKey-" + d).clicked()
+        }
+        function test_unlockOnce() {
+            const pin = openSecurity("pin",true,3)
+            tryCompare(pin,"phase","entry")
+            compare(Quickshell.simWire,["sim pin unlock"])
+            enterDigits(pin,"001")
+            pin.proceed()
+            compare(Quickshell.simWire.length,1)
+            enterDigits(pin,"789")
+            compare(findChild(pin,"simDots").text,"●●●●●●")
+            Quickshell.simReply = [{accepted:true,pending:true}]
+            pin.proceed()
+            pin.proceed()
+            tryCompare(pin,"message","pending")
+            compare(Quickshell.simWire.length,2)
+            compare(Quickshell.simWire[1],"sim pin unlock "+"a".repeat(32)+" 001789")
+            compare(pin.token+pin.first+pin.replacement+pin.digits,"")
+            compare(Quickshell.sent.length,0)
+            pin.leave()
+        }
+        function test_securityMenu_data() {
+            return ["change","enable","disable","unblock"].map(v => ({tag:v,verb:v}))
+        }
+        function test_securityMenu(data) {
+            const verb = data.verb
+            const puk = verb === "unblock"
+            const pin = openSecurity(puk?"puk":"ready",verb!=="enable",puk?10:3)
+            if (!puk) findChild(pin,"simAction-"+verb).clicked()
+            tryCompare(pin,"phase","entry")
+            let input = puk?"01234567":"0012"
+            enterDigits(pin,input)
+            if (pin.multiple) {
+                pin.proceed()
+                enterDigits(pin,"875412")
+                pin.proceed()
+                enterDigits(pin,"875412")
+                input += " 875412 875412"
+            }
+            Quickshell.simReply = [{accepted:true,pending:false}]
+            pin.proceed()
+            tryCompare(pin,"message","done")
+            compare(Quickshell.simWire,["sim pin "+verb,"sim pin "+verb+" "+"a".repeat(32)+" "+input])
+            compare(Quickshell.sent.length,0)
+            pin.leave()
+        }
+        function test_securityGuards() {
+            let pin = openSecurity("pin",true,0)
+            tryCompare(pin,"message","failed")
+            compare(Quickshell.simWire.length,1)
+            pin.leave()
+            pin = openSecurity("pin",true,1)
+            tryCompare(pin,"phase","entry")
+            enterDigits(pin,"0123")
+            setState({sim_lock:"absent",capabilities:{sim_pin:true}})
+            compare(pin.message,"stale")
+            pin.proceed()
+            compare(pin.digits+pin.token,"")
+            compare(Quickshell.simWire.length,1)
+            pin.leave()
+            pin = openSecurity("puk",true,5)
+            tryCompare(pin,"phase","entry")
+            enterDigits(pin,"1234567")
+            pin.proceed()
+            compare(pin.step,0)
+            enterDigits(pin,"8")
+            pin.proceed()
+            enterDigits(pin,"0123")
+            pin.proceed()
+            enterDigits(pin,"0124")
+            pin.proceed()
+            compare(pin.message,"mismatch")
+            compare(Quickshell.simWire.length,1)
+            compare(pin.digits+pin.token+pin.first+pin.replacement,"")
+            pin.leave()
+            pin = openSecurity("pin",true,1)
+            tryCompare(pin,"phase","entry")
+            enterDigits(pin,"0123")
+            Quickshell.simReply = [null]
+            pin.proceed()
+            tryCompare(pin,"message","uncertain")
+            pin.proceed()
+            compare(Quickshell.simWire.length,2)
+            compare(Quickshell.sent.length,0)
+            pin.leave()
+            setState({sim_lock:"blocked",capabilities:{sim_pin:true}})
+            verify(!findChild(page.item,"simSecurity").visible)
         }
         function test_simTransitions() {
             const c = {sim_pin:true,networks:["2g","3g","4g"],volte:true,wifi_calling:true}

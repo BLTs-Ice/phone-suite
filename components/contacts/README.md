@@ -20,6 +20,12 @@ Contacts stores one vCard per person under `~/.local/share/contacts/phone/`. It 
 
 Tap the portrait in the editor to choose a local JPEG, PNG or WebP. Saving embeds a square JPEG up to 320 × 320 in the vCard. The source image stays intact. Removing the portrait restores the initials or default avatar. Existing embedded JPEG, PNG and WebP images are supported. The reader never fetches a remote image.
 
+## Import from SIM
+
+With a running [Cellular](https://github.com/BLTs-Ice/cellular) service that advertises `sim_contacts`, choose **Import → Import from SIM**. Unlock the SIM in Mobile Data first. The preview shows occupied slots, available contacts, phone numbers and readable email addresses. Select the rows to copy and confirm. Phone and Messages will see the saved vCards.
+
+The import reads the card without modifying it. It skips hidden or incomplete primary records, extended numbers and duplicate names with the same numbers. A warning flags partial email data. Removing the card or losing the service discards the preview. The regular vCard importer remains available without a modem.
+
 ## App integration
 
 Phone and Messages read the same address book. **Call** and **Message** open the appropriate application over the session bus. The [provider guide](https://github.com/BLTs-Ice/phone/blob/main/docs/modems.md) covers porting the telephony service to another model.
@@ -72,7 +78,7 @@ The [icon template](share/contacts.svg.tpl) follows the Omarchy palette. A packa
 | Key | Action |
 | --- | --- |
 | `N`, `Ctrl+N` | Add a contact |
-| `I` | Import a .vcf file |
+| `I` | Import a vCard file or contacts from a supported SIM |
 | `/` | Search the contacts |
 | `↑` `↓` | Pick a contact |
 | `Enter` | Open it |

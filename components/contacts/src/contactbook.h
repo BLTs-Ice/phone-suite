@@ -40,6 +40,8 @@ public:
     // Adds every card in this vCard text to the account, skipping one that is
     // already there (same name and numbers). Returns how many were added.
     int import(const QString &account, const QString &text);
+    int importCards(const QString &account, const QList<Contact> &cards);
+    static QString fingerprint(const Contact &contact);
     QString error() const { return m_error; }
 
 public slots:
@@ -49,6 +51,7 @@ signals:
     void changed();
 
 private:
+    bool write(const QString &account, Contact &contact);
     void watch();
     QString fileFor(const QString &account, const QString &uid) const;
 

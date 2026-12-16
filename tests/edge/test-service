@@ -1,0 +1,10 @@
+#!/bin/bash
+# Test substitute bound at /usr/bin/systemctl and /usr/bin/sudo inside the namespace only.
+set -eu
+[[ -e /probe/isolated && ! -e /run/systemd ]]
+printf '%s %s\n' "$(basename "$0")" "$*" >> /tmp/service-actions
+case "$(basename "$0") $*" in
+  "systemctl --user daemon-reload"|"systemctl --user enable --now phone-agent.service"|"systemctl --user enable --now phone-voice.service") exit 0 ;;
+  "sudo /usr/bin/test -s /var/lib/cellular/activation-ticket.der") exit 1 ;;
+  *) echo "Unexpected service request" >&2; exit 99 ;;
+esac

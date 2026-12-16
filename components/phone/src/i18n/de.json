@@ -1,4 +1,13 @@
 {
+  "Enter the SIM PIN in Mobile Data": "SIM-PIN unter „Mobile Daten“ eingeben",
+  "Enter the PUK in Mobile Data": "PUK unter „Mobile Daten“ eingeben",
+  "No SIM card": "Keine SIM-Karte",
+  "SIM blocked. Contact your carrier.": "SIM gesperrt. Anbieter kontaktieren.",
+  "SIM is not ready": "SIM ist nicht bereit",
+  "SIM tray removed": "SIM-Fach entfernt",
+  "SIM card removed": "SIM-Karte entfernt",
+  "SIM card inserted": "SIM-Karte eingesetzt",
+  "Wi-Fi Calling": "WLAN-Anruf",
   "%Ln min": {
     "one": "%Ln Min.",
     "other": "%Ln Min."

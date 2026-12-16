@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file alias="SimNotice.qml">SimNotice.qml</file>
         <file alias="Keypad.qml">Keypad.qml</file>
         <file alias="DigitShortcut.qml">DigitShortcut.qml</file>
         <file alias="RecentRow.qml">RecentRow.qml</file>

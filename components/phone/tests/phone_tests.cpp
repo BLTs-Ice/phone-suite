@@ -373,6 +373,20 @@ private slots:
         QCOMPARE(backend.error(), QString("No network"));
     }
 
+    void simLockPreventsDialing() {
+        QTemporaryDir dir;
+        CallStore store(dir.path() + "/none.sqlite");
+        FakeClient client;
+        Backend backend(&store, &client);
+        client.radio.receive(R"({"sim":"pin"})");
+        QVERIFY(client.radio.canUnlock());
+        QVERIFY(!backend.call("+12025550102"));
+        QVERIFY(client.dialled.isEmpty());
+        client.radio.receive(R"({"sim":"ready"})");
+        QVERIFY(backend.call("+12025550102"));
+        QCOMPARE(client.dialled.size(),1);
+    }
+
     void oneCallFromOneUserAction() {
         QTemporaryDir dir;
         CallStore store(dir.path() + "/none.sqlite");

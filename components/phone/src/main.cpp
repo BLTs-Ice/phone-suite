@@ -50,6 +50,7 @@ int runAgent(QGuiApplication &app) {
     Notifier notifier;
     Ringer ringer;
     Agent agent(&store, &link, &notifier, &ringer, endpoints->spool);
+    agent.setStatusPath(endpoints->status);
     ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
     agent.setNamer([&book](const QString &number) { return book.nameFor(number); });
     if (!agent.registerOnBus()) {

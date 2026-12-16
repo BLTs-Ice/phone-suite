@@ -15,19 +15,23 @@ Panel {
 
   // Left/right preview a generation. Only a click or activation changes it.
   property int cursor: -1
-  readonly property int volteIndex: cellular.volteSupported ? 1 : -1
-  readonly property int wifiIndex: cellular.wifiCallingSupported ? (cellular.volteSupported ? 2 : 1) : -1
-  readonly property int generationIndex: cellular.networks.length ? 1 + Number(cellular.volteSupported)
+  readonly property int simIndex: cellular.simControls ? 1 : -1
+  readonly property int voiceStart: cellular.simControls ? 2 : 1
+  readonly property int volteIndex: cellular.volteSupported ? voiceStart : -1
+  readonly property int wifiIndex: cellular.wifiCallingSupported ? voiceStart + Number(cellular.volteSupported) : -1
+  readonly property int generationIndex: cellular.networks.length ? voiceStart + Number(cellular.volteSupported)
     + Number(cellular.wifiCallingSupported) : -1
-  readonly property int lastIndex: Math.max(0, volteIndex, wifiIndex, generationIndex)
-  readonly property string layoutKey: cellular.modeKey + ":" + volteIndex + ":" + wifiIndex
+  readonly property int lastIndex: Math.max(0, simIndex, volteIndex, wifiIndex, generationIndex)
+  readonly property string layoutKey: cellular.modeKey + ":" + simIndex + ":" + volteIndex + ":" + wifiIndex
   onLayoutKeyChanged: cursor = -1
 
   readonly property Component pageContent: Component {
     PanelKeyCatcher {
       id: keys
-      implicitHeight: column.implicitHeight
-      onCloseRequested: root.close()
+      implicitHeight: security.active && security.item ? security.item.implicitHeight : column.implicitHeight
+      blocked: security.active
+      onCloseRequested: if (security.active) security.leave(); else root.close()
+      onVisibleChanged: if (!visible) security.leave()
       onMoveRequested: function(dx, dy) {
         if (dy !== 0) root.cursor = Math.max(0, Math.min(root.lastIndex, root.cursor < 0 ? 0 : root.cursor + dy))
         else if (root.cursor >= 0 && root.cursor === root.generationIndex && dx !== 0) generation.move(dx)
@@ -39,13 +43,34 @@ Panel {
       onActivateRequested: {
         if (root.cursor < 0) return
         if (root.cursor === 0) cellular.toggleData()
+        else if (root.cursor === root.simIndex && simButton.enabled) security.active = true
         else if (root.cursor === root.volteIndex) cellular.toggleIms("volte")
         else if (root.cursor === root.wifiIndex) cellular.toggleIms("wifi")
         else if (root.cursor === root.generationIndex) generation.choose(generation.cursor)
       }
 
+      Loader {
+        id: security
+        active: false
+        anchors.fill: parent
+        focus: active
+        function leave() {
+          if (!active) return
+          active = false
+          if (keys.visible) keys.forceActiveFocus()
+        }
+        sourceComponent: SimPin {
+          provider: cellular
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          onDismiss: security.leave()
+        }
+        onLoaded: item.forceActiveFocus()
+      }
+
       Flickable {
         id: scroll
+        visible: !security.active
         anchors.fill: parent
         contentWidth: width
         contentHeight: column.implicitHeight
@@ -58,7 +83,7 @@ Panel {
           function onCursorChanged() {
             if (!scroll.interactive || root.cursor < 0) return
             const item = root.cursor === 0 ? dataSwitch : root.cursor === root.generationIndex
-              ? generation : root.cursor === root.volteIndex ? volte : wifiCalling
+              ? generation : root.cursor === root.simIndex ? simButton : root.cursor === root.volteIndex ? volte : wifiCalling
             const y = item.mapToItem(column, 0, 0).y
             if (y < scroll.contentY) scroll.contentY = y
             else if (y + item.height > scroll.contentY + scroll.height)
@@ -141,6 +166,26 @@ Panel {
               foreground: root.bar.foreground
               onToggled: cellular.toggleData()
             }
+          }
+
+          Button {
+            id: simButton
+            objectName: "simSecurity"
+            visible: cellular.simControls
+            enabled: visible && cellular.controlsReady
+            width: parent.width
+            text: cellular.t(cellular.simState === "pin" ? "pin.unlock"
+              : cellular.simState === "puk" ? "pin.unblock" : "pin.title")
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+            bordered: true
+            active: cellular.waitingForSim
+            hasCursor: root.cursor === root.simIndex
+            opacity: enabled ? 1 : 0.5
+            Accessible.name: text
+            Accessible.role: Accessible.Button
+            Accessible.onPressAction: if (enabled) security.active = true
+            onClicked: if (enabled) security.active = true
           }
 
           Column {

@@ -11,6 +11,7 @@ ApplicationWindow {
     minimumHeight: 480
     visible: true
     title: qsTr("Phone")
+    header: SimNotice { unit: win.u }
     color: theme.background
 
     Material.theme: theme.light ? Material.Light : Material.Dark
@@ -224,7 +225,7 @@ ApplicationWindow {
                                 unit: win.u * 1.6
                                 glyph: "\u{F03F2}" // md-phone
                                 glyphColor: theme.background
-                                enabled: backend.entry !== "" && backend.agentAvailable
+                                enabled: backend.entry !== "" && backend.agentAvailable && !backend.radio.warning
                                 background: Rectangle { radius: width / 2; color: win.green }
                                 onClicked: backend.callEntry()
                             }

@@ -6,6 +6,7 @@
 
 #include "contactbook.h"
 #include "rowsmodel.h"
+#include "simimport.h"
 
 class FilePicker;
 class Launcher;
@@ -15,6 +16,7 @@ class Launcher;
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QObject *contacts READ contacts CONSTANT)
+    Q_PROPERTY(QObject *sim READ sim CONSTANT)
     Q_PROPERTY(int total READ total NOTIFY totalChanged)
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -24,9 +26,11 @@ public:
     // The account the phone's own contacts are kept in.
     static constexpr auto Account = "phone";
 
-    Backend(ContactBook *book, Launcher *launcher, FilePicker *picker = nullptr, QObject *parent = nullptr);
+    Backend(ContactBook *book, Launcher *launcher, FilePicker *picker = nullptr, QObject *parent = nullptr,
+            SimImport *sim = nullptr);
 
     QObject *contacts() { return &m_rows; }
+    QObject *sim() { return m_sim; }
     int total() const { return m_book->entries().size(); }
     QString filter() const { return m_filter; }
     void setFilter(const QString &filter);
@@ -67,6 +71,7 @@ private:
     ContactBook *m_book;
     Launcher *m_launcher;
     FilePicker *m_picker;
+    SimImport *m_sim;
     RowsModel m_rows;
     QString m_filter;
     QString m_error;

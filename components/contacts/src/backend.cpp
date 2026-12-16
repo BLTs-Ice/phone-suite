@@ -35,10 +35,17 @@ QString sectionOf(const QString &name) {
 
 } // namespace
 
-Backend::Backend(ContactBook *book, Launcher *launcher, FilePicker *picker, QObject *parent)
+Backend::Backend(ContactBook *book, Launcher *launcher, FilePicker *picker, QObject *parent, SimImport *sim)
     : QObject(parent), m_book(book), m_launcher(launcher), m_picker(picker),
+      m_sim(sim ? sim : new SimImport(book, "/run/cellular", "/usr/bin/cellular", this)),
       m_rows({"key", "name", "detail", "section", "photo"}, "key") {
     ContactPhoto::registerType();
+    connect(m_sim, &SimImport::imported, this, [this](int count, const QString &error) {
+        if (!error.isEmpty())
+            fail(error);
+        if (count || error.isEmpty())
+            tell(tr("%Ln contacts imported", nullptr, count));
+    });
     connect(m_book, &ContactBook::changed, this, &Backend::reload);
     if (m_picker) {
         connect(m_picker, &FilePicker::selected, this, [this](const QUrl &url) { importPath(url.toLocalFile()); });

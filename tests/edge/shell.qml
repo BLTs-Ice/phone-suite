@@ -9,6 +9,17 @@ ShellRoot {
     id: root
     property int step: 0
     property int ticks: 0
+    readonly property bool standalone: Quickshell.env("SUITE_STANDALONE") === "1"
+
+    function findItem(item, name) {
+        if (!item) return null
+        if (item.objectName === name) return item
+        for (const child of item.children || []) {
+            const match = findItem(child, name)
+            if (match) return match
+        }
+        return null
+    }
 
     Cellular.Status { id: state }
     Center.ControlCenter { id: control; modules: pages; shell: null }
@@ -28,16 +39,31 @@ ShellRoot {
         id: view
         width: 390
         height: 620
-        sourceComponent: host.page ? host.page.pageContent : null
+        sourceComponent: !root.standalone && host.page ? host.page.pageContent : null
     }
     Loader {
         id: bar
-        active: !!host.page
+        active: !root.standalone && !!host.page
         sourceComponent: Cellular.BarSignal { bar: host.page ? host.page.bar : null }
+    }
+    PanelWindow {
+        visible: root.standalone
+        anchors { left: true; right: true; top: true }
+        implicitHeight: 40
+        Loader {
+            id: installed
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            active: root.standalone && !!host.page
+            source: active ? "plugins/panels/cellular/Standalone.qml" : ""
+            onLoaded: item.bar = host.page.bar
+        }
     }
     Lock.StatusCluster { id: lockCluster; maxWidth: 390 }
     Component.onCompleted: {
-        control.openPage("mobile.data")
+        // The stock Network page supplies the shell's own bar interface.
+        if (root.standalone) pages.open("omarchy.network")
+        else control.openPage("mobile.data")
     }
     Timer {
         interval: 90
@@ -50,42 +76,83 @@ ShellRoot {
                 Qt.quit()
                 return
             }
+            const button = root.standalone ? installed.item : bar.item
+            if (!button) return
+            const panel = root.standalone ? root.findItem(button, "standaloneMobile") : host.page
+            if (!panel) return
+            if (root.standalone && !panel.opened) {
+                if (button.visible && root.step === 0) button.openPage()
+                return
+            }
+            const popup = root.standalone ? Array.from(panel.children).find(c => c.loadedContent) : null
+            const content = root.standalone ? (popup ? popup.loadedContent : null) : view.item
+            if (!content || !panel.opened) return
+            if (root.step === 4) {
+                if (state.maximumTechnology !== "4g" || state.simState !== "pin" ||
+                    !state.simControls || state.registered || state.canChange || state.canSetRadio) return
+                const action = root.findItem(content, "simSecurity")
+                if (!action || !action.enabled || !action.visible) return
+                action.clicked()
+                root.step++
+                return
+            }
+            if (root.step >= 5) {
+                const pin = root.findItem(content, "simPinPage")
+                if (!pin) return
+                if (root.step === 5 && pin.phase === "entry" && pin.attemptsLeft === 3) {
+                    for (const key of ["0", "0", "1", "2"]) root.findItem(pin, "simKey-" + key).clicked()
+                    if (root.findItem(pin, "simDots").text !== "●●●●") return
+                    const submit = root.findItem(pin, "simSubmit")
+                    submit.clicked()
+                    submit.clicked()
+                    root.step++
+                } else if (root.step === 6 && pin.phase === "result" && pin.message === "done" &&
+                           !pin.digits && !pin.token && state.registered && state.canChange) {
+                    pin.leave()
+                    console.log("Mobile Data integration OK,", root.standalone ? "standalone bar popup" :
+                                "Control Center, bar and lock indicator", "and one masked SIM unlock")
+                    Qt.quit()
+                }
+                return
+            }
             if (!state.hardware || !state.modem || !state.registered || state.rat !== "4G" ||
                 state.bars !== 3 || state.t("title") !== "Mobil Veri") return
-            if (!view.item || !host.page || !bar.item || !bar.item.visible || !host.page.opened ||
-                !lockCluster.items.some(row => row.module === "cellular" && row.shown)) return
+            if (!button.visible) return
+            if (!root.standalone && !lockCluster.items.some(row => row.module === "cellular" && row.shown)) return
             const tile = control.focusables.find(c => c && c.focusKey === "cellular")
-            if (!tile || tile.page !== "mobile.data" || tile.title !== "Mobil Veri") return
+            if (!root.standalone && (!tile || tile.page !== "mobile.data" || tile.title !== "Mobil Veri")) return
             if (root.step === 0 && state.canChange && !state.requested && !state.connected) {
                 console.log("Ready D211", state.t("title"), state.maximumTechnology, state.bars)
-                if (!tile.available || tile.on) return
-                // A second activation before the status acknowledgement must be ignored.
-                tile.activate()
-                tile.activate()
-                if (tile.available) { console.error("Duplicate action allowed"); Qt.quit(); return }
+                if (root.standalone) {
+                    panel.cursor = 0
+                    content.activateRequested(0)
+                    content.activateRequested(0)
+                } else {
+                    if (!tile.available || tile.on) return
+                    tile.activate()
+                    tile.activate()
+                    if (tile.available) { console.error("Duplicate action allowed"); Qt.quit(); return }
+                }
                 root.step++
             } else if (root.step === 1 && state.canChange && state.requested && state.connected && state.barLabel === "4G") {
-                if (!tile.on || !tile.available) return
+                if (!root.standalone && (!tile.on || !tile.available)) return
                 console.log("Data on", state.barLabel)
-                host.page.cursor = 0
-                view.item.activateRequested(0)
-                view.item.activateRequested(0)
+                panel.cursor = 0
+                content.activateRequested(0)
+                content.activateRequested(0)
                 root.step++
             } else if (root.step === 2 && state.canChange && !state.requested && !state.connected && state.barLabel === "") {
-                if (tile.on || !tile.available) return
+                if (!root.standalone && (tile.on || !tile.available)) return
                 console.log("Data off")
-                host.page.cursor = host.page.generationIndex
-                view.item.moveRequested(-1, 0)
-                view.item.activateRequested(0)
+                panel.cursor = panel.generationIndex
+                content.moveRequested(-1, 0)
+                content.activateRequested(0)
                 root.step++
             } else if (root.step === 3 && state.maximumTechnology === "3g" && state.canChange) {
                 console.log("3G accepted")
-                view.item.moveRequested(1, 0)
-                view.item.activateRequested(0)
+                content.moveRequested(1, 0)
+                content.activateRequested(0)
                 root.step++
-            } else if (root.step === 4 && state.maximumTechnology === "4g" && state.canChange) {
-                console.log("Control Center, bar and lock indicator OK")
-                Qt.quit()
             }
         }
     }

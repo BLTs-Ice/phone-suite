@@ -1,0 +1,69 @@
+#!/bin/bash
+# Run in the logged-in Omarchy session. No pacman hooks or changes to shell sources.
+set -euo pipefail
+export PATH=/usr/bin:/bin
+export OMARCHY_PATH=/usr/share/omarchy
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  echo "Usage: phone-suite-setup [--cellular]"
+  echo "Enable the user services and add Mobile Data to this Omarchy bar."
+  echo "--cellular also enables the Intel modem on a provisioned D211 using sudo."
+}
+
+case "${1:-}" in
+  -h|--help) usage; exit 0 ;;
+  ''|--cellular) ;;
+  *) usage >&2; exit 2 ;;
+esac
+[[ $# -le 1 ]] || { usage >&2; exit 2; }
+[[ $EUID != 0 ]] || fail "Open a terminal in Omarchy and run phone-suite-setup without sudo."
+[[ -x /usr/bin/omarchy-shell && -f $OMARCHY_PATH/shell/shell.qml ]] ||
+  fail "Omarchy A with bar plugin support is required."
+
+shell_call() {
+  timeout -k 2 5 /usr/bin/omarchy-shell shell "$@"
+}
+
+shell_call rescanPlugins >/dev/null ||
+  fail "The desktop did not answer. Run phone-suite-setup in your Omarchy session."
+reply=
+for ((i=0; i<16; i++)); do
+  reply=$(shell_call putBarWidget mobile.data '{"before":"omarchy.network"}') || break
+  [[ $reply == ok ]] && break
+  sleep 0.25
+done
+[[ $reply == ok ]] || fail "Could not add Mobile Data. Check the Omarchy A version and retry setup."
+
+systemctl --user daemon-reload
+systemctl --user enable --now phone-agent.service
+if [[ -d /proc/device-tree/sound/baseband ]]; then
+  systemctl --user enable --now phone-voice.service
+fi
+echo "Phone Suite is set up for this user. The signal icon appears when the modem is ready."
+[[ ${1:-} == --cellular ]] || exit 0
+
+[[ -r /sys/firmware/devicetree/base/compatible ]] &&
+  grep -zFxq 'apple,d211' /sys/firmware/devicetree/base/compatible ||
+  fail "Automatic Intel modem setup is available only on D211."
+[[ -x /usr/lib/cellular/cellulard && -x /usr/bin/cellular &&
+   -f /usr/lib/systemd/system/cellular.service ]] ||
+  fail "Install cellular-intel first."
+pci=/sys/bus/pci/devices/0000:01:00.0
+[[ -r $pci/vendor && -r $pci/device && $(<"$pci/vendor") == 0x8086 && $(<"$pci/device") == 0x7480 ]] ||
+  fail "The Intel XMM7480 is unavailable. Check the running kernel."
+echo "Enabling the modem can register this SIM on the network. Carrier charges may apply."
+for file in /var/lib/cellular/{activation-ticket.der,firmware/ios/bbticket.der}; do
+  sudo /usr/bin/test -s "$file" ||
+    fail "Modem provisioning is incomplete. Restore this device's own files before enabling it."
+done
+sudo /usr/bin/mkdir -p /etc/cellular
+sudo /usr/bin/touch /etc/cellular/enabled
+sudo /usr/bin/systemctl enable --now cellular.service
+systemctl is-active --quiet cellular.service ||
+  fail "Cellular service did not start. Check systemctl status cellular.service."
+echo "Cellular service is running. Registration can take a moment. Open Mobile Data for SIM controls."
