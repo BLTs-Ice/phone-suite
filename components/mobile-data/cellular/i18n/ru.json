@@ -1,4 +1,11 @@
 {
+  "sim.absent": "Нет SIM-карты",
+  "sim.initializing": "Подготовка SIM-карты",
+  "sim.pin": "Требуется PIN-код SIM",
+  "sim.puk": "Требуется PUK-код SIM",
+  "sim.blocked": "SIM-карта заблокирована",
+  "sim.other": "Нужна разблокировка SIM",
+  "sim.unknown": "Состояние SIM неизвестно",
   "title": "Мобильные данные",
   "volte": "VoLTE",
   "wifiCalling": "Вызовы по Wi‑Fi",

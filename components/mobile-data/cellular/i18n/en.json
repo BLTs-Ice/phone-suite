@@ -1,4 +1,11 @@
 {
+  "sim.absent": "No SIM card",
+  "sim.initializing": "Starting SIM",
+  "sim.pin": "SIM PIN required",
+  "sim.puk": "SIM PUK required",
+  "sim.blocked": "SIM blocked",
+  "sim.other": "SIM locked",
+  "sim.unknown": "SIM status unknown",
   "title": "Mobile Data",
   "volte": "VoLTE",
   "wifiCalling": "Wi‑Fi Calling",

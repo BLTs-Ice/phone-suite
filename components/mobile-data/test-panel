@@ -178,7 +178,47 @@ Rectangle {
             compare(status.t("percent").arg("80"), labels.percent.replace("%1", "80"))
             setState({error:"Service fallback", error_code:"sms_failed", error_arg:[1,2,14]})
             compare(status.statusText, labels["error.sms_failed"].arg(1).arg(2).arg(14))
+            setState({sim_lock:"pin", capabilities:{sim_pin:true}})
+            compare(status.statusText, labels["sim.pin"])
             compare(Quickshell.sent.length, 0)
+        }
+        function test_simTransitions() {
+            const c = {sim_pin:true,networks:["2g","3g","4g"],volte:true,wifi_calling:true}
+            for (const state of ["absent","initializing","pin","puk","blocked","other","unknown"]) {
+                // Deliberately retain an old connection, bars and IMS status.
+                setState({sim_lock:state,capabilities:c,bars:4,signal:96,
+                          data_wanted:false,ims_volte:false,ims_wifi:false})
+                compare(status.statusText, status.t("sim."+state))
+                compare(status.barLabel,"")
+                compare(status.strength,0)
+                compare(status.bars,0)
+                verify(!status.registered && !status.connected && !status.canChange)
+                verify(!wifi.enabled && !volte.enabled && !findChild(page.item,"network2g").enabled)
+                status.toggleData()
+                status.toggleIms("wifi")
+                status.toggleIms("volte")
+                status.setMaximumTechnology("3g")
+            }
+            compare(Quickshell.sent.length,0)
+            setState({sim_lock:"ready",capabilities:c})
+            compare(status.barLabel,"4G")
+            verify(status.connected && status.canChange && wifi.enabled && volte.enabled)
+            setState({sim_lock:"absent"})
+            verify(status.connected && status.canChange)
+            compare(Quickshell.sent.length,0)
+        }
+        function test_simCanClearPreviousPreferences() {
+            const c = {sim_pin:true,networks:["2g","3g","4g"],volte:true,wifi_calling:true}
+            setState({sim_lock:"pin",capabilities:c,ims_volte:true,ims_wifi:false,data_wanted:true})
+            verify(status.canChange && !status.canSetRadio)
+            verify(volte.enabled && !wifi.enabled)
+            status.setMaximumTechnology("2g")
+            status.toggleIms("wifi")
+            status.toggleData()
+            compare(Quickshell.sent,["/usr/bin/cellular data off"])
+            setState({sim_lock:"pin",capabilities:c,data_wanted:false,ims_wifi:false})
+            status.toggleIms("volte")
+            compare(Quickshell.sent,["/usr/bin/cellular data off","/usr/bin/cellular ims volte off"])
         }
         function test_languageFallback() {
             const catalogs = test_translation_data()

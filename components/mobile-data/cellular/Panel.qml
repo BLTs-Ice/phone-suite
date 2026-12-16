@@ -155,7 +155,7 @@ Panel {
               label: cellular.t("volte")
               description: cellular.voiceText("volte")
               checked: cellular.volteOn
-              enabled: visible && cellular.canSetIms
+              enabled: visible && cellular.canSetIms("volte")
               opacity: enabled ? 1 : 0.7
               foreground: root.bar.foreground
               fontFamily: root.bar.fontFamily
@@ -175,7 +175,7 @@ Panel {
               label: cellular.t("wifiCalling")
               description: cellular.voiceText("wifi")
               checked: cellular.wifiCallingOn
-              enabled: visible && cellular.canSetIms
+              enabled: visible && cellular.canSetIms("wifi")
               opacity: enabled ? 1 : 0.7
               foreground: root.bar.foreground
               fontFamily: root.bar.fontFamily
@@ -269,7 +269,7 @@ Panel {
               id: generation
               width: parent.width
               spacing: Style.space(6)
-              enabled: cellular.canChange
+              enabled: cellular.canSetRadio
               opacity: enabled ? 1 : 0.45
               readonly property var modes: cellular.networks
               readonly property int current: modes.indexOf(cellular.maximumTechnology)

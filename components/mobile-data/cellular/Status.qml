@@ -66,8 +66,14 @@ Item {
   }
   readonly property bool volteSupported: networks.includes("4g") && supportsVoice("volte")
   readonly property bool wifiCallingSupported: supportsVoice("wifi_calling")
-  readonly property bool registered: s.registered === true
-  readonly property bool connected: s.data === true
+  // A SIM notice invalidates old signal and connection samples. Only the
+  // provider reads the SIM. A panel never collects or submits PINs.
+  readonly property string simState: modem && caps.sim_pin === true &&
+    ["absent", "initializing", "pin", "puk", "blocked", "other", "unknown"].includes(s.sim_lock)
+    ? s.sim_lock : ""
+  readonly property bool waitingForSim: simState !== ""
+  readonly property bool registered: !waitingForSim && s.registered === true
+  readonly property bool connected: !waitingForSim && s.data === true
   readonly property bool imsSupported: volteSupported || wifiCallingSupported
   readonly property bool voiceBusy: s.ims_stopping === true || (s.call || "idle") !== "idle"
   readonly property bool volteOn: volteSupported && s.ims_volte === true
@@ -76,17 +82,25 @@ Item {
   onVolteOnChanged: if (imsWaiting === "volte") imsWaiting = ""
   onWifiCallingOnChanged: if (imsWaiting === "wifi") imsWaiting = ""
   Timer { interval: 7000; running: root.imsWaiting !== ""; onTriggered: root.imsWaiting = "" }
-  readonly property bool canChange: service && hardware && !voiceBusy
+  readonly property bool controlsReady: service && hardware && !voiceBusy
     && busy === "" && pending === "" && imsWaiting === ""
-  readonly property bool canSetIms: imsSupported && canChange
+  // Turning off an existing preference remains possible before inserting
+  // a new SIM. Never arm a new connection on a locked or absent card.
+  readonly property bool canChange: controlsReady && (!waitingForSim || requested)
+  readonly property bool canSetRadio: controlsReady && !waitingForSim
+  function canSetIms(key) {
+    if (!controlsReady || !imsSupported) return false
+    if (key === "volte") return volteSupported && (!waitingForSim || volteOn)
+    return key === "wifi" && wifiCallingSupported && (!waitingForSim || wifiCallingOn)
+  }
   function toggleIms(key) {
-    if (!canSetIms || (key !== "volte" && key !== "wifi")) return
-    if (key === "volte" ? !volteSupported : !wifiCallingSupported) return
+    if (!canSetIms(key)) return
     imsWaiting = key
     const checked = key === "volte" ? volteOn : wifiCallingOn
     send(["ims", key, checked ? "off" : "on"])
   }
   function voiceText(key) {
+    if (waitingForSim) return t("sim." + simState)
     const access = key === "volte" ? "volte" : "wificalling"
     if (s.ims_stopping && (s.ims === access || s.ims_pending === access)) return t("busy.closing")
     if (imsWaiting === key) return t("imsSaving")
@@ -112,9 +126,9 @@ Item {
   }
   readonly property string busy: root.message("busy.", s.busy, s.busy_code, s.busy_arg).slice(0, 60)
   readonly property string error: root.message("error.", s.error, s.error_code, s.error_arg).slice(0, 160)
-  readonly property string rat: ["2G", "3G", "4G"].indexOf(s.rat) >= 0 ? s.rat : ""
-  readonly property int bars: Math.max(0, Math.min(4, Number(s.bars) || 0))
-  readonly property int strength: Math.max(0, Math.min(100, Number(s.signal) || 0))
+  readonly property string rat: !waitingForSim && ["2G", "3G", "4G"].indexOf(s.rat) >= 0 ? s.rat : ""
+  readonly property int bars: waitingForSim ? 0 : Math.max(0, Math.min(4, Number(s.bars) || 0))
+  readonly property int strength: waitingForSim ? 0 : Math.max(0, Math.min(100, Number(s.signal) || 0))
   readonly property string maximumTechnology: {
     if (["2g", "3g", "4g", "custom"].indexOf(s.max) >= 0) return s.max
     if (typeof s.lte !== "boolean" || typeof s.umts !== "boolean") return ""
@@ -131,6 +145,10 @@ Item {
   property string pending: ""
   readonly property bool dataOn: pending === "on" ? true : pending === "off" ? false : requested
   onRequestedChanged: pending = ""
+  onSimStateChanged: {
+    pending = ""
+    imsWaiting = ""
+  }
   onBusyChanged: if (busy === "") pending = ""
   onHardwareChanged: {
     if (!hardware) {
@@ -147,11 +165,12 @@ Item {
   // The bar's glyph: shown while the modem is up.
   readonly property string icon: !modem ? "" : (registered ? barsGlyph : "󰞃")
   readonly property string barLabel: modem && connected ? rat : ""
-  readonly property string tileGlyph: !modem ? "󰞃" : (rat === "4G" ? "󰜔" : rat === "3G" ? "󰜓" : rat === "2G" ? "󰜒" : barsGlyph)
+  readonly property string tileGlyph: !modem || waitingForSim ? "󰞃" : (rat === "4G" ? "󰜔" : rat === "3G" ? "󰜓" : rat === "2G" ? "󰜒" : barsGlyph)
 
   readonly property string statusText: {
     if (!service) return root.t("noService")
     if (busy !== "") return busy
+    if (waitingForSim) return root.t("sim." + simState)
     if (error !== "") return error
     if (!hardware) return root.t("noModem")
     if (!modem) return root.t("modemOff")
@@ -171,7 +190,7 @@ Item {
     send(["data", requested ? "off" : "on"])
   }
   function setMaximumTechnology(mode) {
-    if (!canChange || !networks.includes(mode)) return
+    if (!canSetRadio || !networks.includes(mode)) return
     if (mode !== maximumTechnology || radioError !== "") send(["max", mode])
   }
 }

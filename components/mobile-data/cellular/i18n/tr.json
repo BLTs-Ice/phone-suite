@@ -1,4 +1,11 @@
 {
+  "sim.absent": "SIM kart yok",
+  "sim.initializing": "SIM hazırlanıyor",
+  "sim.pin": "SIM PIN’i gerekli",
+  "sim.puk": "SIM PUK’u gerekli",
+  "sim.blocked": "SIM bloke oldu",
+  "sim.other": "SIM kilitli",
+  "sim.unknown": "SIM durumu bilinmiyor",
   "title": "Mobil Veri",
   "volte": "VoLTE",
   "wifiCalling": "Wi‑Fi ile Arama",

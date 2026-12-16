@@ -64,6 +64,7 @@ Publish a small, atomically replaced UTF-8 JSON file. The [external profile](pro
 * `capabilities.networks` lists selectable limits. The current connection (`rat`) and the selected limit (`max`) never determine what the radio supports. Each button requires agreement between the board and provider.
 * `capabilities.volte` also requires 4G. Wi-Fi Calling can be available on its own. An explicit `ims_supported: false` disables both. `ims_volte` and `ims_wifi` describe saved preferences. `ims` and `ims_call` use `volte`, `wificalling` or an empty string.
 * Commands are `data on|off`, `max 2g|3g|4g`, `ims volte on|off` and `ims wifi on|off`. State changes are acknowledged by the next status update. During a call or a provider transition, conflicting controls are unavailable. Providers must enforce their own access and capability checks.
+* When a provider advertises `capabilities.sim_pin`, the panel reflects `sim_lock` in the bar tooltip and mobile data page. A missing or locked SIM clears stale signal and network labels. Existing data and calling preferences can be turned off while locked. Use the provider's protected prompt for PIN and PUK entry. The panel never asks for credentials.
 
 ## Tests
 

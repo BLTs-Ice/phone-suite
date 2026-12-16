@@ -1,4 +1,11 @@
 {
+  "sim.absent": "Nessuna SIM",
+  "sim.initializing": "Inizializzazione SIM",
+  "sim.pin": "PIN della SIM richiesto",
+  "sim.puk": "PUK della SIM richiesto",
+  "sim.blocked": "SIM bloccata",
+  "sim.other": "SIM da sbloccare",
+  "sim.unknown": "Stato SIM sconosciuto",
   "title": "Dati mobili",
   "volte": "VoLTE",
   "wifiCalling": "Chiamate Wi‑Fi",
