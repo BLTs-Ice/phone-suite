@@ -137,12 +137,16 @@ wait_for_modem() {
     if read_state; then
       matches '(.call // "idle") == "idle" and .ims_stopping != true' ||
         unavailable "Finish the current call before changing preferences."
+      if matches '.modem_state == "dead"'; then
+        unavailable "The modem does not respond. Restart the phone, then run phone-suite-setup again."
+      fi
       case $(jq -r '.sim_lock' <<<"$state") in
         absent|pin|puk|blocked|other)
           unavailable "Check the SIM in Mobile Data, then run phone-suite-setup again." ;;
         ready) if matches '.modem and (.busy // "") == ""'; then return 0; fi ;;
-        # A cold Intel modem needs the first data request to start preparation.
-        unknown) if matches '.modem == false and .data_wanted == false and (.busy // "") == ""'; then return 0; fi ;;
+        # An older service starts a cold Intel modem with the first data
+        # request. One that reports its modem_state starts it by itself.
+        unknown) if matches '.modem_state == null and .modem == false and .data_wanted == false and (.busy // "") == ""'; then return 0; fi ;;
       esac
     fi
     sleep 1

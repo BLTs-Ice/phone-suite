@@ -18,20 +18,26 @@ def publish(state):
     new.replace(BASE / "status.json")
 
 
-def exercise(server, state, expected, summary):
+def exercise(server, state, expected, summary, later=None):
     publish(state)
     seen = []
     process = subprocess.Popen(["phone-suite-setup"], stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True)
     try:
         deadline = time.monotonic() + 10
+        ready = time.monotonic() + 1.5
         while process.poll() is None:
             assert time.monotonic() < deadline, "Setup did not finish"
+            if later and time.monotonic() > ready:
+                state.update(later)
+                later = None
+                publish(state)
             try:
                 connection, _ = server.accept()
             except TimeoutError:
                 continue
             with connection:
+                assert not later, "Request to a modem that is still starting"
                 connection.settimeout(2)
                 line = connection.makefile("rb").readline(80).strip()
                 seen.append(line)
@@ -71,11 +77,15 @@ if __name__ == "__main__":
         del legacy["sim_lock"]
         exercise(server, legacy, wanted, "Mobile data: connected")
         cold = dict(DEFAULTS, modem=False, sim_lock="unknown", registered=False)
-        exercise(server, cold, wanted, "Mobile data: connected")
+        exercise(server, dict(cold), wanted, "Mobile data: connected")
+        starting = dict(cold, modem_state="starting")
+        exercise(server, starting, wanted, "Mobile data: connected",
+                 later=dict(modem=True, modem_state="ready", sim_lock="ready", registered=True))
+        exercise(server, dict(cold, modem_state="dead"), [], "Restart the phone")
         for lock in ("pin", "puk", "blocked", "absent"):
             exercise(server, dict(DEFAULTS, sim_lock=lock, registered=False), [], "Check the SIM")
         exercise(server, dict(DEFAULTS, call="active"), [], "Finish the current call")
         exercise(server, dict(DEFAULTS, ims_supported=False), [b"data on"], "VoLTE: unavailable")
         limited = dict(CAPS, networks=["2g", "3g"])
         exercise(server, dict(DEFAULTS, capabilities=limited), [b"data on", b"ims wifi on"], "VoLTE: unavailable")
-        print("Radio setup passed for both provider versions, cold start, repeat setup, SIM locks, calls and limited IMS.")
+        print("Radio setup passed for all provider versions, cold start, dead modem, repeat setup, SIM locks, calls and limited IMS.")
