@@ -24,7 +24,7 @@ The [installer](install.sh) checks the pinned SHA-256 digest, package name and v
 
 On a provisioned D211, setup can start the installed Intel service. It needs a compatible kernel, the device's own modem files and a ready SIM. Setup never enters a PIN or PUK. If prompted, unlock the SIM in Mobile Data and rerun `phone-suite-setup`. Enabled calling preferences and actual carrier registration are reported separately. Wi-Fi Calling needs a suitable Wi-Fi connection.
 
-The native package was tested on Omarchy A Edge `444fc8195097` with the [Intel provider at 8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520). The installer also handles the original provider's status format. SIM controls and contact import depend on provider support. Local contacts work offline.
+The native package was tested on Omarchy A Edge `444fc8195097` with the [Intel provider at 8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520). The installer also handles the original provider's status format. The sources here follow the provider's [app interface](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#writing-a-phone-app) at `4e1954d` and still work with `8989e14`. This combination has been tested against a simulated modem only. SIM controls and contact import depend on provider support. Local contacts work offline.
 
 ### Manual installation
 
@@ -93,8 +93,8 @@ Build the native package on an aarch64 Arch Linux host with `base-devel`. Run ma
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.1.7 && makepkg)
-python3 tests/check_device.py out/device-0.1.7/phone-suite-0.1.7-1-aarch64.pkg.tar.zst
+(cd out/device-0.1.8 && makepkg)
+python3 tests/check_device.py out/device-0.1.8/phone-suite-0.1.8-1-aarch64.pkg.tar.zst
 ```
 
 ### Optional image overlays for builders
@@ -102,7 +102,7 @@ python3 tests/check_device.py out/device-0.1.7/phone-suite-0.1.7-1-aarch64.pkg.t
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.7-$(uname -m).tar.gz out/mobile-data-0.1.7-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.8-$(uname -m).tar.gz out/mobile-data-0.1.8-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -156,7 +156,7 @@ On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst
 tests/check-edge ../unpacked-root
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
-tests/check-installer ../unpacked-root out/device-0.1.7/phone-suite-0.1.7-1-aarch64.pkg.tar.zst
+tests/check-installer ../unpacked-root out/device-0.1.8/phone-suite-0.1.8-1-aarch64.pkg.tar.zst
 ```
 
 The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It exercises the Mobile Data popup, Control Center, lock screen indicator, paginated SIM contact reads, a simulated SIM swap and a masked unlock. A local test socket checks command order and rejects duplicate requests. The setup test uses the image's plugin registry with an in-memory bar layout and substitutes for sudo and systemctl. It checks two provider formats, locked cards, active calls and repeated setup. The installer test simulates downloads and privileged commands. It rejects truncated or corrupt archives and older versions.
