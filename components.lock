@@ -18,18 +18,18 @@
     },
     "mobile-data": {
       "repository": "https://github.com/BLTs-Ice/mobile-data",
-      "commit": "eb8e84e0c88668d22a184a6dc63f862b1980eb4c",
-      "sha256": "f602dbae79f06cf1c14a44e4da1c6a4fd8274da8e61c7145f74d29af8f580b62"
+      "commit": "3b2d04ec943cfd06d7e69f98a7f551663bd9f4ae",
+      "sha256": "9abbc6b29e95f15bd678612f5c0d53b3c8d69bd86d8a53490ec8d83904b94d2b"
     }
   },
   "omarchy_a": {
     "repository": "https://github.com/OrchardLinux/omarchy-a",
-    "commit": "444fc819509758262347a01996603a86bce95edb",
+    "commit": "ac4d5bb8f896f656b20adf717e618c85e07993db",
     "files": {
-      "config/omarchy/shell.json": "aa500d5ecb4c98f5aecefdc6216307a532babb4bcc5d74ade15cbd1f5e826754",
+      "config/omarchy/shell.json": "7749a342a88b36d9d69d31c4584ace1eaccc73f54c7dc1a179969c65dbab896f",
       "shell/plugins/status/StatusCluster.qml": "de4d720208fa79a5651848d6599a17103382c604e31e4488165a14cf8d66e1ce",
-      "shell/controlcenter/ControlCenter.qml": "e23977def4bc957f12e4c14d0fff08e637f0280ebecb7202ad12fdb1c0a66542",
-      "shell/controlcenter/ControlCenterModules.qml": "c8c4f4a29c558e7cf992c8adf877f3bbbf7d3ceb6196841c5dc15f786c1de94d"
+      "shell/controlcenter/ControlCenter.qml": "1a08a49df939dcf438626f075f880466494ac5cfb7d3ddeedb55decd543cb4d1",
+      "shell/controlcenter/ControlCenterModules.qml": "2bfaee1b6dc41551cf23c55d6fb48c6b487f52a19d733cedc0027afd31eca905"
     }
   }
 }

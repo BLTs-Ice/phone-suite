@@ -46,7 +46,7 @@ Use a clean, disposable [Omarchy A](https://github.com/OrchardLinux/omarchy-a) c
 
 ```sh
 git clone https://github.com/OrchardLinux/omarchy-a.git ../omarchy-a
-git -C ../omarchy-a checkout --detach 444fc819509758262347a01996603a86bce95edb
+git -C ../omarchy-a checkout --detach ac4d5bb8f896f656b20adf717e618c85e07993db
 python3 shell-patch.py --check ../omarchy-a
 python3 shell-patch.py ../omarchy-a
 orchard build ../omarchy-a --platform apple-16k
@@ -54,7 +54,7 @@ orchard build ../omarchy-a --platform apple-16k
 
 Choose the Orchard platform for your device. The default layout places Mobile Data before Wi-Fi. A one-time Omarchy migration adds the widget to an existing layout with a single Wi-Fi widget. It leaves a disabled plugin, a pre-existing placement or a layout without Wi-Fi alone. The controls stay hidden until the provider reports hardware. The panel waits for the provider to acknowledge a data request before accepting another one. Installing it never initiates a connection.
 
-This integration targets Omarchy A Edge `444fc8195097`. It preserves the Night Light and Focus controls. Use a fresh upstream checkout to build without the panel.
+This integration targets Omarchy A Edge `ac4d5bb8f896`. It preserves the Night Light and Focus controls. Use a fresh upstream checkout to build without the panel.
 
 ## Device trees and providers
 

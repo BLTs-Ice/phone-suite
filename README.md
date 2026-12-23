@@ -18,7 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/main/install.s
 
 The [installer](install.sh) checks the pinned SHA-256 digest, package name and version before asking pacman to install it. Enter your password only at the local sudo prompt. It then enables the Phone agent and, on devices with a baseband sound path, the call audio helper. Running it again checks the installed version and repeats setup. Use `--apps-only` to preserve settings you turned off.
 
-- **Top bar** — Tap the signal bars beside Wi-Fi for the Mobile Data panel. Bars appear once the modem is running. The network label appears while mobile data is connected.
+- **Top bar** — The signal bars beside Wi-Fi appear once the modem is running. The network label appears while mobile data is connected. Omarchy A ignores taps of a finger on its status icons. With a mouse, click the bars for the Mobile Data panel.
 - **Control Center** — Swipe down from the upper right. Tap Mobile Data to turn data on or off. Hold it for network mode, SIM security, VoLTE and Wi-Fi Calling. In landscape the three connection buttons share a row.
 - **Lock screen** — The signal indicator is read-only. The desktop can hide it when space beside a notch is limited.
 
@@ -40,7 +40,7 @@ Use `phone-suite-setup --apps-only` to restore a missing bar widget without chan
 
 ### Desktop compatibility
 
-Phone Suite supplies separate QML components for the tested desktop. Pacman owns the additions. The original Control Center, lock screen, and user configuration files stay in place. An Omarchy A package update rechecks the three upstream files. If they change, the original desktop components take over and the top bar popup remains available. Setup requests a single in-process refresh only if needed on an unlocked desktop. A locked desktop can finish loading the changes after unlock.
+Phone Suite supplies separate QML components for the tested desktop. Pacman owns the additions. The original Control Center, lock screen, and user configuration files stay in place. An Omarchy A package update rechecks the three upstream files. If they change, the original desktop components take over. Mobile Data is missing from Control Center then, and only a mouse opens the panel from the top bar, until Phone Suite supports the new desktop. Setup requests a single in-process refresh only if needed on an unlocked desktop. A locked desktop can finish loading the changes after unlock.
 
 To uninstall the apps, run `sudo pacman -R phone-suite`. Start a new desktop session if the old UI is still in memory. Removing the suite leaves personal data and the separate modem service and its preferences in place. Turn off mobile data first if you no longer want it.
 
@@ -86,7 +86,7 @@ Use a native Linux system with Python 3.11+, Git, CMake, a C++17 compiler, Make,
 ```sh
 ./suite verify
 git clone https://github.com/OrchardLinux/omarchy-a.git ../omarchy-a
-git -C ../omarchy-a checkout --detach 444fc819509758262347a01996603a86bce95edb
+git -C ../omarchy-a checkout --detach ac4d5bb8f896f656b20adf717e618c85e07993db
 ```
 
 Build the native package on an aarch64 Arch Linux host with `base-devel`. Run makepkg as an ordinary user.
@@ -165,4 +165,4 @@ The test has no access to host devices or network interfaces. A hardware test is
 
 ## Licenses
 
-Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/444fc819509758262347a01996603a86bce95edb) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.
+Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/ac4d5bb8f896f656b20adf717e618c85e07993db) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.

@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: OrchardLinux/omarchy-a
-          ref: 444fc819509758262347a01996603a86bce95edb
+          ref: ac4d5bb8f896f656b20adf717e618c85e07993db
           path: fixture
           persist-credentials: false
       - name: Test as a desktop user
