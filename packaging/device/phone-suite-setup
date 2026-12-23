@@ -44,6 +44,10 @@ systemctl --user daemon-reload
 systemctl --user enable --now phone-agent.service
 if [[ -d /proc/device-tree/sound/baseband ]]; then
   systemctl --user enable --now phone-voice.service
+  # One that still runs would play the sound of a call a second time.
+  if [[ -e /usr/lib/cellular/out/voice/d211-voice ]]; then
+    systemctl --user stop phone-voice.service
+  fi
 fi
 echo "Phone Suite is set up for this user. The signal icon appears when the modem is ready."
 
@@ -101,10 +105,18 @@ if ! systemctl is-active --quiet cellular.service; then
   pci=/sys/bus/pci/devices/0000:01:00.0
   [[ -r $pci/vendor && -r $pci/device && $(<"$pci/vendor") == 0x8086 && $(<"$pci/device") == 0x7480 ]] ||
     unavailable "The Intel XMM7480 is unavailable. Check the running kernel."
-  for file in /var/lib/cellular/{activation-ticket.der,firmware/ios/bbticket.der}; do
-    sudo /usr/bin/test -s "$file" ||
-      unavailable "Modem provisioning is incomplete. Restore this device's own files before enabling it."
-  done
+  # The service takes the owner's files, or those that the installer of the
+  # system has copied from iOS.
+  guide=https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md
+  installed=/usr/lib/firmware/apple/ice17
+  if ! sudo /usr/bin/test -s /var/lib/cellular/firmware/ios/bbticket.der; then
+    sudo /usr/bin/test -s "$installed/bbticket.der" ||
+      unavailable "This phone's modem files are missing. See $guide#modem-files"
+    grep -qF "$installed/" /usr/lib/systemd/system/cellular.service ||
+      unavailable "This version of cellular-intel cannot use the installed modem files. Update it first."
+  fi
+  sudo /usr/bin/test -s /var/lib/cellular/activation-ticket.der ||
+    unavailable "The activation ticket is missing. Copy it from iOS on this phone and store it with 'sudo cellular provision FILE'. See $guide#activation-ticket"
   sudo /usr/bin/mkdir -p /etc/cellular
   sudo /usr/bin/touch /etc/cellular/enabled
   sudo /usr/bin/systemctl enable --now cellular.service

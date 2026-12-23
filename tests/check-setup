@@ -26,10 +26,12 @@ if [[ $0 != /probe/check-setup ]]; then
     --ro-bind "$suite/tests/edge/setup.qml" /usr/share/omarchy/shell/shell.qml \
     --ro-bind "$suite/tests/edge/test-service" /usr/bin/systemctl \
     --ro-bind "$suite/tests/edge/test-service" /usr/bin/sudo \
+    --bind-data 7 /usr/lib/systemd/system/cellular.service \
     --file 3 /sys/firmware/devicetree/base/compatible --file 4 /probe/isolated \
     --file 5 /sys/bus/pci/devices/0000:01:00.0/vendor --file 6 /sys/bus/pci/devices/0000:01:00.0/device \
     --chdir /home/tablet /bin/bash /probe/check-setup \
-    3< <(printf 'apple,d211\0apple,t8015\0') 4</dev/null 5< <(echo 0x8086) 6< <(echo 0x7480)
+    3< <(printf 'apple,d211\0apple,t8015\0') 4</dev/null 5< <(echo 0x8086) 6< <(echo 0x7480) \
+    7< <(echo 'ConditionPathExists=|/usr/lib/firmware/apple/ice17/bbticket.der')
 fi
 test -f /probe/isolated
 test ! -e /run/systemd
@@ -80,9 +82,36 @@ assert not any(line.startswith("sudo ") for line in actions)
 assert not any("cellular.service" in line for line in actions)
 assert actions.count("systemctl --user enable --now phone-agent.service") == 2
 PY
-if phone-suite-setup --cellular >/tmp/radio.log 2>&1; then exit 1; fi
-grep -q 'Modem provisioning is incomplete' /tmp/radio.log
+refused() {
+  if phone-suite-setup --cellular >/tmp/radio.log 2>&1; then exit 1; fi
+  grep -qF -- "$1" /tmp/radio.log
+}
+own=/var/lib/cellular/firmware/ios/bbticket.der
+installed=/usr/lib/firmware/apple/ice17/bbticket.der
+ticket=/var/lib/cellular/activation-ticket.der
+unit=/usr/lib/systemd/system/cellular.service
+refused 'modem files are missing'
+echo "$ticket" > /tmp/private-files
+refused 'modem files are missing'
+for files in "$own" "$installed"; do
+  echo "$files" > /tmp/private-files
+  refused 'sudo cellular provision FILE'
+done
+# An older service knows only the files that the owner has provisioned.
+new_unit=$(<"$unit")
+echo "ConditionPathExists=$own" > "$unit"
+printf '%s\n' "$installed" "$ticket" > /tmp/private-files
+refused 'cannot use the installed modem files'
+echo "$new_unit" > "$unit"
+if grep -qF 'enable --now cellular.service' /tmp/service-actions; then exit 1; fi
+# With either set of files and the ticket, setup starts the service.
+touch /tmp/may-start
+for files in "$own" "$installed"; do
+  printf '%s\n' "$files" "$ticket" > /tmp/private-files
+  refused 'Cellular service did not start'
+done
+[[ $(grep -cFx 'sudo /usr/bin/systemctl enable --now cellular.service' /tmp/service-actions) == 2 ]]
 test ! -e /etc/cellular/enabled
 python3 -I -B /probe/check-radio.py
 kill -TERM "$shell" "$wm"
-echo "Setup placed a single widget, kept the layout intact and refused an unprovisioned modem."
+echo "Setup placed a single widget, kept the layout intact and started the modem only with all of its files."

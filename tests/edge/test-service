@@ -6,6 +6,8 @@ printf '%s %s\n' "$(basename "$0")" "$*" >> /tmp/service-actions
 case "$(basename "$0") $*" in
   "systemctl --user daemon-reload"|"systemctl --user enable --now phone-agent.service"|"systemctl --user enable --now phone-voice.service") exit 0 ;;
   "systemctl is-active --quiet cellular.service") test -S /run/cellular/control.sock ;;
-  "sudo /usr/bin/test -s /var/lib/cellular/activation-ticket.der") exit 1 ;;
+  "sudo /usr/bin/test -s "*) grep -Fxqs -- "${*: -1}" /tmp/private-files ;;
+  "sudo /usr/bin/mkdir -p /etc/cellular"|"sudo /usr/bin/touch /etc/cellular/enabled"|"sudo /usr/bin/systemctl enable --now cellular.service")
+    [[ -e /tmp/may-start ]] ;;
   *) echo "Unexpected service request" >&2; exit 99 ;;
 esac
