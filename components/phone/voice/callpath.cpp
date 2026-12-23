@@ -56,7 +56,7 @@ struct CallPath::Echo {
 };
 
 CallPath::CallPath(int hz, Mode &initial)
-    : rate(hz), mode(initial), receiver(hz), rumble(100, hz),
+    : rate(hz), mode(initial), receiver(hz), lineNoise(hz), rumble(100, hz),
       toEar(8., 9000., hz), toNetwork(2.5, 12500., hz), toSpeaker(loudspeaker(hz)) {
     if (speaker() && !muted())
         echo = std::make_unique<Echo>(rate);
@@ -95,7 +95,7 @@ void CallPath::setDelay(int ms) {
         echo->delay = std::clamp(ms, 0, 250);
 }
 
-void CallPath::listen(int16_t x) { listening.push(toEar(receiver(x))); }
+void CallPath::listen(int16_t x) { listening.push(toEar(lineNoise(receiver(x)))); }
 
 void CallPath::render(int16_t *stereo) {
     // The bottom speaker is heard at arm's length. Ramp up over 80 ms.

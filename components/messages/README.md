@@ -2,6 +2,20 @@
 
 A Qt 6 SMS client for Linux phones. Browse conversations, search by contact name, send and retry messages and check delivery reports. The composer estimates the number of SMS parts for GSM and Unicode text.
 
+## Install on Omarchy A
+
+Run as your desktop user in a terminal on the ARM64 phone.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/messages/main/install.sh | bash
+```
+
+Open Messages from the launcher or run `messages`. You can read local conversations offline. Sending and receiving SMS needs a running [Phone agent](https://github.com/BLTs-Ice/phone#install-on-omarchy-a) and a configured modem. The installer sends no messages.
+
+If [Phone Suite](https://github.com/BLTs-Ice/phone-suite) is installed, the script leaves the bundle in place. Update the suite to update this component.
+
+The [installer](install.sh) verifies the SHA-256 digest and package identity before asking pacman to install the [ARM64 release](https://github.com/BLTs-Ice/messages/releases/tag/v0.1.0). The [build recipe](packaging/PKGBUILD) is available separately. To remove this standalone package, run `sudo pacman -R messages`.
+
 ## Recommended
 
 [Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages and the Mobile Data panel. Contacts lets you save unknown numbers from a conversation.

@@ -94,5 +94,21 @@
   "Unmute microphone": "Unmute microphone",
   "Switch to earpiece": "Switch to earpiece",
   "Switch to speaker": "Switch to speaker",
-  "Couldn't confirm the audio setting": "Couldn't confirm the audio setting"
+  "Couldn't confirm the audio setting": "Couldn't confirm the audio setting",
+  "The modem is starting": "The modem is starting",
+  "The modem is restarting": "The modem is restarting",
+  "The modem does not answer": "The modem does not answer",
+  "The modem does not respond. Restart the phone.": "The modem does not respond. Restart the phone.",
+  "No supported modem found": "No supported modem found",
+  "The cellular service is not running": "The cellular service is not running",
+  "Message may not have been sent": "Message may not have been sent",
+  "The cellular service did not confirm this. Check before trying again.": "The cellular service did not confirm this. Check before trying again.",
+  "The modem is busy. Try again.": "The modem is busy. Try again.",
+  "There is no such call any more": "There is no such call any more",
+  "Could not read the message center number from the SIM": "Could not read the message center number from the SIM",
+  "The call could not be placed": "The call could not be placed",
+  "The call could not be answered": "The call could not be answered",
+  "The call could not be ended": "The call could not be ended",
+  "The tone could not be sent": "The tone could not be sent",
+  "The network did not accept the message": "The network did not accept the message"
 }

@@ -2,6 +2,28 @@
 
 Signal bars in the Omarchy A top bar and on the lock screen, plus a Mobile Data tile and a Control Center page. Tap the bar indicator or long-press the tile to open the page. The tile switches data on and off. The page uses the Wi-Fi panel's button style for radio limits and can show separate VoLTE and Wi-Fi Calling switches.
 
+## Install on Omarchy A
+
+Run as your desktop user in a terminal on the ARM64 phone. **Setup turns on mobile data, VoLTE and Wi-Fi Calling where supported. Your carrier may charge for data, including roaming.**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/mobile-data/main/install.sh | bash
+```
+
+To keep the modem and its preferences unchanged, use this command instead.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/mobile-data/main/install.sh | bash -s -- --apps-only
+```
+
+The installer adds the signal indicator to the bar. On compatible Omarchy A desktops it also provides a Control Center tile and a lock screen indicator. Tap the tile to switch data on or off, or hold it for SIM and network settings. A desktop update that changes the tested components keeps the bar popup and restores the original desktop controls.
+
+A configured provider, a compatible kernel and a ready SIM are required for service. No device firmware or credentials are included. The installer never enters a PIN or PUK. After unlocking a SIM, run `mobile-data-setup` to retry. Enabled preferences and carrier registration are reported separately.
+
+If [Phone Suite](https://github.com/BLTs-Ice/phone-suite) is installed, the script leaves the bundle in place. Update the suite to update this component.
+
+The [installer](install.sh) verifies the SHA-256 digest and package identity before asking pacman to install the [ARM64 release](https://github.com/BLTs-Ice/mobile-data/releases/tag/v1.0.0). The [build recipe](packaging/PKGBUILD) is available separately. To remove this standalone package, run `sudo pacman -R mobile-data`. Removing the panel leaves the modem service and network preferences in place.
+
 ## Recommended
 
 [Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages and the Mobile Data panel.
@@ -64,6 +86,7 @@ Publish a small, atomically replaced UTF-8 JSON file. The [external profile](pro
 * `capabilities.networks` lists selectable limits. The current connection (`rat`) and the selected limit (`max`) never determine what the radio supports. Each button requires agreement between the board and provider.
 * `capabilities.volte` also requires 4G. Wi-Fi Calling can be available on its own. An explicit `ims_supported: false` disables both. `ims_volte` and `ims_wifi` describe saved preferences. `ims` and `ims_call` use `volte`, `wificalling` or an empty string.
 * Commands are `data on|off`, `max 2g|3g|4g`, `ims volte on|off` and `ims wifi on|off`. State changes are acknowledged by the next status update. During a call or a provider transition, conflicting controls are unavailable. Providers must enforce their own access and capability checks.
+* `modem_state` is optional: `off`, `starting`, `ready`, `silent`, `restarting` or `dead`. In any state but `ready` the panel hides the signal and the connection. It shows a modem that does not answer in the bar as well, and asks for a restart of the phone when the state is `dead`.
 * When a provider advertises `capabilities.sim_pin`, the panel reflects `sim_lock` in the bar tooltip and mobile data page. A missing or locked SIM clears stale signal and network labels. Existing data and calling preferences can be turned off while locked.
 
 ### SIM security

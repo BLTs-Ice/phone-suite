@@ -8,6 +8,8 @@
 class RadioStatus : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString warning READ warning NOTIFY changed)
+    // Nothing can be sent now, for the reason that warning gives.
+    Q_PROPERTY(bool blocked READ blocked NOTIFY changed)
     Q_PROPERTY(bool canUnlock READ canUnlock NOTIFY changed)
     Q_PROPERTY(int activeCall READ activeCall NOTIFY changed)
     Q_PROPERTY(QString access READ access NOTIFY changed)
@@ -19,7 +21,10 @@ public:
     QString access() const { return m_bearer; }
     Q_INVOKABLE void openSettings() const;
     QString warning() const;
-    bool canUnlock() const { return m_sim == "pin" || m_sim == "puk"; }
+    bool blocked() const;
+    bool canUnlock() const { return modemText(m_modem).isEmpty() && (m_sim == "pin" || m_sim == "puk"); }
+    // What is wrong with a modem in this state, or nothing.
+    static QString modemText(const QString &state);
 
 public slots:
     void receive(const QString &json);
@@ -28,7 +33,7 @@ signals:
     void changed();
 
 private:
-    QString m_sim, m_bearer;
+    QString m_sim, m_modem, m_bearer;
     int m_id = -1;
     quint64 m_revision = 0;
 };

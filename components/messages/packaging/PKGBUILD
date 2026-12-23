@@ -1,0 +1,41 @@
+# ARM64 release from ce7e393dd51a08d81db26032a8aa4e88ca93d810.
+# Run makepkg in this directory with the release source tarball, or let it download it.
+pkgname=messages
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='SMS conversations and drafts for the Phone agent'
+arch=(aarch64)
+url='https://github.com/BLTs-Ice/messages'
+license=(MIT)
+depends=(gcc-libs glibc qt6-base qt6-declarative qt6-imageformats qt6-svg qt6-wayland
+         sqlite)
+optdepends=('phone: send and receive SMS via the Phone agent'
+            'contacts: save contacts')
+conflicts=(phone-suite)
+makedepends=(cmake pkgconf)
+checkdepends=(dbus ttf-dejavu)
+options=(!debug !lto)
+source=("$url/releases/download/v$pkgver/$pkgname-$pkgver-source.tar.gz")
+sha256sums=('ef6286e131dcdaca4ce3da29216ff91d8bd75b31182042452c23e01b0604cbda')
+PKGEXT='.pkg.tar.zst'
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-2} bin/build \
+    -DCMAKE_INSTALL_PREFIX=/usr -DOMARCHY_ICON_SETS=ON -DMESSAGES_DBUS_SOFTWARE=ON
+}
+
+check() {
+  cd "$srcdir/$pkgname-$pkgver"
+  export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+  dbus-run-session --config-file="$PWD/tools/demo-bus.conf" -- \
+    ctest --test-dir build --output-on-failure --no-tests=error --timeout 90
+  bash tests/check-install
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  DESTDIR="$pkgdir" cmake --install build
+  test -x "$pkgdir/usr/bin/$pkgname"
+  test -f "$pkgdir/usr/share/applications/$pkgname.desktop"
+}

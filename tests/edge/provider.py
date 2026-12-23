@@ -67,7 +67,7 @@ def main():
         raise RuntimeError("Run this test through tests/check-edge")
     BASE.mkdir()
     status = {
-        "hardware": True, "modem": True, "registered": True, "call": "idle",
+        "hardware": True, "modem": True, "modem_state": "ready", "registered": True, "call": "idle",
         "data": False, "data_wanted": False, "max": "4g", "rat": "4G", "bars": 3,
         "sim_lock": "ready", "sim_pin_enabled": True,
         "capabilities": {"networks": ["2g", "3g", "4g"], "volte": False, "wifi_calling": False,
@@ -80,8 +80,11 @@ def main():
         server.settimeout(30)
         subscriber, _ = server.accept()
         with subscriber:
-            assert request(subscriber) == b"events"
-            subscriber.sendall(b"ok\n")
+            assert request(subscriber) == b"events all"
+            first = [{"event": "status", "status": status},
+                     {"event": "sim", "kind": "snapshot", "state": "ready", "enabled": True},
+                     {"event": "ready"}]
+            subscriber.sendall(b"ok\n" + b"".join(json.dumps(event).encode() + b"\n" for event in first))
             (BASE / "subscribed").touch()
             phonebook(server)
             for expected in (b"data on", b"data off", b"max 3g", b"max 4g"):

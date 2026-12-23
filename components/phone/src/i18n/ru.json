@@ -98,5 +98,21 @@
   "Unmute microphone": "Включить микрофон",
   "Switch to earpiece": "Переключить на динамик",
   "Switch to speaker": "Включить громкую связь",
-  "Couldn't confirm the audio setting": "Не удалось подтвердить настройку звука"
+  "Couldn't confirm the audio setting": "Не удалось подтвердить настройку звука",
+  "The modem is starting": "Модем запускается",
+  "The modem is restarting": "Модем перезапускается",
+  "The modem does not answer": "Модем не отвечает",
+  "The modem does not respond. Restart the phone.": "Модем перестал отвечать. Перезагрузите телефон.",
+  "No supported modem found": "Поддерживаемый модем не найден",
+  "The cellular service is not running": "Служба мобильной связи не запущена",
+  "Message may not have been sent": "Возможно, сообщение не отправлено",
+  "The cellular service did not confirm this. Check before trying again.": "Служба мобильной связи не подтвердила действие. Проверьте, прежде чем повторять.",
+  "The modem is busy. Try again.": "Модем занят. Повторите попытку.",
+  "There is no such call any more": "Этого вызова больше нет",
+  "Could not read the message center number from the SIM": "Не удалось прочитать с SIM номер центра сообщений",
+  "The call could not be placed": "Не удалось выполнить вызов",
+  "The call could not be answered": "Не удалось ответить на вызов",
+  "The call could not be ended": "Не удалось завершить вызов",
+  "The tone could not be sent": "Не удалось отправить тональный сигнал",
+  "The network did not accept the message": "Сеть не приняла сообщение"
 }

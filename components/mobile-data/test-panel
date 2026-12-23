@@ -212,6 +212,29 @@ Rectangle {
             compare(status.statusText, labels["sim.pin"])
             compare(Quickshell.sent.length, 0)
         }
+        function test_modemState() {
+            // What was true before the modem fell silent must not be shown.
+            const old = {modem:true,registered:true,bars:4,signal:96,data:true,rat:"4G"}
+            const labels = {silent:"The modem does not answer",restarting:"Restarting the modem",
+                            dead:"The modem does not respond. Restart the phone"}
+            for (const state of Object.keys(labels)) {
+                setState(Object.assign({modem_state:state},old))
+                compare(status.statusText,labels[state])
+                verify(!status.registered && !status.connected && status.barLabel === "")
+                verify(status.icon !== "")
+            }
+            // Its last words do not hide what the user has to do.
+            setState({modem_state:"dead",modem:false,busy:"Connecting",error:"Request rejected"})
+            compare(status.statusText,labels.dead)
+            setState({modem_state:"starting",modem:false,registered:false,data:false})
+            compare(status.statusText,"Starting the modem")
+            compare(status.icon,"")
+            setState({modem_state:"ready"})
+            compare(status.statusText,"Connected · 4G")
+            setState({modem:false})
+            compare(status.statusText,"Off · modem not started")
+            compare(Quickshell.sent.length,0)
+        }
         function openSecurity(lock, protection, attempts) {
             const c = {sim_pin:true,networks:["2g","3g","4g"],volte:true,wifi_calling:true}
             setState({sim_lock:lock,sim_pin_enabled:protection,capabilities:c,data:false,data_wanted:false})

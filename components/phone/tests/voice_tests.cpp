@@ -130,6 +130,46 @@ private slots:
         }
     }
 
+    void silentLineStaysQuietAndSpeechIsUntouched() {
+        for (const int hz : {8000, 16000, 24000}) {
+            for (const bool speaker : {false, true}) {
+                Voice::Mode mode{true, speaker};
+                Voice::CallPath path(hz, mode);
+                std::mt19937 random(7);
+                std::normal_distribution<double> line(0., 1.5);
+                int16_t pair[2];
+                const auto rms = [&](double seconds, auto input) {
+                    double sum = 0.;
+                    const int n = int(hz * seconds);
+                    for (int i = 0; i < n; ++i) {
+                        path.listen(int16_t(std::round(input(i))));
+                        path.render(pair);
+                        const double out = pair[speaker ? 0 : 1];
+                        sum += out * out;
+                    }
+                    return std::sqrt(sum / n);
+                };
+                const auto noise = [&](int) { return line(random); };
+                const auto tone = [&](double peak) {
+                    return [=](int i) { return peak * std::sin(2*M_PI*900*i/hz); };
+                };
+                rms(1.5, noise);
+                const double hiss = rms(1., noise);
+                // Quiet speech right after silence: at most a soft first 10 ms.
+                const double onset = rms(.02, tone(60));
+                const double quiet = rms(.5, tone(60));
+                qInfo("%d Hz speaker %d: hiss %.1f, onset %.0f, quiet speech %.0f", hz, speaker,
+                      hiss, onset, quiet);
+                QVERIFY(hiss < (speaker ? 6. : 2.));
+                QVERIFY(onset > .5 * quiet);
+                QVERIFY(quiet > (speaker ? 1000. : 200.));
+                // A short pause between syllables does not close the path.
+                rms(.1, [](int) { return 0; });
+                QVERIFY(rms(.02, tone(60)) > .8 * quiet);
+            }
+        }
+    }
+
     void speakerRejectsDelayedEchoAndKeepsNearSpeech() {
         for (const int hz : {8000, 16000, 24000}) {
             Voice::Mode mode{false, true};

@@ -94,5 +94,21 @@
   "Unmute microphone": "Mikrofonu aç",
   "Switch to earpiece": "Ahizeye geç",
   "Switch to speaker": "Hoparlöre geç",
-  "Couldn't confirm the audio setting": "Ses ayarı doğrulanamadı"
+  "Couldn't confirm the audio setting": "Ses ayarı doğrulanamadı",
+  "The modem is starting": "Modem başlatılıyor",
+  "The modem is restarting": "Modem yeniden başlatılıyor",
+  "The modem does not answer": "Modem yanıt vermiyor",
+  "The modem does not respond. Restart the phone.": "Modem artık yanıt vermiyor. Telefonu yeniden başlatın.",
+  "No supported modem found": "Desteklenen bir modem bulunamadı",
+  "The cellular service is not running": "Hücresel servis çalışmıyor",
+  "Message may not have been sent": "Mesaj gönderilmemiş olabilir",
+  "The cellular service did not confirm this. Check before trying again.": "Hücresel servis bunu doğrulamadı. Yeniden denemeden önce kontrol edin.",
+  "The modem is busy. Try again.": "Modem meşgul. Yeniden deneyin.",
+  "There is no such call any more": "Bu arama artık yok",
+  "Could not read the message center number from the SIM": "Mesaj merkezi numarası SIM karttan okunamadı",
+  "The call could not be placed": "Arama başlatılamadı",
+  "The call could not be answered": "Arama yanıtlanamadı",
+  "The call could not be ended": "Arama sonlandırılamadı",
+  "The tone could not be sent": "Ton gönderilemedi",
+  "The network did not accept the message": "Ağ mesajı kabul etmedi"
 }

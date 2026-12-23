@@ -389,6 +389,11 @@ private slots:
         QVERIFY(client.retried.isEmpty() && client.sent.isEmpty());
         client.radio.receive(R"({"sim":"ready"})");
         QVERIFY(client.sent.isEmpty());
+        client.radio.receive(R"({"sim":"ready","modem":"offline"})");
+        QVERIFY(!backend.send("Draft"));
+        QCOMPARE(backend.error(), QString("The cellular service is not running"));
+        client.radio.receive(R"({"sim":"ready","modem":"restarting"})");
+        QCOMPARE(client.radio.warning(), QString("The modem is restarting"));
         QVERIFY(backend.send("Draft"));
         QCOMPARE(client.sent.size(),1);
     }

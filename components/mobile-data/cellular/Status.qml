@@ -47,7 +47,12 @@ Item {
   }
   readonly property bool service: typeof s.hardware === "boolean"
   readonly property bool hardware: s.hardware === true
-  readonly property bool modem: hardware && s.modem === true
+  // How the modem is doing. A service that does not tell leaves this empty.
+  readonly property string modemState:
+    ["off", "starting", "ready", "silent", "restarting", "dead"].includes(s.modem_state) ? s.modem_state : ""
+  // Nothing that was reported before the modem fell silent is true any more.
+  readonly property bool modem: hardware && s.modem === true && (modemState === "" || modemState === "ready")
+  readonly property bool modemFailed: hardware && ["silent", "restarting", "dead"].includes(modemState)
   // Only the trusted board description can select an executable. A provider
   // may narrow a board's capabilities or supply them for an external modem.
   readonly property var caps: s.capabilities && typeof s.capabilities === "object" ? s.capabilities : ({})
@@ -167,17 +172,21 @@ Item {
   Timer { interval: 15000; running: root.pending !== "" && root.busy === ""; onTriggered: root.pending = "" }
 
   readonly property string barsGlyph: ["󰢿", "󰢼", "󰢽", "󰢾", "󰣺"][bars]
-  // The bar's glyph: shown while the modem is up.
-  readonly property string icon: !modem ? "" : (registered ? barsGlyph : "󰞃")
+  // The bar's glyph: shown while the modem is up, or when it has failed.
+  readonly property string icon: registered ? barsGlyph : modem || modemFailed ? "󰞃" : ""
   readonly property string barLabel: modem && connected ? rat : ""
   readonly property string tileGlyph: !modem || waitingForSim ? "󰞃" : (rat === "4G" ? "󰜔" : rat === "3G" ? "󰜓" : rat === "2G" ? "󰜒" : barsGlyph)
 
   readonly property string statusText: {
     if (!service) return root.t("noService")
+    if (hardware && modemState === "dead") return root.t("error.modem_dead")
     if (busy !== "") return busy
+    if (hardware && modemState === "silent") return root.t("error.modem_silent")
+    if (hardware && modemState === "restarting") return root.t("busy.restarting_modem")
     if (waitingForSim) return root.t("sim." + simState)
     if (error !== "") return error
     if (!hardware) return root.t("noModem")
+    if (modemState === "starting") return root.t("busy.starting")
     if (!modem) return root.t("modemOff")
     if (!registered) return root.t("searching")
     if (!connected) return root.t("off")

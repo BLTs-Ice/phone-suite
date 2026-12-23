@@ -1,0 +1,56 @@
+# Standalone panel from e68403d330f1567adcff6526f53c156322cdaeef.
+# The suite source supplies build helpers only. No Phone Suite install is required.
+pkgname=mobile-data
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Cellular status, SIM controls and mobile data for Omarchy A'
+arch=(aarch64)
+url='https://github.com/BLTs-Ice/mobile-data'
+license=('GPL-2.0-or-later' MIT)
+depends=(bash coreutils quickshell jq systemd)
+optdepends=('cellular-intel: cellular service for supported Intel iPhones')
+conflicts=(phone-suite)
+makedepends=(python)
+install=mobile-data.install
+_desktop='https://raw.githubusercontent.com/OrchardLinux/omarchy-a/444fc819509758262347a01996603a86bce95edb/desktop/shell'
+source=("$url/releases/download/v$pkgver/$pkgname-$pkgver-source.tar.gz"
+        'https://github.com/BLTs-Ice/phone-suite/releases/download/v0.1.7/phone-suite-0.1.7-source.tar.gz'
+        "$_desktop/config/omarchy/shell.json"
+        "$_desktop/shell/plugins/status/StatusCluster.qml"
+        "$_desktop/shell/controlcenter/ControlCenter.qml"
+        "$_desktop/shell/controlcenter/ControlCenterModules.qml"
+        stage-panel)
+sha256sums=('3be710f4c282eba893a341cd63dab8aa9efdeadb46120ac720165501278ec87f'
+            'bc4dbaaae31d61691c4c73bd96a36cee20d677966f9c9a9a650196a9c02d3aef'
+            'aa500d5ecb4c98f5aecefdc6216307a532babb4bcc5d74ade15cbd1f5e826754'
+            'de4d720208fa79a5651848d6599a17103382c604e31e4488165a14cf8d66e1ce'
+            'e23977def4bc957f12e4c14d0fff08e637f0280ebecb7202ad12fdb1c0a66542'
+            'c8c4f4a29c558e7cf992c8adf877f3bbbf7d3ceb6196841c5dc15f786c1de94d'
+            'fdcc2a02800d0c1349cb93fca96424d673cd76d75bc43dee51b51e4541a5153d')
+PKGEXT='.pkg.tar.zst'
+
+build() {
+  local base="$srcdir/fixture/desktop/shell"
+  install -Dm644 shell.json "$base/config/omarchy/shell.json"
+  install -Dm644 StatusCluster.qml "$base/shell/plugins/status/StatusCluster.qml"
+  install -Dm644 -t "$base/shell/controlcenter" ControlCenter{,Modules}.qml
+  local output
+  output=$(mktemp -d "$srcdir/panel.XXXXXXXX")
+  PYTHONDONTWRITEBYTECODE=1 python3 stage-panel "$srcdir/$pkgname-$pkgver" \
+    "$srcdir/phone-suite-0.1.7" "$srcdir/fixture" "$output"
+  ln -sfnT "${output##*/}" "$srcdir/panel"
+}
+
+check() {
+  bash -n "$srcdir/panel/usr/bin/mobile-data-setup"
+  test ! -e "$srcdir/panel/usr/bin/phone"
+  cd "$srcdir/$pkgname-$pkgver"
+  python3 -B -m unittest discover
+}
+
+package() {
+  cp -a "$srcdir/panel/usr" "$pkgdir/"
+  local shell="$pkgdir/usr/share/omarchy/shell"
+  ln -s /var/lib/phone-suite-shell/controlcenter "$shell/controlcenter/qmldir"
+  ln -s /var/lib/phone-suite-shell/status "$shell/plugins/status/qmldir"
+}

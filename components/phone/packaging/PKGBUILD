@@ -1,0 +1,44 @@
+# ARM64 release from 5eab243f908b159baa7a48447ac6741f841da6d8.
+# Run makepkg in this directory with the release source tarball, or let it download it.
+pkgname=phone
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Dialer, call and SMS agent and optional PCM call audio'
+arch=(aarch64)
+url='https://github.com/BLTs-Ice/phone'
+license=(MIT)
+depends=(gcc-libs glibc qt6-base qt6-declarative qt6-imageformats qt6-svg qt6-wayland
+         sqlite alsa-lib libpulse systemd systemd-libs webrtc-audio-processing-1)
+optdepends=('cellular-intel: modem service for supported Intel iPhones'
+            'pipewire-pulse: session audio for calls'
+            'mobile-data: SIM and network controls')
+conflicts=(phone-suite)
+makedepends=(cmake pkgconf)
+checkdepends=(dbus ttf-dejavu)
+options=(!debug !lto)
+source=("$url/releases/download/v$pkgver/$pkgname-$pkgver-source.tar.gz")
+sha256sums=('17e30309835ce2c5c548b0e37a36e9ea9fe2c2331f1d261c93c0a563aee5cddd')
+PKGEXT='.pkg.tar.zst'
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-2} bin/build \
+    -DCMAKE_INSTALL_PREFIX=/usr -DOMARCHY_ICON_SETS=ON -DPHONE_DBUS_SOFTWARE=ON
+}
+
+check() {
+  cd "$srcdir/$pkgname-$pkgver"
+  export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+  dbus-run-session --config-file="$PWD/tools/demo-bus.conf" -- \
+    ctest --test-dir build --output-on-failure --no-tests=error --timeout 90
+  bash tests/check-install
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  DESTDIR="$pkgdir" cmake --install build
+  test -x "$pkgdir/usr/bin/$pkgname"
+  test -f "$pkgdir/usr/share/applications/$pkgname.desktop"
+  test -x "$pkgdir/usr/bin/phone-voice"
+  test -f "$pkgdir/usr/lib/systemd/user/phone-agent.service"
+}

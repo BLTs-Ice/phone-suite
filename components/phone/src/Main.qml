@@ -225,7 +225,7 @@ ApplicationWindow {
                                 unit: win.u * 1.6
                                 glyph: "\u{F03F2}" // md-phone
                                 glyphColor: theme.background
-                                enabled: backend.entry !== "" && backend.agentAvailable && !backend.radio.warning
+                                enabled: backend.entry !== "" && backend.agentAvailable && !backend.radio.blocked
                                 background: Rectangle { radius: width / 2; color: win.green }
                                 onClicked: backend.callEntry()
                             }

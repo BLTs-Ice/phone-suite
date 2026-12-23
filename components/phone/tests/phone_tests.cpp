@@ -205,8 +205,9 @@ public:
         ++answers;
         done(true, {});
     }
-    void hangUp(Done done) override {
+    void hangUp(int id, Done done) override {
         ++hangUps;
+        hungUp = id;
         done(true, {});
     }
     void sendDtmf(const QString &digits, Done done) override {
@@ -218,7 +219,7 @@ public:
     bool dialOk = true;
     QString current = QStringLiteral("[]");
     QStringList dialled, tones;
-    int answers = 0, hangUps = 0;
+    int answers = 0, hangUps = 0, hungUp = -1;
 };
 
 class FakeTones : public KeyTones {
@@ -382,7 +383,14 @@ private slots:
         QVERIFY(client.radio.canUnlock());
         QVERIFY(!backend.call("+12025550102"));
         QVERIFY(client.dialled.isEmpty());
-        client.radio.receive(R"({"sim":"ready"})");
+        client.radio.receive(R"({"sim":"ready","modem":"offline"})");
+        QCOMPARE(client.radio.warning(), "The cellular service is not running");
+        QVERIFY(!backend.call("+12025550102"));
+        client.radio.receive(R"({"sim":"ready","modem":"ready"})");
+        QVERIFY(client.radio.warning().isEmpty());
+        // Wi-Fi Calling can work without an answer of the modem.
+        client.radio.receive(R"({"sim":"ready","modem":"silent"})");
+        QVERIFY(!client.radio.warning().isEmpty());
         QVERIFY(backend.call("+12025550102"));
         QCOMPARE(client.dialled.size(),1);
     }
@@ -1098,6 +1106,7 @@ private slots:
         QCOMPARE(backend.entry(), QString());
         QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
         QCOMPARE(client.hangUps, 1);
+        QCOMPARE(client.hungUp, backend.callId());
 
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');

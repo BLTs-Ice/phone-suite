@@ -1,0 +1,11 @@
+post_install() {
+  /usr/lib/phone-suite/select-shell
+}
+
+post_upgrade() {
+  /usr/lib/phone-suite/select-shell
+}
+
+pre_remove() {
+  /usr/lib/phone-suite/select-shell --disable
+}

@@ -94,5 +94,21 @@
   "Unmute microphone": "Mikrofon einschalten",
   "Switch to earpiece": "Zum Hörer wechseln",
   "Switch to speaker": "Zum Lautsprecher wechseln",
-  "Couldn't confirm the audio setting": "Audioeinstellung konnte nicht bestätigt werden"
+  "Couldn't confirm the audio setting": "Audioeinstellung konnte nicht bestätigt werden",
+  "The modem is starting": "Das Modem startet",
+  "The modem is restarting": "Das Modem startet neu",
+  "The modem does not answer": "Das Modem antwortet nicht",
+  "The modem does not respond. Restart the phone.": "Das Modem reagiert nicht mehr. Telefon neu starten.",
+  "No supported modem found": "Kein unterstütztes Modem gefunden",
+  "The cellular service is not running": "Der Mobilfunkdienst läuft nicht",
+  "Message may not have been sent": "Nachricht möglicherweise nicht gesendet",
+  "The cellular service did not confirm this. Check before trying again.": "Der Mobilfunkdienst hat dies nicht bestätigt. Vor einem neuen Versuch prüfen.",
+  "The modem is busy. Try again.": "Das Modem ist beschäftigt. Erneut versuchen.",
+  "There is no such call any more": "Dieser Anruf besteht nicht mehr",
+  "Could not read the message center number from the SIM": "Nummer der Nachrichtenzentrale konnte nicht von der SIM gelesen werden",
+  "The call could not be placed": "Der Anruf konnte nicht gestartet werden",
+  "The call could not be answered": "Der Anruf konnte nicht angenommen werden",
+  "The call could not be ended": "Der Anruf konnte nicht beendet werden",
+  "The tone could not be sent": "Der Ton konnte nicht gesendet werden",
+  "The network did not accept the message": "Das Netz hat die Nachricht nicht angenommen"
 }

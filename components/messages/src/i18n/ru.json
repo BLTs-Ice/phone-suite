@@ -38,5 +38,11 @@
   "Can't create %1": "Не удалось создать %1",
   "Can't save the contact: %1": "Не удалось сохранить контакт (%1)",
   "Can't delete the contact": "Не удалось удалить контакт",
-  "Can't reach the contacts app": "Приложение «Контакты» недоступно"
+  "Can't reach the contacts app": "Приложение «Контакты» недоступно",
+  "The modem is starting": "Модем запускается",
+  "The modem is restarting": "Модем перезапускается",
+  "The modem does not answer": "Модем не отвечает",
+  "The modem does not respond. Restart the phone.": "Модем перестал отвечать. Перезагрузите телефон.",
+  "No supported modem found": "Поддерживаемый модем не найден",
+  "The cellular service is not running": "Служба мобильной связи не запущена"
 }

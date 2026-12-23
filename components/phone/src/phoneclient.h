@@ -30,7 +30,7 @@ public:
     virtual void markRead(const QString &peer) = 0;
     virtual void dial(const QString &number, Done done) = 0;
     virtual void answer(Done done) = 0;
-    virtual void hangUp(Done done) = 0;
+    virtual void hangUp(int id, Done done) = 0;
     virtual void sendDtmf(const QString &digits, Done done) = 0;
     // The calls in progress as the agent's JSON: [{id, direction, state, number}].
     virtual void calls(std::function<void(const QString &json)> done) = 0;
@@ -64,7 +64,7 @@ public:
     void markRead(const QString &peer) override;
     void dial(const QString &number, Done done) override;
     void answer(Done done) override;
-    void hangUp(Done done) override;
+    void hangUp(int id, Done done) override;
     void sendDtmf(const QString &digits, Done done) override;
     void calls(std::function<void(const QString &json)> done) override;
 

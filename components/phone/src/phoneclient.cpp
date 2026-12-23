@@ -118,7 +118,19 @@ void DBusPhoneClient::dial(const QString &number, Done done) { call("Dial", {num
 
 void DBusPhoneClient::answer(Done done) { call("Answer", {}, done); }
 
-void DBusPhoneClient::hangUp(Done done) { call("HangUp", {}, done); }
+void DBusPhoneClient::hangUp(int id, Done done) {
+    auto message = QDBusMessage::createMethodCall(Service, Path, Service, "HangUp");
+    message << id;
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 90000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, done](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        // An agent from before an update keeps running until the next login.
+        if (w->isError() && w->error().type() == QDBusError::UnknownMethod)
+            call("HangUp", {}, done);
+        else
+            done(!w->isError(), w->isError() ? w->error().message() : QString());
+    });
+}
 
 void DBusPhoneClient::sendDtmf(const QString &digits, Done done) { call("SendDtmf", {digits}, done); }
 

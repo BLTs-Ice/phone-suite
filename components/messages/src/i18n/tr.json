@@ -36,5 +36,11 @@
   "Can't create %1": "%1 oluşturulamıyor",
   "Can't save the contact: %1": "Kişi kaydedilemiyor: %1",
   "Can't delete the contact": "Kişi silinemiyor",
-  "Can't reach the contacts app": "Kişiler uygulamasına ulaşılamıyor"
+  "Can't reach the contacts app": "Kişiler uygulamasına ulaşılamıyor",
+  "The modem is starting": "Modem başlatılıyor",
+  "The modem is restarting": "Modem yeniden başlatılıyor",
+  "The modem does not answer": "Modem yanıt vermiyor",
+  "The modem does not respond. Restart the phone.": "Modem artık yanıt vermiyor. Telefonu yeniden başlatın.",
+  "No supported modem found": "Desteklenen bir modem bulunamadı",
+  "The cellular service is not running": "Hücresel servis çalışmıyor"
 }

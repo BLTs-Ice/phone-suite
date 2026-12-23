@@ -1,7 +1,8 @@
 // The phone agent against a fake cellular service: a local socket that
-// speaks the service's protocol (`events`, then one command per connection).
+// speaks the service's protocol (a subscription, then one command per connection).
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -47,7 +48,8 @@ public:
     int starts = 0;
 };
 
-// The cellular service's control socket.
+// The cellular service's control socket. By default it is the first version,
+// which knows neither `events all` nor the prefix `json`.
 class FakeService : public QObject {
 public:
     explicit FakeService(const QString &path) {
@@ -59,9 +61,20 @@ public:
                     if (!conn->canReadLine())
                         return;
                     const QString line = QString::fromUtf8(conn->readLine()).trimmed();
-                    if (line == QLatin1String("events")) {
+                    if (line == QLatin1String("events") || (current && line == QLatin1String("events all"))) {
                         conn->write("ok\n");
                         events = conn;
+                        for (const auto &event : std::as_const(present))
+                            emitEvent(event);
+                        return;
+                    }
+                    if (line == QLatin1String("events all") || (!current && line.startsWith("json "))) {
+                        conn->write("error: Unknown command\n");
+                        conn->disconnectFromServer();
+                        return;
+                    }
+                    if (current) {
+                        serve(conn, line);
                         return;
                     }
                     commands << line;
@@ -74,6 +87,29 @@ public:
             }
         });
     }
+    void serve(QLocalSocket *conn, const QString &line) {
+        QVERIFY2(line.startsWith("json "), qPrintable(line));
+        commands << line.mid(5);
+        const QString command = commands.last().section(' ', 0, 0);
+        const QString record = commands.last().section(' ', 1);
+        if (mute.contains(command)) {
+            conn->disconnectFromServer();
+            return;
+        }
+        QJsonObject answer{{"ok", true}, {"result", results.value(command)}};
+        if (command == "sms-read" && !results.contains(command)) {
+            QFile file(spool + '/' + record);
+            answer = file.open(QIODevice::ReadOnly)
+                ? QJsonObject{{"ok", true}, {"result", QJsonDocument::fromJson(file.readAll()).object()}}
+                : QJsonObject{{"ok", false}, {"code", "bad_record"}, {"args", QJsonArray()}, {"message", "Not a message record name"}};
+        }
+        if (command == "sms-ack")
+            QFile::remove(spool + '/' + record);
+        if (errors.contains(command))
+            answer = {{"ok", false}, {"code", errors[command]}, {"args", QJsonArray()}, {"message", "In the service's words"}};
+        conn->write(QJsonDocument(answer).toJson(QJsonDocument::Compact) + '\n');
+        conn->disconnectFromServer();
+    }
     void emitEvent(const QJsonObject &event) {
         QVERIFY(events);
         events->write(QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n');
@@ -84,6 +120,11 @@ public:
     QStringList commands;
     QHash<QString, QString> replies;
     QString spool;
+    bool current = false;
+    QList<QJsonObject> present; // what a new subscriber hears first
+    QHash<QString, QJsonValue> results;
+    QHash<QString, QString> errors;
+    QSet<QString> mute; // closes these without an answer
 };
 
 QJsonObject smsRecord(const QString &text, const QJsonArray &part = {}) {
@@ -134,6 +175,17 @@ private slots:
     void unansweredCallIsMissed();
     void sendSmsRecordsTheResult();
     void markReadClearsAConversation();
+    void callSurvivesAServiceCrash();
+    void callThatDidNotComeBackIsOver();
+    void reusedCallIdIsANewCall();
+    void serviceThatStaysAwayEndsItsCalls();
+    void recordsAreReadOverTheSocket();
+    void quickSwapAsksForTheCard();
+    void statusEventsCarryModemAndBearer();
+    void errorsAreExplained();
+    void messageWithoutAnAnswerIsNotRepeated();
+    void hangUpNamesTheCall();
+    void incomingCallLightsTheScreen();
     void glyphsAreTheShellFontsEnvelopeAndHandsets();
     void ringIsAValidWave();
 
@@ -151,6 +203,22 @@ private:
         bool windowShows = true;
         int windowAsked = 0;
     };
+    // With the present service, which reports everything over one connection.
+    std::unique_ptr<Rig> currentRig(const QList<QJsonObject> &calls = {}) {
+        auto r = rig();
+        r->service->current = true;
+        present(*r, calls);
+        return r;
+    }
+    static void present(Rig &r, const QList<QJsonObject> &calls, const QString &modem = "ready") {
+        r.service->present = {{{"event", "status"}, {"status", QJsonObject{{"modem_state", modem}}}},
+                              {{"event", "sim"}, {"kind", "snapshot"}, {"state", "ready"}}};
+        r.service->present << calls << QJsonObject{{"event", "ready"}};
+    }
+    static void dropped(Rig &r) {
+        r.service->events->abort();
+        QTRY_VERIFY(!r.link->connected());
+    }
     std::unique_ptr<Rig> rig() {
         auto r = std::make_unique<Rig>();
         r->spool = r->dir.filePath("spool");
@@ -214,7 +282,7 @@ void AgentTests::separateModemEndpoints() {
     QCOMPARE(control.commands.last(), "sms-send " + Number + " aGVsbG8=");
     QVERIFY(subscription.commands.isEmpty());
     bool refused = false;
-    link.send({ModemRequest::Dtmf, "1\ninvalid"}, [&](bool ok, const QString &) { refused = !ok; });
+    link.send({ModemRequest::Dtmf, "1\ninvalid"}, [&](const ModemReply &reply) { refused = !reply.ok; });
     QVERIFY(refused);
     QCOMPARE(control.commands.size(), 4);
 }
@@ -507,7 +575,8 @@ void AgentTests::quickSwapRequiresFreshStatus() {
     auto r = rig();
     const QJsonObject ready{{"modem", true}, {"sim_lock", "ready"},
                             {"capabilities", QJsonObject{{"sim_pin", true}}}};
-    r->agent->setStatusPath(r->dir.filePath("status.json"), 350);
+    r->agent->setStatusPath(r->dir.filePath("status.json"));
+    r->agent->setDelays(350, 20000);
     QVERIFY(writeRecord(r->dir.path(), "status.json", ready));
     started(*r);
     auto edge = [&](const QString &kind) {
@@ -684,6 +753,174 @@ void AgentTests::markReadClearsAConversation() {
     QCOMPARE(changed.size(), 1);
     r->agent->MarkRead(Number); // nothing left unread: no signal
     QCOMPARE(changed.size(), 1);
+}
+
+void AgentTests::callSurvivesAServiceCrash() {
+    auto r = currentRig();
+    started(*r);
+    QSignalSpy states(r->agent.get(), &Agent::CallStateChanged);
+    r->service->emitEvent(call(1, "incoming", "incoming"));
+    r->service->emitEvent(call(1, "incoming", "active"));
+    r->service->emitEvent(call(2, "incoming", "incoming"));
+    QTRY_COMPARE(states.size(), 3);
+    present(*r, {call(1, "incoming", "active"), call(2, "incoming", "incoming")});
+    dropped(*r);
+    QVERIFY(r->ringer.ringing());
+    QTRY_VERIFY_WITH_TIMEOUT(r->link->connected(), 8000);
+    QTest::qWait(50);
+    QCOMPARE(states.size(), 3);
+    QCOMPARE(r->ringer.starts, 2);
+    QCOMPARE(r->store->count("calls"), 2);
+    QVERIFY(r->notifier.shown.isEmpty()); // nothing was missed
+    r->service->emitEvent(call(2, "incoming", "ended"));
+    r->service->emitEvent(call(1, "incoming", "ended"));
+    QTRY_COMPARE(r->agent->Calls(), QString("[]"));
+}
+
+void AgentTests::callThatDidNotComeBackIsOver() {
+    auto r = currentRig();
+    started(*r);
+    r->service->emitEvent(call(1, "outgoing", "active"));
+    r->service->emitEvent(call(2, "incoming", "incoming"));
+    QTRY_VERIFY(r->ringer.ringing());
+    present(*r, {call(1, "outgoing", "active")});
+    dropped(*r);
+    QTRY_VERIFY_WITH_TIMEOUT(!r->ringer.ringing(), 8000);
+    QVERIFY(r->link->connected());
+    QCOMPARE(r->notifier.shown.last().kind, Notifier::MissedCall);
+    const QString calls = r->agent->Calls();
+    QVERIFY(calls.contains("\"id\":1") && !calls.contains("\"id\":2"));
+}
+
+void AgentTests::reusedCallIdIsANewCall() {
+    auto r = currentRig();
+    started(*r);
+    r->service->emitEvent(call(1, "incoming", "active"));
+    QTRY_COMPARE(r->store->count("calls"), 1);
+    present(*r, {call(1, "incoming", "incoming")});
+    dropped(*r);
+    QTRY_COMPARE_WITH_TIMEOUT(r->store->count("calls"), 2, 8000);
+    QVERIFY(r->ringer.ringing());
+}
+
+void AgentTests::serviceThatStaysAwayEndsItsCalls() {
+    auto r = currentRig();
+    r->agent->setDelays(16000, 200);
+    started(*r);
+    r->service->emitEvent(call(1, "outgoing", "active"));
+    QTRY_VERIFY(r->agent->Calls() != "[]");
+    r->service->server.close();
+    dropped(*r);
+    QTRY_COMPARE(r->agent->Calls(), QString("[]"));
+    QVERIFY(r->agent->RadioState().contains("\"modem\":\"offline\""));
+}
+
+void AgentTests::recordsAreReadOverTheSocket() {
+    auto r = currentRig();
+    // The agent cannot read the service's directory.
+    r->service->spool = r->dir.filePath("private");
+    QVERIFY(QDir().mkpath(r->service->spool));
+    QVERIFY(writeRecord(r->service->spool, "100.json", smsRecord("Before the agent started")));
+    r->service->present.insert(2, {{"event", "sms"}, {"record", "99.json"}}); // deleted meanwhile
+    r->service->present.insert(3, {{"event", "sms"}, {"record", "100.json"}});
+    started(*r);
+    QTRY_COMPARE(r->service->commands, QStringList({"sms-read 99.json", "sms-read 100.json", "sms-ack 100.json"}));
+    QCOMPARE(r->notifier.shown.size(), 1);
+    QVERIFY(writeRecord(r->service->spool, "102.json", smsRecord("While running")));
+    r->service->emitEvent({{"event", "sms"}, {"record", "102.json"}});
+    QTRY_VERIFY(r->service->commands.contains("sms-ack 102.json"));
+    r->service->emitEvent({{"event", "sms"}, {"record", "../102.json"}});
+    QTest::qWait(50);
+    QCOMPARE(r->service->commands.size(), 5);
+    QCOMPARE(r->store->count("messages"), 2);
+}
+
+void AgentTests::quickSwapAsksForTheCard() {
+    auto r = currentRig();
+    r->agent->setDelays(150, 20000);
+    r->service->results["sim"] = QJsonObject{{"state", "initializing"}};
+    started(*r);
+    QTRY_VERIFY(r->agent->RadioState().contains("\"sim\":\"ready\""));
+    r->service->emitEvent({{"event", "sim"}, {"kind", "edge-out"}});
+    r->service->emitEvent({{"event", "sim"}, {"kind", "edge-in"}});
+    QTRY_VERIFY(!r->service->commands.isEmpty());
+    QCOMPARE(r->service->commands.first(), "sim pin status");
+    QVERIFY(r->agent->RadioState().contains("initializing"));
+    r->service->results["sim"] = QJsonObject{{"state", "ready"}};
+    QTRY_VERIFY(r->agent->RadioState().contains("\"sim\":\"ready\""));
+    QCOMPARE(r->notifier.shown.last().summary, "SIM card inserted");
+}
+
+void AgentTests::statusEventsCarryModemAndBearer() {
+    auto r = currentRig();
+    present(*r, {}, "starting");
+    started(*r);
+    QTRY_VERIFY(r->agent->RadioState().contains("starting"));
+    auto active = call(256, "outgoing", "active");
+    active["bearer"] = "wificalling";
+    r->service->emitEvent(active);
+    QTRY_VERIFY(r->agent->RadioState().contains("wificalling"));
+    r->service->emitEvent({{"event", "status"},
+                           {"status", QJsonObject{{"modem_state", "ready"}, {"call_id", 256}, {"ims_call", "volte"}}}});
+    QTRY_VERIFY(r->agent->RadioState().contains("volte"));
+    QVERIFY(r->agent->RadioState().contains("\"modem\":\"ready\""));
+}
+
+void AgentTests::errorsAreExplained() {
+    auto r = currentRig();
+    started(*r);
+    const auto sent = [&](const QString &code) {
+        r->service->errors["sms-send"] = code;
+        const qint64 id = r->agent->SendSms(Number, "Hello");
+        QTRY_COMPARE(r->store->messageStatus(id), QString("failed"));
+        QCOMPARE(r->notifier.shown.last().summary, "Message not sent");
+    };
+    sent("modem_dead");
+    QCOMPARE(r->notifier.shown.last().body, "The modem does not respond. Restart the phone.\nHello");
+    sent("sms_failed");
+    QCOMPARE(r->notifier.shown.last().body, "The network did not accept the message\nHello");
+    // One that is newer than this app.
+    sent("something_new");
+    QCOMPARE(r->notifier.shown.last().body, "In the service's words\nHello");
+}
+
+void AgentTests::messageWithoutAnAnswerIsNotRepeated() {
+    auto r = currentRig();
+    started(*r);
+    r->service->mute << "sms-send";
+    const qint64 id = r->agent->SendSms(Number, "Hello");
+    QTRY_COMPARE(r->store->messageStatus(id), QString("failed"));
+    QCOMPARE(r->notifier.shown.last().summary, "Message may not have been sent");
+    QTest::qWait(100);
+    QCOMPARE(r->service->commands.size(), 1);
+}
+
+void AgentTests::hangUpNamesTheCall() {
+    auto r = currentRig();
+    started(*r);
+    r->service->emitEvent(call(1, "outgoing", "active"));
+    r->service->emitEvent(call(2, "incoming", "incoming"));
+    QTRY_VERIFY(r->ringer.ringing());
+    r->agent->HangUp(1);
+    QTRY_COMPARE(r->service->commands, QStringList{"hang-up 1"});
+    r->service->emitEvent(call(1, "outgoing", "ended"));
+    QTRY_VERIFY(!r->agent->Calls().contains("\"id\":1"));
+    r->agent->HangUp(1); // too late: the other call must go on
+    QTest::qWait(50);
+    QCOMPARE(r->service->commands.size(), 1);
+}
+
+void AgentTests::incomingCallLightsTheScreen() {
+    auto r = currentRig();
+    int lit = 0;
+    r->agent->setScreenLight([&lit] { ++lit; });
+    started(*r);
+    r->service->emitEvent(call(1, "outgoing", "dialing"));
+    r->service->emitEvent(call(2, "incoming", "incoming"));
+    r->service->emitEvent(call(2, "incoming", "incoming"));
+    QTRY_VERIFY(r->ringer.ringing());
+    QTest::qWait(50);
+    QCOMPARE(lit, 1);
 }
 
 void AgentTests::glyphsAreTheShellFontsEnvelopeAndHandsets() {

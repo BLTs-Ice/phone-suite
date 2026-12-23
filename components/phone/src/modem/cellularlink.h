@@ -6,7 +6,8 @@
 
 class QLocalSocket;
 
-// One persistent subscription and one short connection per command.
+// One persistent subscription and one short connection per command. An older
+// service refuses `events all`. It gets the requests in their first form.
 // A service can expose these on one socket or on two different endpoints.
 class CellularLink final : public Modem {
     Q_OBJECT
@@ -16,13 +17,15 @@ public:
 
     void start() override;
     bool connected() const override { return m_connected; }
+    bool complete() const override { return m_complete; }
 
-    // Sends one command; reply gets "ok …"'s text or the service's error.
-    // Commands can take a minute (an SMS waits for the network).
+    // Sends one command. Most answers take a moment, but some wait for the
+    // network.
     void send(const ModemRequest &request, Reply reply, int timeoutMs = 90000) override;
 
 private:
     void openEvents();
+    void subscribe(bool complete);
     void readEvents();
     void lost();
 
@@ -31,6 +34,7 @@ private:
     QByteArray m_buffer;
     bool m_confirmed = false;
     bool m_connected = false;
+    bool m_complete = true;
     // Waits before reconnecting after the service went away (a restart, a
     // modem reset); not a poll: nothing runs while the connection is up.
     QTimer m_retry;

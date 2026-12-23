@@ -37,5 +37,11 @@
   "Can't create %1": "No se pudo crear %1",
   "Can't save the contact: %1": "No se pudo guardar el contacto (%1)",
   "Can't delete the contact": "No se pudo eliminar el contacto",
-  "Can't reach the contacts app": "La aplicación Contactos no responde"
+  "Can't reach the contacts app": "La aplicación Contactos no responde",
+  "The modem is starting": "El módem se está iniciando",
+  "The modem is restarting": "El módem se está reiniciando",
+  "The modem does not answer": "El módem no responde",
+  "The modem does not respond. Restart the phone.": "El módem dejó de responder. Reinicia el teléfono.",
+  "No supported modem found": "No se encontró un módem compatible",
+  "The cellular service is not running": "El servicio de red móvil no está en ejecución"
 }

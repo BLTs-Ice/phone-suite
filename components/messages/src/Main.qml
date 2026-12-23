@@ -319,7 +319,7 @@ ApplicationWindow {
                             id: composer
                             Layout.fillWidth: true
                             unit: win.u
-                            canSend: backend.agentAvailable && !backend.radio.warning
+                            canSend: backend.agentAvailable && !backend.radio.blocked
                             onSent: (text) => backend.send(text)
                         }
                     }
@@ -383,7 +383,7 @@ ApplicationWindow {
                             id: newComposer
                             Layout.fillWidth: true
                             unit: win.u
-                            canSend: backend.agentAvailable && !backend.radio.warning && backend.numberFrom(toField.text) !== ""
+                            canSend: backend.agentAvailable && !backend.radio.blocked && backend.numberFrom(toField.text) !== ""
                             onSent: (text) => {
                                 if (backend.sendTo(toField.text, text)) {
                                     toField.clear()

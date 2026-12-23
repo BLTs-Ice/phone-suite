@@ -1,9 +1,11 @@
 // Phone window and per-user telephony agent.
 
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -51,6 +53,14 @@ int runAgent(QGuiApplication &app) {
     Ringer ringer;
     Agent agent(&store, &link, &notifier, &ringer, endpoints->spool);
     agent.setStatusPath(endpoints->status);
+    agent.setScreenLight([] {
+        QProcess wake;
+        wake.setProgram("/usr/libexec/omarchy-powerctl");
+        wake.setArguments({"wake"});
+        wake.setStandardOutputFile(QProcess::nullDevice());
+        if (QFileInfo(wake.program()).isExecutable())
+            wake.startDetached();
+    });
     ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
     agent.setNamer([&book](const QString &number) { return book.nameFor(number); });
     if (!agent.registerOnBus()) {

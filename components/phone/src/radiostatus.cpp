@@ -36,6 +36,7 @@ void RadioStatus::receive(const QString &json) {
     ++m_revision;
     const auto data = QJsonDocument::fromJson(json.toUtf8()).object();
     m_sim = data["sim"].toString();
+    m_modem = data["modem"].toString();
     m_id = data["call"].toInt(-1);
     m_bearer = data["bearer"].toString();
     if (m_bearer != "volte" && m_bearer != "wificalling")
@@ -55,7 +56,24 @@ void RadioStatus::openSettings() const {
     QProcess::startDetached("/usr/bin/quickshell", args);
 }
 
+QString RadioStatus::modemText(const QString &state) {
+    if (state == "starting") return tr("The modem is starting");
+    if (state == "restarting") return tr("The modem is restarting");
+    if (state == "silent") return tr("The modem does not answer");
+    if (state == "dead") return tr("The modem does not respond. Restart the phone.");
+    if (state == "off") return tr("No supported modem found");
+    // Only the agent says this, when it cannot reach the service.
+    if (state == "offline") return tr("The cellular service is not running");
+    return {};
+}
+
+bool RadioStatus::blocked() const {
+    // A silent modem can still leave Wi-Fi Calling. The service decides then.
+    return m_modem == "offline" || m_modem == "off" || (!m_sim.isEmpty() && m_sim != "ready");
+}
+
 QString RadioStatus::warning() const {
+    if (const QString modem = modemText(m_modem); !modem.isEmpty()) return modem;
     if (m_sim == "pin") return tr("Enter the SIM PIN in Mobile Data");
     if (m_sim == "puk") return tr("Enter the PUK in Mobile Data");
     if (m_sim == "absent") return tr("No SIM card");

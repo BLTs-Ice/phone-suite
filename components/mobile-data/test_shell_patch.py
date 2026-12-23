@@ -55,6 +55,15 @@ class ShellPatchTest(unittest.TestCase):
         for catalog in (panel.SOURCE / "i18n").glob("*.json"):
             self.assertEqual((self.bundle / "i18n" / catalog.name).read_bytes(), catalog.read_bytes())
 
+    def test_catalogs_are_complete(self):
+        def shape(path):
+            return {key: sorted(re.findall(r"%[0-9]", text))
+                    for key, text in json.loads(path.read_text()).items()}
+
+        folder = panel.SOURCE / "i18n"
+        for catalog in folder.glob("*.json"):
+            self.assertEqual(shape(catalog), shape(folder / "en.json"), catalog.name)
+
     def test_unknown_source_unchanged(self):
         self.cluster.write_text("// upstream changed")
         before = self.snapshot()

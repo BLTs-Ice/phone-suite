@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Build the standalone panel with the same checked QML as the device suite."""
+from pathlib import Path
+import runpy
+import shutil
+import sys
+import tempfile
+
+source, suite, desktop, dest = map(Path, sys.argv[1:])
+tools = runpy.run_path(str(suite / "suite"))
+if tools["digest"](source) != tools["digest"](tools["PANEL"]):
+    raise SystemExit("The standalone source differs from the pinned panel")
+if tools["digest"](source) != tools["manifest"]()["components"]["mobile-data"]["sha256"]:
+    raise SystemExit("Unexpected panel revision")
+
+# Only the panel, desktop integration and licenses enter this package.
+with tempfile.TemporaryDirectory() as scratch:
+    shell = tools["integrated_shell"](desktop, Path(scratch) / "project")
+    tools["stage_panel"](dest, standalone=True)
+    tools["stage_surfaces"](shell, dest)
+
+licenses = dest / "usr/share/licenses/mobile-data"
+licenses.mkdir(parents=True)
+shutil.copyfile(source / "LICENSE", licenses / "LICENSE")
+shutil.copyfile(suite / "LICENSE.shell", licenses / "LICENSE.shell")
+
+# Share the tested SIM, call safety and IMS checks. The standalone package
+# never installs Phone or starts its agent or audio service.
+setup = (tools["DEVICE"] / "phone-suite-setup").read_text()
+agent = """systemctl --user daemon-reload
+systemctl --user enable --now phone-agent.service
+if [[ -d /proc/device-tree/sound/baseband ]]; then
+  systemctl --user enable --now phone-voice.service
+fi
+"""
+if setup.count(agent) != 1:
+    raise SystemExit("Unexpected user service setup")
+setup = setup.replace(agent, "").replace("phone-suite-setup", "mobile-data-setup")
+setup = setup.replace("Enable the user services and add", "Add")
+setup = setup.replace("Phone Suite is set up", "Mobile Data is set up")
+if "systemctl --user" in setup or "phone-agent" in setup or "phone-voice" in setup:
+    raise SystemExit("The panel cannot depend on a telephony agent")
+program = dest / "usr/bin/mobile-data-setup"
+program.parent.mkdir(parents=True)
+program.write_text(setup)
+program.chmod(0o755)

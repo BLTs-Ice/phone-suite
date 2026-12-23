@@ -1,5 +1,6 @@
 #include "cellularlink.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalSocket>
 #include <QRegularExpression>
@@ -14,7 +15,10 @@ CellularLink::CellularLink(const QString &control, const QString &events, QObjec
 
 void CellularLink::start() { openEvents(); }
 
-void CellularLink::openEvents() {
+void CellularLink::openEvents() { subscribe(true); }
+
+void CellularLink::subscribe(bool complete) {
+    m_complete = complete;
     if (m_events) {
         m_events->disconnect(this);
         m_events->deleteLater();
@@ -22,7 +26,8 @@ void CellularLink::openEvents() {
     m_events = new QLocalSocket(this);
     m_buffer.clear();
     m_confirmed = false;
-    connect(m_events, &QLocalSocket::connected, this, [this] { m_events->write("events\n"); });
+    connect(m_events, &QLocalSocket::connected, this,
+            [this] { m_events->write(m_complete ? "events all\n" : "events\n"); });
     connect(m_events, &QLocalSocket::readyRead, this, &CellularLink::readEvents);
     connect(m_events, &QLocalSocket::disconnected, this, &CellularLink::lost);
     connect(m_events, &QLocalSocket::errorOccurred, this, [this](QLocalSocket::LocalSocketError) { lost(); });
@@ -51,6 +56,10 @@ void CellularLink::readEvents() {
         if (!m_confirmed) {
             m_confirmed = line == "ok";
             if (!m_confirmed) {
+                if (m_complete && line.startsWith("error")) {
+                    subscribe(false);
+                    return;
+                }
                 m_events->abort();
                 return;
             }
@@ -66,6 +75,10 @@ void CellularLink::readEvents() {
             emit simEvent(event);
         else if (kind == QLatin1String("sms"))
             emit smsRecord(event.value("record").toString());
+        else if (kind == QLatin1String("status"))
+            emit statusEvent(event.value("status").toObject());
+        else if (kind == QLatin1String("ready"))
+            emit ready();
     }
     if (m_buffer.size() > 65536)
         m_events->abort();
@@ -76,17 +89,47 @@ namespace {
 // One command's connection: what has arrived, and whether it is answered.
 struct Pending {
     QByteArray answer;
+    bool sent = false;
     bool done = false;
 };
+
+ModemReply parse(const QByteArray &answer) {
+    const QString text = QString::fromUtf8(answer).trimmed();
+    if (text.startsWith('{')) {
+        const auto o = QJsonDocument::fromJson(answer).object();
+        if (!o["ok"].isBool())
+            return {false, "Incomplete modem response", ModemReply::noAnswer(), {}};
+        return {o["ok"].toBool(), o["message"].toString(), o["code"].toString(), o["result"]};
+    }
+    if (text == QLatin1String("ok"))
+        return {true, {}, {}, {}};
+    if (!text.startsWith(QLatin1String("ok ")))
+        return {false, text.startsWith(QLatin1String("error: ")) ? text.mid(7) : text, {}, {}};
+    ModemReply reply{true, text.mid(3), {}, {}};
+    // The older service names the parts of a sent message this way.
+    static const QRegularExpression list("^reference=([0-9,]+)$");
+    if (const auto match = list.match(reply.text); match.hasMatch()) {
+        QJsonArray references;
+        for (const QString &reference : match.captured(1).split(',', Qt::SkipEmptyParts))
+            references << reference.toInt();
+        reply.result = QJsonObject{{"reference", references}};
+    }
+    return reply;
+}
 
 QByteArray encode(const ModemRequest &request) {
     const auto &arg = request.argument;
     static const QRegularExpression number(R"(\A\+?[0-9*#]{1,64}\z)");
     static const QRegularExpression tones(R"(\A[0-9*#A-Da-d]{1,64}\z)");
+    static const QRegularExpression call(R"(\A[0-9]{1,5}\z)");
     static const QRegularExpression record(R"(\A[0-9]{1,24}\.json\z)");
     switch (request.operation) {
     case ModemRequest::Answer: return "answer";
-    case ModemRequest::HangUp: return "hang-up";
+    case ModemRequest::SimStatus: return "sim pin status";
+    case ModemRequest::HangUp:
+        if (arg.isEmpty()) return "hang-up";
+        if (call.match(arg).hasMatch()) return "hang-up " + arg.toLatin1();
+        break;
     case ModemRequest::Dial:
         if (number.match(arg).hasMatch()) return "dial " + arg.toLatin1();
         break;
@@ -96,6 +139,9 @@ QByteArray encode(const ModemRequest &request) {
     case ModemRequest::SendSms:
         if (number.match(arg).hasMatch() && !request.body.isEmpty())
             return "sms-send " + arg.toLatin1() + ' ' + request.body.toUtf8().toBase64();
+        break;
+    case ModemRequest::ReadSms:
+        if (record.match(arg).hasMatch()) return "sms-read " + arg.toLatin1();
         break;
     case ModemRequest::AckSms:
         if (record.match(arg).hasMatch()) return "sms-ack " + arg.toLatin1();
@@ -107,46 +153,44 @@ QByteArray encode(const ModemRequest &request) {
 } // namespace
 
 void CellularLink::send(const ModemRequest &request, Reply reply, int timeoutMs) {
-    const QByteArray command = encode(request);
+    QByteArray command = encode(request);
     if (command.isEmpty()) {
-        reply(false, "Invalid modem request");
+        reply({false, "Invalid modem request", {}, {}});
         return;
     }
+    if (m_complete && m_connected)
+        command.prepend("json "); // errors come with their codes
     auto *socket = new QLocalSocket(this);
     auto *timer = new QTimer(socket);
     const auto pending = std::make_shared<Pending>();
-    auto finish = [socket, pending, reply](bool connectedOk, const QString &failure) {
+    auto finish = [socket, pending, reply](const QString &failure) {
         if (pending->done)
             return;
         pending->done = true;
         pending->answer += socket->readAll();
-        const QString text = QString::fromUtf8(pending->answer).trimmed();
-        if (!connectedOk)
-            reply(false, failure);
-        else if (text == QLatin1String("ok") || text.startsWith(QLatin1String("ok ")))
-            reply(true, text.mid(3));
+        if (!pending->answer.trimmed().isEmpty())
+            reply(parse(pending->answer));
         else
-            reply(false, text.startsWith(QLatin1String("error: ")) ? text.mid(7) : text);
+            reply({false, failure, pending->sent ? ModemReply::noAnswer() : ModemReply::notSent(), {}});
         socket->deleteLater();
     };
     timer->setSingleShot(true);
-    connect(timer, &QTimer::timeout, socket, [finish] { finish(false, QStringLiteral("timeout")); });
-    connect(socket, &QLocalSocket::connected, socket, [socket, command] { socket->write(command + '\n'); });
+    connect(timer, &QTimer::timeout, socket, [finish] { finish(QStringLiteral("timeout")); });
+    connect(socket, &QLocalSocket::connected, socket, [socket, pending, command] {
+        pending->sent = true;
+        socket->write(command + '\n');
+    });
     connect(socket, &QLocalSocket::readyRead, socket, [socket, pending, finish] {
         pending->answer += socket->readAll();
         if (pending->answer.size() > 65536) {
-            finish(false, "Modem response is too large");
+            pending->answer.clear();
+            finish("Modem response is too large");
             socket->abort();
         }
     });
-    connect(socket, &QLocalSocket::disconnected, socket, [finish] { finish(true, {}); });
-    connect(socket, &QLocalSocket::errorOccurred, socket, [socket, finish](QLocalSocket::LocalSocketError error) {
-        // The service closes the connection after its reply: that is not a failure.
-        if (error == QLocalSocket::PeerClosedError)
-            finish(true, {});
-        else
-            finish(false, socket->errorString());
-    });
+    // The service closes the connection after its reply: that is not a failure.
+    connect(socket, &QLocalSocket::disconnected, socket, [finish] { finish("The connection was closed"); });
+    connect(socket, &QLocalSocket::errorOccurred, socket, [socket, finish] { finish(socket->errorString()); });
     timer->start(timeoutMs);
     socket->connectToServer(m_control);
 }

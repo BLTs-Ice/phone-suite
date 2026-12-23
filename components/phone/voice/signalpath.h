@@ -129,4 +129,26 @@ public:
 private:
     double maxGain, ceiling, decay, envelope = 0.;
 };
+
+// A silent far end still leaves a few steps of noise on the line, and the
+// gains above turn that into audible hiss. Fade out only what stays below
+// any speech. It opens within milliseconds and closes after a short hold.
+class LineNoise {
+public:
+    explicit LineNoise(int rate)
+        : decay(std::exp(-1. / (rate * .2))), open(1. - std::exp(-1. / (rate * .002))),
+          close(1. - std::exp(-1. / (rate * .05))) {}
+
+    double operator()(double x) {
+        envelope = std::max(std::abs(x), decay * envelope);
+        const double level = std::min(1., envelope / quietest);
+        const double target = std::max(.05, level * level);
+        gain += (target > gain ? open : close) * (target - gain);
+        return x * gain;
+    }
+
+private:
+    static constexpr double quietest = 24.;
+    double decay, open, close, envelope = 0., gain = 1.;
+};
 } // namespace Voice

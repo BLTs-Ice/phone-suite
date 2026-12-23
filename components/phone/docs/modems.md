@@ -22,9 +22,9 @@ Contacts ──→ Phone window ────────┐
 | --- | --- |
 | `control` | Absolute path of the required Unix stream command socket. |
 | `events` | Optional subscription socket. Defaults to `control`. |
-| `spool` | Optional incoming SMS directory. Omit it to disable file import. |
+| `spool` | Incoming SMS directory of an older service. It is not read if the service knows `events all`. |
 | `audio` | Defaults to `external`. Select `d211-pcm` only for compatible hardware. |
-| `status` | Absolute path to the current call snapshot. Required by `d211-pcm`. |
+| `status` | Absolute path to the status file of an older service, for the SIM and the bearer of a call. Required by `d211-pcm`. |
 
 Set `PHONE_MODEM_CONFIG` to an absolute file path to pin a profile. Invalid selections stop startup. With no profile, `PHONE_CELLULAR_SOCKET` selects a single socket and external audio. Set `PHONE_SPOOL` separately if that socket also supports file import. Use the same profile for both services.
 
@@ -38,20 +38,29 @@ An iPhone 6 port could provide these sockets through a service for its own modem
 
 ## Command and event protocol
 
-The [local adapter](../src/modem/cellularlink.cpp) opens one connection per command. Requests are UTF-8 lines terminated by LF. Reply with `ok`, `ok <result>` or `error: <reason>` and close the connection. Use short errors without private identifiers.
+The contract is the section "Writing a phone app" in the [integration guide](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md) of the cellular service. This is the part that Phone uses. Everything here works with commit `4e1954d` of the service. Phone also works with older versions, back to `8989e14`, in the [older form](#older-services).
+
+The [local adapter](../src/modem/cellularlink.cpp) opens one connection per command. Requests are UTF-8 lines terminated by LF. Phone puts the word `json` in front. Reply with `{"ok":true,"result":...}` or `{"ok":false,"code":"no_call","message":"..."}` and close the connection. Phone translates the codes that it knows and shows the message of any other, so use short messages without private identifiers. If the connection closes without a reply, Phone tells the user that the outcome is unknown and never repeats the request.
 
 | Request | Effect |
 | --- | --- |
 | `dial <number>` | Start one outgoing call. |
 | `answer` | Accept the ringing call. |
-| `hang-up` | Decline or end the current call. |
+| `hang-up <id>` | Decline or end this call. Without an ID, the most urgent one. |
 | `dtmf <digits>` | Send the supplied phone keypad tones. |
-| `sms-send <number> <base64>` | Submit a UTF-8 text encoded as Base64. Return `ok reference=1,2` for two submitted parts. |
-| `sms-ack <record>` | Remove one imported spool record. |
+| `sms-send <number> <base64>` | Submit a UTF-8 text encoded as Base64. Return `{"reference":[1,2]}` for two submitted parts. Phone waits up to 430 seconds. |
+| `sms-read <record>` | Return one stored message. The code `bad_record` means that there is none. |
+| `sms-ack <record>` | Remove one stored message. |
+| `sim pin status` | Read the card and return its `state`. |
 
-The subscription starts with `events` and an `ok` line. Keep the connection open and send one JSON object per line. Re-publish active calls on subscription. Report a terminal event once per call. Reconnection does not replay dial requests.
+The subscription starts with `events all` and an `ok` line. Keep the connection open and send one JSON object per line: the status, the SIM, the active calls and the stored messages, then `ready`, and after that each change. Report a terminal event once per call. Reconnection does not replay dial requests.
+
+Phone keeps its calls for 20 seconds when the connection is lost. A call that is not reported again before `ready` is over.
 
 ```json
+{"event":"status","status":{"modem_state":"ready","call_id":null,"ims_call":""}}
+{"event":"sim","kind":"snapshot","state":"ready"}
+{"event":"ready"}
 {"event":"call","id":7,"direction":"incoming","state":"incoming","number":"+12025550100"}
 {"event":"call","id":7,"direction":"incoming","state":"active","number":"+12025550100"}
 {"event":"call","id":7,"direction":"incoming","state":"ended","number":"+12025550100"}
@@ -60,7 +69,9 @@ The subscription starts with `events` and an `ok` line. Keep the connection open
 
 Use `incoming` or `outgoing` for the direction. Supported states include `dialing`, `alerting`, `incoming`, `connecting`, `active`, `held`, `ending` and `ended`. The D211 audio adapter additionally checks the status file for a matching `call_id` and `call` state. It uses an independent subscription and never dials.
 
-Write each SMS atomically to a private directory. Use a unique numeric filename with a `.json` suffix. The agent imports existing records on subscribe and acknowledges a file only after storage. Here is a single-part record with fictitious data.
+From the status Phone reads `modem_state` (`starting`, `ready`, `silent`, `restarting`, `dead` or `off`), and `ims_call` for the call `call_id`.
+
+Keep each SMS under a unique numeric name with a `.json` suffix. The agent reads the records that the events name and acknowledges each one only after storage. Here is a single-part record with fictitious data.
 
 ```json
 {"kind":"sms","time":1735689600,"sms":{"sender":"+12025550100","text":"Hello","time":"2025-01-01T00:00:00Z","alphabet":"gsm7","part":null}}
@@ -68,8 +79,18 @@ Write each SMS atomically to a private directory. Use a unique numeric filename 
 
 For multipart messages, `part` is an array of the reference, part count and one-based part index. The [store](../src/store.cpp) and [tests](../tests/agent_tests.cpp) cover delivery reports and duplicate imports.
 
+### Older services
+
+A service that answers `events all` with an error gets the requests in their first form: `events`, and commands without `json`. The replies are `ok`, `ok <result>` or `error: <reason>`, and `sms-send` returns `ok reference=1,2`. Phone then
+
+- ends all calls when the connection is lost,
+- reads the messages from the directory `spool`, and
+- reads the SIM and the bearer of a call from the file `status`.
+
+The `phone-voice` helper carries the sound of 2G and 3G calls there. Newer services do that themselves.
+
 ## Add a different transport
 
-Implement [Modem](../src/modem/modem.h) in `src/modem/`. Map the six typed operations, finish each request once and emit the connection, call and SMS signals. Wire the adapter into `runAgent` in [main.cpp](../src/main.cpp) and the `phone_modem` CMake target. Keep the agent, vCard files, SQLite schema and D-Bus contract unchanged. The optional D211 audio service has its own hardware gate. A different audio provider can implement the [voice control interface](../README.md#call-audio).
+Implement [Modem](../src/modem/modem.h) in `src/modem/`. Map the typed operations, finish each request once and emit the connection, call, SIM, status and SMS signals. `complete()` tells whether the provider reports everything up to `ready()`. Wire the adapter into `runAgent` in [main.cpp](../src/main.cpp) and the `phone_modem` CMake target. Keep the agent, vCard files, SQLite schema and D-Bus contract unchanged. The optional D211 audio service has its own hardware gate. A different audio provider can implement the [voice control interface](../README.md#call-audio).
 
 The tests use only temporary sockets and invented records. They cover a shared socket, separate command and event sockets, profile rejection, two-way call state and SMS, including the disabled spool case.

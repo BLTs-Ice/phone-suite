@@ -148,7 +148,7 @@ void Backend::open(const QString &peer) {
 bool Backend::send(const QString &text) {
     if (m_peer.isEmpty() || text.trimmed().isEmpty())
         return false;
-    if (!m_client->radio.warning().isEmpty()) {
+    if (m_client->radio.blocked()) {
         fail(m_client->radio.warning());
         return false;
     }
@@ -164,7 +164,7 @@ bool Backend::send(const QString &text) {
 }
 
 bool Backend::sendTo(const QString &number, const QString &text) {
-    if (!m_client->radio.warning().isEmpty()) {
+    if (m_client->radio.blocked()) {
         fail(m_client->radio.warning());
         return false;
     }
@@ -178,7 +178,7 @@ bool Backend::sendTo(const QString &number, const QString &text) {
 }
 
 void Backend::retry(qlonglong id) {
-    if (!m_client->radio.warning().isEmpty()) {
+    if (m_client->radio.blocked()) {
         fail(m_client->radio.warning());
         return;
     }

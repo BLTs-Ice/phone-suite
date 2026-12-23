@@ -34,6 +34,7 @@ private:
     int rate;
     Mode &mode;
     Receiver receiver;
+    LineNoise lineNoise;
     HighPass rumble;
     Level toEar, toNetwork, toSpeaker;
     double speakerMix = 0.;
