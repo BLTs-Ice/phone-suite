@@ -58,6 +58,7 @@
   "limit3g": "Usa 2G si no hay 3G.",
   "limit4g": "Si no hay 4G, usa 3G y después 2G.",
   "customLimit": "Elige un límite de red.",
+  "callPause": "En pausa durante la llamada",
   "unverified": "Acceso a Internet sin verificar",
   "unresponsive": "Los datos móviles no responden",
   "busy.preparing": "Preparando el módem",

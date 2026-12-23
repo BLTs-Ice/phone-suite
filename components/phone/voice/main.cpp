@@ -88,6 +88,14 @@ int main(int argc, char **argv) {
     };
 
     QObject::connect(&link, &CellularLink::connectedChanged, &app, [&](bool connected) {
+        // The service may have been updated to one that carries the sound of
+        // calls. The unit checks this too, but only when it starts.
+        if (connected && QFile::exists(QStringLiteral("/usr/lib/cellular/out/voice/d211-voice"))) {
+            qInfo("phone-voice: the cellular service carries the sound");
+            closeAudio();
+            QMetaObject::invokeMethod(&app, &QCoreApplication::quit, Qt::QueuedConnection);
+            return;
+        }
         calls.connected(connected);
         reconcile();
         if (connected && stats)

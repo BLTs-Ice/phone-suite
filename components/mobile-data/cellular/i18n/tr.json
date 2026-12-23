@@ -58,6 +58,7 @@
   "limit3g": "3G yoksa 2G kullanılır.",
   "limit4g": "4G yoksa önce 3G, ardından 2G kullanılır.",
   "customLimit": "Bir üst sınır seçin.",
+  "callPause": "Görüşme sırasında duraklatıldı",
   "unverified": "İnternet doğrulanmadı",
   "unresponsive": "Mobil veri yanıt vermiyor",
   "busy.preparing": "Modem hazırlanıyor",

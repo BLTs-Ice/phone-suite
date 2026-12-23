@@ -212,6 +212,24 @@ Rectangle {
             compare(status.statusText, labels["sim.pin"])
             compare(Quickshell.sent.length, 0)
         }
+        function test_callOn2g() {
+            const call = {rat:"2G",call:"active",call_id:3,ims:"",ims_call:"",reachable:null}
+            const paused = "Paused during the call"
+            setState(call)
+            compare(status.statusText, paused)
+            // The session may also be lost until the call is over.
+            setState(Object.assign({}, call, {data:false}))
+            compare(status.statusText, paused)
+            // Data goes on during a call over Wi-Fi, or on a faster network.
+            setState(Object.assign({}, call, {call_id:256,ims_call:"wificalling",reachable:true}))
+            compare(status.statusText, "Connected · 2G")
+            setState(Object.assign({}, call, {rat:"3G",reachable:true}))
+            compare(status.statusText, "Connected · 3G")
+            setState(Object.assign({}, call, {data:false,data_wanted:false}))
+            compare(status.statusText, "Off")
+            setState(Object.assign({}, call, {call:"idle",call_id:null}))
+            compare(status.statusText, "Internet not verified")
+        }
         function test_modemState() {
             // What was true before the modem fell silent must not be shown.
             const old = {modem:true,registered:true,bars:4,signal:96,data:true,rat:"4G"}

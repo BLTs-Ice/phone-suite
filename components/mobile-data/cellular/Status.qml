@@ -84,6 +84,10 @@ Item {
   readonly property bool waitingForSim: simState !== ""
   readonly property bool registered: modem && !waitingForSim && s.registered === true
   readonly property bool connected: modem && !waitingForSim && s.data === true
+  // On 2G a call through the modem takes the place of mobile data. A call over
+  // Wi-Fi does not.
+  readonly property bool dataPaused: registered && requested && s.rat === "2G"
+    && (s.call || "idle") !== "idle" && !s.ims_call
   readonly property bool imsSupported: volteSupported || wifiCallingSupported
   readonly property bool voiceBusy: s.ims_stopping === true || (s.call || "idle") !== "idle"
   readonly property bool volteOn: volteSupported && s.ims_volte === true
@@ -189,6 +193,7 @@ Item {
     if (modemState === "starting") return root.t("busy.starting")
     if (!modem) return root.t("modemOff")
     if (!registered) return root.t("searching")
+    if (dataPaused) return root.t("callPause")
     if (!connected) return root.t("off")
     if (s.reachable === false) return root.t("unresponsive")
     if (s.reachable !== true) return root.t("unverified")

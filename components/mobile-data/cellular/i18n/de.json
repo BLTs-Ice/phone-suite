@@ -58,6 +58,7 @@
   "limit3g": "Ohne 3G wird 2G verwendet.",
   "limit4g": "Ohne 4G wird erst 3G, dann 2G verwendet.",
   "customLimit": "Netzbegrenzung auswählen.",
+  "callPause": "Während des Anrufs pausiert",
   "unverified": "Internetzugang nicht bestätigt",
   "unresponsive": "Mobile Daten reagieren nicht",
   "busy.preparing": "Modem wird vorbereitet",

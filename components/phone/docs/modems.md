@@ -38,7 +38,7 @@ An iPhone 6 port could provide these sockets through a service for its own modem
 
 ## Command and event protocol
 
-The contract is the section "Writing a phone app" in the [integration guide](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md) of the cellular service. This is the part that Phone uses. Everything here works with commit `4e1954d` of the service. Phone also works with older versions, back to `8989e14`, in the [older form](#older-services).
+The contract is the section "Writing a phone app" in the [integration guide](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md) of the cellular service. This is the part that Phone uses. Everything here works with commit `a7f40b9` of the service. Phone also works with older versions, back to `8989e14`, in the [older form](#older-services).
 
 The [local adapter](../src/modem/cellularlink.cpp) opens one connection per command. Requests are UTF-8 lines terminated by LF. Phone puts the word `json` in front. Reply with `{"ok":true,"result":...}` or `{"ok":false,"code":"no_call","message":"..."}` and close the connection. Phone translates the codes that it knows and shows the message of any other, so use short messages without private identifiers. If the connection closes without a reply, Phone tells the user that the outcome is unknown and never repeats the request.
 
@@ -69,7 +69,7 @@ Phone keeps its calls for 20 seconds when the connection is lost. A call that is
 
 Use `incoming` or `outgoing` for the direction. Supported states include `dialing`, `alerting`, `incoming`, `connecting`, `active`, `held`, `ending` and `ended`. The D211 audio adapter additionally checks the status file for a matching `call_id` and `call` state. It uses an independent subscription and never dials.
 
-From the status Phone reads `modem_state` (`starting`, `ready`, `silent`, `restarting`, `dead` or `off`), and `ims_call` for the call `call_id`.
+From the status Phone reads `modem_state` (`starting`, `ready`, `silent`, `restarting`, `dead` or `off`), and `ims_call` for the call `call_id`. A `bearer` in a call event says the same for that call.
 
 Keep each SMS under a unique numeric name with a `.json` suffix. The agent reads the records that the events name and acknowledges each one only after storage. Here is a single-part record with fictitious data.
 
@@ -87,7 +87,7 @@ A service that answers `events all` with an error gets the requests in their fir
 - reads the messages from the directory `spool`, and
 - reads the SIM and the bearer of a call from the file `status`.
 
-The `phone-voice` helper carries the sound of 2G and 3G calls there. Newer services do that themselves.
+The `phone-voice` helper carries the sound of 2G and 3G calls there. Newer services do that themselves, and also play the ringing tone of an outgoing call. Phone plays nothing for `alerting`.
 
 ## Add a different transport
 

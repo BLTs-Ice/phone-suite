@@ -182,6 +182,7 @@ private slots:
     void recordsAreReadOverTheSocket();
     void quickSwapAsksForTheCard();
     void statusEventsCarryModemAndBearer();
+    void bearerOutlastsASecondCall();
     void errorsAreExplained();
     void messageWithoutAnAnswerIsNotRepeated();
     void hangUpNamesTheCall();
@@ -864,6 +865,33 @@ void AgentTests::statusEventsCarryModemAndBearer() {
                            {"status", QJsonObject{{"modem_state", "ready"}, {"call_id", 256}, {"ims_call", "volte"}}}});
     QTRY_VERIFY(r->agent->RadioState().contains("volte"));
     QVERIFY(r->agent->RadioState().contains("\"modem\":\"ready\""));
+}
+
+void AgentTests::bearerOutlastsASecondCall() {
+    auto r = currentRig();
+    auto active = call(256, "outgoing", "active");
+    active["bearer"] = "wificalling";
+    // The agent starts during a call over Wi-Fi while a second one rings.
+    present(*r, {call(3, "incoming", "incoming"), active});
+    started(*r);
+    const auto bearer = [&] {
+        const auto radio = QJsonDocument::fromJson(r->agent->RadioState().toUtf8()).object();
+        return QString("%1 %2").arg(radio["call"].toInt()).arg(radio["bearer"].toString());
+    };
+    const auto status = [&](int id, const QString &access, const QString &modem) {
+        r->service->emitEvent({{"event", "status"},
+                               {"status", QJsonObject{{"modem_state", modem}, {"call_id", id}, {"ims_call", access}}}});
+        QTRY_VERIFY(r->agent->RadioState().contains('"' + modem + '"'));
+    };
+    QTRY_COMPARE(bearer(), "256 wificalling");
+    status(3, "", "silent");
+    QCOMPARE(bearer(), "256 wificalling");
+    status(3, "wificalling", "ready");
+    QCOMPARE(bearer(), "256 wificalling");
+    r->service->emitEvent(call(3, "incoming", "ended"));
+    QTRY_VERIFY(!r->agent->Calls().contains("\"id\":3"));
+    status(256, "volte", "silent");
+    QCOMPARE(bearer(), "256 volte");
 }
 
 void AgentTests::errorsAreExplained() {

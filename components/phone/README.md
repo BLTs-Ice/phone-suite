@@ -58,7 +58,7 @@ The optional `RadioState()` and `RadioChanged` session bus messages carry only t
 
 ## Call audio
 
-The cellular service carries the sound of calls itself since the version that has `/usr/lib/cellular/out/voice/d211-voice`. The user unit of the `phone-voice` helper does not start then. Only an older service needs it for calls over 2G and 3G. The optional helper uses the D211 duplex PCM, ALSA and the PipeWire Pulse server. It checks both the current event and the active call ID before connecting the microphone. It releases audio and the sleep inhibitor when a call is held, disconnected or ended. The IMS service supplies a separate media worker.
+The cellular service carries the sound of calls itself since the version that has `/usr/lib/cellular/out/voice/d211-voice`. The user unit of the `phone-voice` helper does not start then, and a running helper ends when it reconnects to such a service. Only an older service needs it for calls over 2G and 3G. The optional helper uses the D211 duplex PCM, ALSA and the PipeWire Pulse server. It checks both the current event and the active call ID before connecting the microphone. It releases audio and the sleep inhibitor when a call is held, disconnected or ended. The IMS service supplies a separate media worker.
 
 Each call starts on the earpiece. **Mute** disconnects microphone capture for that call. **Speaker** switches the route without changing the mute state. WebRTC echo cancellation and residual echo suppression run only on the speaker path. Neither saves audio. The hardware test covered 16 kHz in both directions. The 8 and 24 kHz paths have synthetic tests.
 

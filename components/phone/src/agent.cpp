@@ -242,8 +242,13 @@ void Agent::setModem(const QString &state) {
 void Agent::applyStatus(const QJsonObject &status) {
     setModem(status["modem_state"].toString());
     const int id = status["call_id"].toInt(-1);
-    if (m_calls.contains(id))
-        updateBearer(id, status["ims_call"].toString());
+    if (!m_calls.contains(id))
+        return;
+    // The status describes the most urgent call only. While another one rings,
+    // it says nothing about the bearer that an event has named.
+    if (m_link->complete() && m_bearerId >= 0 && m_bearerId != id)
+        return;
+    updateBearer(id, status["ims_call"].toString());
 }
 
 void Agent::watchCall(bool active) {

@@ -58,6 +58,7 @@
   "limit3g": "Uses 2G when 3G is unavailable.",
   "limit4g": "Falls back to 3G, then 2G, when 4G is unavailable.",
   "customLimit": "Select a network limit.",
+  "callPause": "Paused during the call",
   "unverified": "Internet not verified",
   "unresponsive": "Mobile data is not responding",
   "busy.preparing": "Preparing the modem",

@@ -22,9 +22,9 @@ The [installer](install.sh) checks the pinned SHA-256 digest, package name and v
 - **Control Center** — Swipe down from the upper right. Tap Mobile Data to turn data on or off. Hold it for network mode, SIM security, VoLTE and Wi-Fi Calling. In landscape the three connection buttons share a row.
 - **Lock screen** — The signal indicator is read-only. The desktop can hide it when space beside a notch is limited.
 
-On a provisioned D211, setup can start the installed Intel service. It needs a compatible kernel, the device's own modem files and a ready SIM. Setup never enters a PIN or PUK. If prompted, unlock the SIM in Mobile Data and rerun `phone-suite-setup`. Enabled calling preferences and actual carrier registration are reported separately. Wi-Fi Calling needs a suitable Wi-Fi connection.
+On a provisioned D211, setup can start the installed Intel service. It needs a compatible kernel, the device's own [modem files](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#modem-files), its [activation ticket](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#activation-ticket) and a ready SIM. Setup finds modem files provisioned by hand and those copied by the system's installer. The ticket has to be stored once with `sudo cellular provision FILE`. Setup never enters a PIN or PUK. If prompted, unlock the SIM in Mobile Data and rerun `phone-suite-setup`. Enabled calling preferences and actual carrier registration are reported separately. Wi-Fi Calling needs a suitable Wi-Fi connection.
 
-The native package was tested on Omarchy A Edge `444fc8195097` with the [Intel provider at 8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520). The installer also handles the original provider's status format. The sources here follow the provider's [app interface](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#writing-a-phone-app) at `4e1954d` and still work with `8989e14`. This combination has been tested against a simulated modem only. SIM controls and contact import depend on provider support. Local contacts work offline.
+The native package was tested on Omarchy A Edge `444fc8195097` with the [Intel provider at 8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520). The installer also handles the original provider's status format. The sources here follow the provider's [app interface](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#writing-a-phone-app) at `a7f40b9` and still work with `8989e14`. This combination has been tested against a simulated modem only. SIM controls and contact import depend on provider support. Local contacts work offline.
 
 ### Manual installation
 
@@ -144,7 +144,7 @@ Run `orchard build ../omarchy-a --platform apple-16k --packages ../packages`. Th
 
 ## Connect the modem
 
-The D211 setup also needs a compatible kernel, the separate `cellular-intel` recipe, the device's own modem files and a provisioned SIM. When using that provider, include `cellular-intel aarch64` in the image package list. The panel reads `/run/cellular/status.json` and invokes `/usr/bin/cellular`. Phone connects to `/run/cellular/control.sock` and shares the local contact book with Messages and Contacts.
+The D211 setup also needs a compatible kernel, the separate `cellular-intel` recipe, the device's own modem files and activation ticket, and a provisioned SIM. When using that provider, include `cellular-intel aarch64` in the image package list. The panel reads `/run/cellular/status.json` and invokes `/usr/bin/cellular`. Phone connects to `/run/cellular/control.sock` and shares the local contact book with Messages and Contacts.
 
 Follow the [modem setup guide](components/phone/docs/modems.md) before starting the Phone agent. The staging archives leave the modem service and user units disabled. The native installer runs setup automatically and can request a mobile data connection.
 
