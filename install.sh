@@ -5,7 +5,7 @@ export PATH=/usr/bin:/bin
 umask 077
 
 version=0.1.10
-sha256=4a420c9b4c139514937dd3f695ae057906569340b8bdf4887124faed465c51e5
+sha256=a760411916fc6ece4b109ae368eb8f268acdc5a2c32880edff9b1ac0ba8e24e3
 
 fail() {
   printf 'Phone Suite: %s\n' "$*" >&2
