@@ -21,9 +21,11 @@
 #include "phoneclient.h"
 #include "backend.h"
 #include "contactbook.h"
+#include "earscreen.h"
 #include "modem/cellularlink.h"
 #include "modem/endpoints.h"
 #include "notifier.h"
+#include "proximity.h"
 #include "ringtonepicker.h"
 #include "simsecurity.h"
 #include "store.h"
@@ -88,7 +90,7 @@ int main(int argc, char *argv[]) {
     // and the launcher pick up the installed icon. The compiled-in copy covers
     // a run from build/, and needs qt6-svg's icon engine.
     app.setDesktopFileName("phone");
-    app.setWindowIcon(QIcon::fromTheme("phone", QIcon(":/phone.svg")));
+    app.setWindowIcon(QIcon::fromTheme("org.omarchy.Phone", QIcon(":/phone.svg")));
 
     if (agentMode)
         return runAgent(app);
@@ -126,6 +128,8 @@ int main(int argc, char *argv[]) {
     if (!endpoints)
         qWarning("phone: %s", qPrintable(error));
     SimSecurity sim(endpoints ? endpoints->control : QString(), endpoints ? endpoints->status : QString());
+    Proximity proximity;
+    EarScreen earScreen(&proximity);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -134,6 +138,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("ringtones", &ringtones);
     engine.rootContext()->setContextProperty("sim", &sim);
+    engine.rootContext()->setContextProperty("proximity", &proximity);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

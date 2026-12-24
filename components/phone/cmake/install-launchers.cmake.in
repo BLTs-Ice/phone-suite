@@ -18,8 +18,8 @@ file(INSTALL "${out}/@PROJECT_NAME@.desktop" DESTINATION "${datadir}/application
 
 # A themed installation may already have a live icon link.
 set(icons "${datadir}/icons/hicolor/scalable/apps")
-if(NOT IS_SYMLINK "$ENV{DESTDIR}${icons}/@PROJECT_NAME@.svg")
-  file(INSTALL "${src}/@PROJECT_NAME@.svg" DESTINATION "${icons}")
+if(NOT IS_SYMLINK "$ENV{DESTDIR}${icons}/@PHONE_ICON@.svg")
+  file(INSTALL "${src}/@PROJECT_NAME@.svg" DESTINATION "${icons}" RENAME "@PHONE_ICON@.svg")
 endif()
 
 set(PHONE_DBUS_EXEC "${program}")

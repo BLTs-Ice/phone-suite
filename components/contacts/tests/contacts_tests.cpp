@@ -1,3 +1,5 @@
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDir>
 #include <QFile>
 #include <QPainter>
@@ -15,10 +17,12 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "appservice.h"
 #include "backend.h"
 #include "contactbook.h"
 #include "contactphoto.h"
 #include "filepicker.h"
+#include "portalfilepicker.h"
 #include "launcher.h"
 #include "vcard.h"
 #include "theme.h"
@@ -177,6 +181,11 @@ struct FakeLauncher : Launcher {
 struct FakePicker : FilePicker {
     QString path;
     void openVCard() override { emit selected(QUrl::fromLocalFile(path)); }
+};
+
+// Omarchy A: its portal has no file chooser.
+struct NoPicker : FilePicker {
+    void openVCard() override { emit unavailable(); }
 };
 
 const char *TwoCards = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada Lovelace\r\nN:Lovelace;Ada;;;\r\nTEL;TYPE=CELL:05555550110\r\n"
@@ -807,6 +816,130 @@ private slots:
         QTRY_VERIFY(!find("detailsAvatar")->property("hasPhoto").toBool());
         QVERIFY(backend.contact(key).value("photo").toString().isEmpty());
         QVERIFY(launcher.calls.isEmpty() && launcher.messages.isEmpty());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    void portalWithoutFileChooserIsNoError() {
+        if (!QDBusConnection::sessionBus().isConnected())
+            QSKIP("no session bus");
+        auto *bus = QDBusConnection::sessionBus().interface();
+        const QString portal = "org.freedesktop.portal.Desktop";
+        if (bus->isServiceRegistered(portal) || bus->activatableServiceNames().value().contains(portal))
+            QSKIP("this bus has a portal");
+        PortalFilePicker picker;
+        QSignalSpy unavailable(&picker, &FilePicker::unavailable), failed(&picker, &FilePicker::failed);
+        picker.openVCard();
+        QTRY_COMPARE(unavailable.count(), 1);
+        QCOMPARE(failed.count(), 0);
+    }
+
+    void secondStartHandsItsFilesToTheFirst() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/in.vcf", TwoCards));
+        const QStringList files = AppService::filesFrom({"--x", dir.path() + "/./in.vcf", dir.path() + "/none.vcf"});
+        QCOMPARE(files, QStringList{dir.path() + "/in.vcf"});
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.isConnected() || bus.interface()->isServiceRegistered("org.omarchy.ContactsApp"))
+            QSKIP("no session bus of its own");
+        ContactBook book(dir.path() + "/contacts");
+        Backend backend(&book, nullptr);
+        AppService first;
+        connect(&first, &AppService::importRequested, &backend, &Backend::importPath);
+        QSignalSpy shown(&first, &AppService::showRequested);
+        QVERIFY(first.claim());
+        // The second start is a program of its own, as a file manager runs it.
+        const QString program = QCoreApplication::applicationDirPath() + "/contacts";
+        QProcess second;
+        second.setProcessChannelMode(QProcess::ForwardedChannels);
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("CONTACTS_DIR", dir.path() + "/second");
+        second.setProcessEnvironment(environment);
+        second.start(program, files);
+        QTRY_COMPARE_WITH_TIMEOUT(shown.count(), 1, 10000);
+        QTRY_COMPARE(second.state(), QProcess::NotRunning);
+        QCOMPARE(second.exitCode(), 0);
+        QCOMPARE(book.entries().size(), 3);
+        QCOMPARE(backend.notice(), QString("3 contacts imported"));
+        QVERIFY(!QDir(dir.path() + "/second").exists());
+        QVERIFY(bus.unregisterService("org.omarchy.ContactsApp"));
+        bus.unregisterObject("/org/omarchy/ContactsApp");
+    }
+
+    void importsFromTheListWithoutAFileChooser() {
+        QTemporaryDir dir;
+        const QByteArray home = qgetenv("HOME"), config = qgetenv("XDG_CONFIG_HOME"), user = qgetenv("USER");
+        auto reset = qScopeGuard([&] {
+            qputenv("HOME", home);
+            qputenv("USER", user);
+            if (config.isNull()) qunsetenv("XDG_CONFIG_HOME"); else qputenv("XDG_CONFIG_HOME", config);
+        });
+        qputenv("HOME", dir.path().toUtf8());
+        qputenv("XDG_CONFIG_HOME", dir.path().toUtf8());
+        qputenv("USER", "contacts-test-nobody");
+        Translator translator(dir.path() + "/language");
+        Theme theme(dir.path());
+        ContactBook book(dir.path() + "/contacts");
+        NoPicker picker;
+        SimImport sim(&book, dir.path() + "/none", dir.path() + "/none");
+        Backend backend(&book, nullptr, &picker, nullptr, &sim);
+        QStringList warnings;
+        QQmlApplicationEngine engine;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors) warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        window->resize(320, 480);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto find = [window](const QString &name) { return item(window->contentItem(), name); };
+        auto tap = [&](const QString &name) {
+            QTest::qWait(250); // the popup's opening
+            auto *it = find(name);
+            QVERIFY2(it && it->isVisible() && it->isEnabled(), qPrintable(name));
+            QTest::mouseClick(window, Qt::LeftButton, {}, it->mapToScene(it->boundingRect().center()).toPoint());
+        };
+        // Nothing there yet: the dialog says where to save one.
+        tap("importButton");
+        QTRY_VERIFY(find("noCardFiles") && find("noCardFiles")->isVisible());
+        tap("cancelCardFiles");
+        auto *dialog = window->findChild<QObject *>("cardFiles");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(backend.error().isEmpty());
+
+        QVERIFY(QDir().mkpath(dir.path() + "/Downloads/old phone"));
+        QVERIFY(QDir().mkpath(dir.path() + "/other"));
+        QVERIFY(write(dir.path() + "/Downloads/old phone/people.VCF", TwoCards));
+        QVERIFY(write(dir.path() + "/Downloads/notes.txt", "no card"));
+        QVERIFY(write(dir.path() + "/other/elsewhere.vcf", TwoCards));
+        QVERIFY(write(dir.path() + "/empty.vcf", ""));
+        QFile newest(dir.path() + "/empty.vcf");
+        QVERIFY(newest.open(QIODevice::ReadWrite));
+        QVERIFY(newest.setFileTime(QDateTime::currentDateTime().addSecs(60), QFileDevice::FileModificationTime));
+        newest.close();
+        const QVariantList files = backend.cardFiles();
+        QCOMPARE(files.size(), 2);
+        QCOMPARE(files[0].toMap()["name"].toString(), QString("empty.vcf"));
+        QCOMPARE(files[0].toMap()["folder"].toString(), QString("~"));
+        QCOMPARE(files[1].toMap()["name"].toString(), QString("people.VCF"));
+        QCOMPARE(files[1].toMap()["folder"].toString(), QString("Downloads/old phone"));
+
+        tap("importButton");
+        QTRY_VERIFY(find("cardFile1"));
+        tap("cardFile1");
+        QTRY_COMPARE(book.entries().size(), 3);
+        QCOMPARE(backend.notice(), QString("3 contacts imported"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        // A file without contacts says so and changes nothing.
+        tap("importButton");
+        tap("cardFile0");
+        QTRY_VERIFY(backend.error().contains("empty.vcf"));
+        QCOMPARE(book.entries().size(), 3);
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
 

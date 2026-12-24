@@ -16,6 +16,7 @@ conflicts=(phone-suite)
 makedepends=(cmake pkgconf)
 checkdepends=(dbus ttf-dejavu)
 options=(!debug !lto)
+install=phone.install
 source=("$url/releases/download/v$pkgver/$pkgname-$pkgver-source.tar.gz")
 sha256sums=('17e30309835ce2c5c548b0e37a36e9ea9fe2c2331f1d261c93c0a563aee5cddd')
 PKGEXT='.pkg.tar.zst'

@@ -30,7 +30,8 @@ ApplicationWindow {
     // The contact shown or edited ("" in the editor: a new one).
     property string currentKey: ""
     property var current: ({})
-    readonly property bool typing: search.activeFocus || editor.typing || editor.pickingPhoto || simImport.visible
+    readonly property bool typing: search.activeFocus || editor.typing || editor.pickingPhoto || win.importing
+    readonly property bool importing: simImport.visible || cardFiles.visible
     property string editNotice: ""
     function importContacts() {
         if (backend.sim.supported())
@@ -42,6 +43,10 @@ ApplicationWindow {
         id: simImport
         unit: win.u
         onFileRequested: backend.importFile()
+    }
+    CardFilesDialog {
+        id: cardFiles
+        unit: win.u
     }
 
     readonly property var phoneKinds: [
@@ -118,6 +123,7 @@ ApplicationWindow {
 
     Connections {
         target: backend
+        function onFilesRequested() { cardFiles.open() }
         // Another app (or an import) changed the book: the open contact follows.
         function onTotalChanged() {
             if (win.currentKey === "")
@@ -131,12 +137,12 @@ ApplicationWindow {
     }
 
     Shortcut { sequences: ["?"]; enabled: !win.typing; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequences: ["F1"]; enabled: !simImport.visible; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequences: ["F1"]; enabled: !win.importing; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
     Shortcut { sequence: "N"; enabled: !win.typing && win.page !== 2; onActivated: win.startNew() }
-    Shortcut { sequence: "Ctrl+N"; enabled: win.page !== 2 && !simImport.visible; onActivated: win.startNew() }
-    Shortcut { sequence: "I"; enabled: !win.typing && win.page === 0 && !simImport.visible; onActivated: win.importContacts() }
+    Shortcut { sequence: "Ctrl+N"; enabled: win.page !== 2 && !win.importing; onActivated: win.startNew() }
+    Shortcut { sequence: "I"; enabled: !win.typing && win.page === 0 && !win.importing; onActivated: win.importContacts() }
     Shortcut { sequence: "/"; enabled: !win.typing; onActivated: { win.page = 0; search.forceActiveFocus() } }
     Shortcut { sequence: "E"; enabled: !win.typing && win.page === 1; onActivated: win.startEdit() }
     Shortcut { sequence: "C"; enabled: !win.typing && win.page === 1 && details.firstNumber !== ""; onActivated: backend.call(details.firstNumber) }
@@ -156,7 +162,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: !simImport.visible
+        enabled: !win.importing
         onActivated: editor.pickingPhoto ? editor.goUp() : win.typing ? win.contentItem.forceActiveFocus() : win.back()
     }
 

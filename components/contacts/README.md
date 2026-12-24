@@ -2,6 +2,20 @@
 
 A local vCard address book for Linux phones. Find people by name, company or number. Edit contact details, add photos and import vCards from other devices. Contacts works offline without a modem.
 
+## Install on Omarchy A
+
+Run as your desktop user in a terminal on the ARM64 phone.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/contacts/main/install.sh | bash
+```
+
+Open Contacts from the launcher or run `contacts`. The address book works offline. SIM import needs a compatible modem provider. Calling and sending messages use the separate Phone and Messages apps.
+
+If [Phone Suite](https://github.com/BLTs-Ice/phone-suite) is installed, the script leaves the bundle in place. Update the suite to update this component.
+
+The [installer](install.sh) verifies the SHA-256 digest and package identity before asking pacman to install the [ARM64 release](https://github.com/BLTs-Ice/contacts/releases/tag/v1.0.0). The [build recipe](packaging/PKGBUILD) is available separately. To remove this standalone package, run `sudo pacman -R contacts`.
+
 ## Recommended
 
 [Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages and the Mobile Data panel. Contacts works on its own as an offline address book.
@@ -16,7 +30,7 @@ The [demo address book](tools/demo.vcf) uses fictional names and numbers. All th
 
 ## Files and photos
 
-Contacts stores one vCard per person under `~/.local/share/contacts/phone/`. It keeps unrecognized properties when editing a card and skips a repeated import of an existing name and numbers. Open a `.vcf` file, use **Import** or run `contacts import FILE...`.
+Contacts stores one vCard per person under `~/.local/share/contacts/phone/`. It keeps unrecognized properties when editing a card and skips a repeated import of an existing name and numbers. Open a `.vcf` file, use **Import** or run `contacts import FILE...`. Where the desktop has no file chooser, as on Omarchy A, **Import** lists the `.vcf` files in your home folder, Downloads, Documents and on plugged-in disks.
 
 Tap the portrait in the editor to choose a local JPEG, PNG or WebP. Saving embeds a square JPEG up to 320 × 320 in the vCard. The source image stays intact. Removing the portrait restores the initials or default avatar. Existing embedded JPEG, PNG and WebP images are supported. The reader never fetches a remote image.
 
@@ -30,7 +44,7 @@ The import reads the card without modifying it. It skips hidden or incomplete pr
 
 Phone and Messages read the same address book. **Call** and **Message** open the appropriate application over the session bus. The [provider guide](https://github.com/BLTs-Ice/phone/blob/main/docs/modems.md) covers porting the telephony service to another model.
 
-The `org.omarchy.ContactsApp` service provides `Show`, `Add(number)` and `Edit(key)`. It preserves an unsaved edit if another application requests a different card. Phone can open an editor from its contact details page. The hardware integration was tested on an iPhone 8 Plus running Omarchy A.
+The `org.omarchy.ContactsApp` service provides `Show`, `Add(number)`, `Edit(key)` and `Import(path)`. It preserves an unsaved edit if another application requests a different card. Phone can open an editor from its contact details page. The hardware integration was tested on an iPhone 8 Plus running Omarchy A.
 
 ## Build and install
 

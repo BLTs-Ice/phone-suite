@@ -17,4 +17,6 @@ signals:
     void closed();
     void selected(const QUrl &url);
     void failed(const QString &message);
+    // This desktop has no file chooser for apps.
+    void unavailable();
 };

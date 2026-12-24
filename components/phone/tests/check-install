@@ -10,10 +10,11 @@ for prefix in /usr "/opt/Local Apps"; do
   icons=$target/share/icons/hicolor/scalable/apps
   mkdir -p "$icons"
   printf 'themed\n' > "$icons/active.svg"
-  ln -s active.svg "$icons/phone.svg"
+  ln -s active.svg "$icons/org.omarchy.Phone.svg"
   DESTDIR="$stage" cmake --install "$build" --prefix "$prefix" >/dev/null
   test -x "$target/bin/phone"
-  test -L "$icons/phone.svg"
+  test -L "$icons/org.omarchy.Phone.svg"
+  test ! -e "$icons/phone.svg"
   grep -Fxq themed "$icons/active.svg"
   program="\"$prefix/bin/phone\""
   entry=$program
@@ -22,6 +23,7 @@ for prefix in /usr "/opt/Local Apps"; do
     entry=phone
   fi
   grep -Fxq "Exec=$entry %u" "$target/share/applications/phone.desktop"
+  grep -Fxq Icon=org.omarchy.Phone "$target/share/applications/phone.desktop"
   bus="$target/share/dbus-1/services/org.omarchy.PhoneApp.service"
   grep -Fxq "Exec=$program" "$bus" ||
     grep -Fxq "Exec=/usr/bin/env QT_QUICK_BACKEND=software $program" "$bus"

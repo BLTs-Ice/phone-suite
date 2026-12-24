@@ -91,13 +91,17 @@ if(TARGET phone-voice)
   install(TARGETS phone-voice RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   list(APPEND PHONE_UNITS phone-voice)
 endif()
+# Adwaita and Breeze have an icon called "phone", a device, that would show up
+# in place of this one.
+set(PHONE_ICON org.omarchy.Phone)
 configure_file(cmake/install-launchers.cmake.in install-launchers.cmake @ONLY)
 install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/install-launchers.cmake")
 install(FILES share/phone.svg.tpl share/phone.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/phone/icons)
 option(OMARCHY_ICON_SETS "Include the Omarchy A system icon templates" OFF)
 if(OMARCHY_ICON_SETS)
   foreach(icon_set IN ITEMS papercraft arcade)
-    install(FILES share/${PROJECT_NAME}.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omarchy/icons/${icon_set})
+    install(FILES share/phone.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omarchy/icons/${icon_set}
+      RENAME ${PHONE_ICON}.svg.tpl)
   endforeach()
 endif()
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/phone)

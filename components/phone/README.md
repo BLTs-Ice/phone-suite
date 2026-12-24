@@ -70,6 +70,13 @@ Each call starts on the earpiece. **Mute** disconnects microphone capture for th
 
 The active worker owns `org.omarchy.PhoneVoice.Active`. The window reads `State` on interface `org.omarchy.PhoneVoice` at `/org/omarchy/PhoneVoice`. Only the active Phone window may request `SetMuted` or `SetSpeaker` for the current call ID. An external provider can supply its own voice implementation.
 
+### At the ear
+
+During a call on the earpiece Phone reads the proximity sensor ten times a second. While something is near, a black cover fills the window and takes every touch, so a cheek cannot hang up or press a key. The cover goes when the phone moves away. A ringing call stays uncovered and nothing is covered on the speaker. If the sensor stays silent for a second, the cover goes too.
+
+- **Sensor.** The kernel has to offer it under `/sys/bus/iio/devices` with `in_proximity_raw` and a level above zero in `in_proximity_nearlevel`. Phone changes nothing on devices without one. The iPhone 8 Plus needs a kernel driver for its sensor that no Orchard release has yet.
+- **Dark panel.** To turn the panel and its touch off as well, Phone asks Omarchy A's power service with `omarchy-powerctl near`, repeated every second, and `far`. No released Omarchy A knows these requests yet. The black cover does the work alone there, with the panel still lit.
+
 ## Build and install
 
 Use a C++17 compiler, CMake 3.21 or newer, Qt 6 with Quick Controls, QML, Network, D-Bus, SVG, image formats, SQLite and Qt Test. The [test workflow](.github/workflows/test.yml) lists the Arch Linux packages.
@@ -115,7 +122,7 @@ All three apps honor `PHONE_COUNTRY_CODE`. A Turkish system locale or the value 
 
 Omarchy A packages can set `-DOMARCHY_ICON_SETS=ON` when configuring CMake with the system prefix. This installs theme templates in the Papercraft and Arcade sets. The Original set uses the standard hicolor SVG. For an existing per-user installation, use the [theme icon helper](https://github.com/BLTs-Ice/phone/blob/main/tools/theme-icons) from Phone.
 
-The [icon template](share/phone.svg.tpl) follows the Omarchy palette. A package can place it at `$OMARCHY_PATH/icons/papercraft/phone.svg.tpl` and in the corresponding Arcade directory. Per-user overrides live in `~/.config/omarchy/icons/<set>/`. Omarchy leaves an existing user SVG in place. Keep a backup of the stock [SVG](share/phone.svg) when converting a local installation. Reinstalling Phone preserves an existing theme link.
+The [icon template](share/phone.svg.tpl) follows the Omarchy palette. The icon is called `org.omarchy.Phone`, because other icon themes have a device called `phone`. A package can place the template at `$OMARCHY_PATH/icons/papercraft/org.omarchy.Phone.svg.tpl` and in the corresponding Arcade directory. Per-user overrides live in `~/.config/omarchy/icons/<set>/`. Omarchy leaves an existing user SVG in place. Keep a backup of the stock [SVG](share/phone.svg) when converting a local installation. Reinstalling Phone preserves an existing theme link.
 
 ## Shortcuts
 

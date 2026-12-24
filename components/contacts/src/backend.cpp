@@ -1,12 +1,17 @@
 #include "backend.h"
 
 #include <QCollator>
+#include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QLocale>
+#include <QMap>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUrl>
+#include <algorithm>
 
 #include "contactdetails.h"
 #include "filepicker.h"
@@ -50,6 +55,7 @@ Backend::Backend(ContactBook *book, Launcher *launcher, FilePicker *picker, QObj
     if (m_picker) {
         connect(m_picker, &FilePicker::selected, this, [this](const QUrl &url) { importPath(url.toLocalFile()); });
         connect(m_picker, &FilePicker::failed, this, &Backend::fail);
+        connect(m_picker, &FilePicker::unavailable, this, &Backend::filesRequested);
     }
     reload();
 }
@@ -200,6 +206,40 @@ bool Backend::message(const QString &number) {
 void Backend::importFile() {
     if (m_picker)
         m_picker->openVCard();
+    else
+        emit filesRequested();
+}
+
+QVariantList Backend::cardFiles() const {
+    const QString home = QDir::cleanPath(QDir::homePath());
+    QMap<QString, QFileInfo> found;
+    const auto look = [&](const QString &folder, QDirIterator::IteratorFlags flags) {
+        QDirIterator files(folder, QDir::Files | QDir::Readable | QDir::NoSymLinks, flags);
+        // A limit, so that a huge disk cannot hold up the window.
+        for (int seen = 0; seen < 20000 && files.hasNext(); ++seen) {
+            files.next();
+            const QString suffix = files.fileInfo().suffix().toLower();
+            if (suffix == "vcf" || suffix == "vcard")
+                found.insert(files.filePath(), files.fileInfo());
+        }
+    };
+    look(home, QDirIterator::NoIteratorFlags);
+    for (const QString &folder : {QStandardPaths::writableLocation(QStandardPaths::DownloadLocation),
+                                  QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation),
+                                  "/run/media/" + qEnvironmentVariable("USER")})
+        if (!folder.isEmpty() && QDir::cleanPath(folder) != home)
+            look(folder, QDirIterator::Subdirectories);
+    QList<QFileInfo> files = found.values();
+    std::stable_sort(files.begin(), files.end(), [](const QFileInfo &a, const QFileInfo &b) {
+        return a.lastModified() > b.lastModified();
+    });
+    QVariantList list;
+    for (const QFileInfo &file : files) {
+        const QString folder = QDir(home).relativeFilePath(file.path());
+        list << QVariantMap{{"path", file.filePath()}, {"name", file.fileName()},
+                            {"folder", folder == "." ? "~" : folder.startsWith("..") ? file.path() : folder}};
+    }
+    return list;
 }
 
 int Backend::importPath(const QString &path) {

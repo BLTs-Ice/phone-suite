@@ -99,7 +99,7 @@ void PortalFilePicker::openVCard() {
                           QStringLiteral("org.freedesktop.portal.FileChooser"),
                           bus);
     if (!portal.isValid()) {
-        emit failed(tr("The XDG desktop portal file chooser is not available."));
+        emit unavailable();
         return;
     }
 
@@ -133,6 +133,12 @@ void PortalFilePicker::openVCard() {
 
         if (reply.isError()) {
             clearPending();
+            const auto kind = reply.error().type();
+            if (kind == QDBusError::UnknownInterface || kind == QDBusError::UnknownMethod
+                || kind == QDBusError::ServiceUnknown) {
+                emit unavailable();
+                return;
+            }
             emit failed(tr("The portal file picker failed: %1")
                             .arg(reply.error().message()));
             return;

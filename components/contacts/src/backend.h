@@ -50,8 +50,12 @@ public:
     Q_INVOKABLE bool remove(const QString &key);
     Q_INVOKABLE bool call(const QString &number);
     Q_INVOKABLE bool message(const QString &number);
-    // Asks for a .vcf file and adds its contacts.
+    // Asks for a .vcf file and adds its contacts. filesRequested() where the
+    // desktop has no file chooser: the window then shows cardFiles().
     Q_INVOKABLE void importFile();
+    // The .vcf files in the home folder, Downloads, Documents and on plugged-in
+    // disks, newest first: {path, name, folder}.
+    Q_INVOKABLE QVariantList cardFiles() const;
     // Adds the contacts in this file; how many were new, or -1.
     Q_INVOKABLE int importPath(const QString &path);
     Q_INVOKABLE void clearError();
@@ -62,6 +66,7 @@ signals:
     void filterChanged();
     void errorChanged();
     void noticeChanged();
+    void filesRequested();
 
 private:
     void reload();

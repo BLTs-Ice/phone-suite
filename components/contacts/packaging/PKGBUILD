@@ -1,0 +1,41 @@
+# ARM64 release from 2e6bb4081a59428866d0e5ad1e1ab0419f406d7b.
+# Run makepkg in this directory with the release source tarball, or let it download it.
+pkgname=contacts
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Local vCard address book with photo and SIM import'
+arch=(aarch64)
+url='https://github.com/BLTs-Ice/contacts'
+license=(MIT)
+depends=(gcc-libs glibc qt6-base qt6-declarative qt6-imageformats qt6-svg qt6-wayland)
+optdepends=('phone: calls'
+            'messages: text conversations')
+conflicts=(phone-suite)
+makedepends=(cmake pkgconf)
+checkdepends=(dbus ttf-dejavu)
+options=(!debug !lto)
+install=contacts.install
+source=("$url/releases/download/v$pkgver/$pkgname-$pkgver-source.tar.gz")
+sha256sums=('d61f23dfe44f006b9ac3ed835cf99b74d691cd2faf44c9925fc17bd3a984ee8d')
+PKGEXT='.pkg.tar.zst'
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-2} bin/build \
+    -DCMAKE_INSTALL_PREFIX=/usr -DOMARCHY_ICON_SETS=ON -DCONTACTS_DBUS_SOFTWARE=ON
+}
+
+check() {
+  cd "$srcdir/$pkgname-$pkgver"
+  export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+  dbus-run-session --config-file="$PWD/tools/demo-bus.conf" -- \
+    ctest --test-dir build --output-on-failure --no-tests=error --timeout 90
+  bash tests/check-install
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  DESTDIR="$pkgdir" cmake --install build
+  test -x "$pkgdir/usr/bin/$pkgname"
+  test -f "$pkgdir/usr/share/applications/$pkgname.desktop"
+}

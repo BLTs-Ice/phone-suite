@@ -393,6 +393,37 @@ ApplicationWindow {
         }
     }
 
+    // Held to the ear: a black cover takes every touch until the phone is
+    // moved away, so a cheek can't hang up or press a key. On the speaker the
+    // phone isn't at the ear, and an incoming call must stay answerable.
+    readonly property bool atEar: proximity.covered
+    Binding {
+        target: proximity
+        property: "watching"
+        value: ["dialing", "alerting", "connecting", "active"].includes(backend.callState) && !backend.speaker
+    }
+    onAtEarChanged: if (atEar) help.close()
+    Popup {
+        objectName: "earCover"
+        visible: win.atEar
+        parent: Overlay.overlay
+        width: win.width
+        height: win.height
+        padding: 0
+        margins: 0
+        modal: true
+        dim: false
+        closePolicy: Popup.NoAutoClose
+        enter: null
+        exit: null
+        background: Rectangle { color: "black" }
+        contentItem: MouseArea {
+            hoverEnabled: true
+            cursorShape: Qt.BlankCursor
+            onWheel: (wheel) => wheel.accepted = true
+        }
+    }
+
     Popup {
         id: help
         objectName: "help"

@@ -2,7 +2,6 @@
 // read by the phone and messages apps for names.
 
 #include <QElapsedTimer>
-#include <QFileInfo>
 #include <QGuiApplication>
 #include <QTextStream>
 #include <QIcon>
@@ -60,8 +59,10 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     // One window: a second start shows the first.
+    // `contacts FILE.vcf` (opening a vCard file with the app) imports it there.
     AppService service;
-    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") && !service.claim())
+    const QStringList files = AppService::filesFrom(app.arguments().mid(1));
+    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") && !service.claim(files))
         return 0;
 
     ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
@@ -96,10 +97,9 @@ int main(int argc, char *argv[]) {
         window->setVisible(true);
         window->requestActivate();
     });
-    // `contacts FILE.vcf` (opening a vCard file with the app) imports it.
-    for (const QString &path : app.arguments().mid(1))
-        if (!path.startsWith('-') && QFileInfo(path).isFile())
-            backend.importPath(path);
+    QObject::connect(&service, &AppService::importRequested, &backend, &Backend::importPath);
+    for (const QString &path : files)
+        backend.importPath(path);
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

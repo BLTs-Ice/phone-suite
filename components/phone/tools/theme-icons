@@ -17,11 +17,19 @@ ACTIVE = STATE / "icons"
 DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
 LINKS = DATA / "icons/hicolor/scalable/apps"
 SETS = HOME / ".config/omarchy/icons"
-APPS = ("phone", "contacts", "messages")
-NAMES = tuple(app + ".svg" for app in APPS
-              if ((HERE / "before" / (app + ".svg")).is_file()
+APPS = {"org.omarchy.Phone": "phone", "contacts": "contacts", "messages": "messages"}
+
+
+def stock(name):
+    """The drawing an app installed: named after the app, not after its icon."""
+    icon = name.removesuffix(".tpl").removesuffix(".svg")
+    return DATA / APPS[icon] / "icons" / (APPS[icon] + name.removeprefix(icon))
+
+
+NAMES = tuple(name for name in (icon + ".svg" for icon in APPS)
+              if ((HERE / "before" / name).is_file()
                   if (HERE / "before").is_dir()
-                  else (DATA / app / "icons" / (app + ".svg")).is_file()))
+                  else stock(name).is_file()))
 PACKS = ("papercraft", "arcade", "original")
 
 
@@ -105,7 +113,7 @@ def install():
     for path in [LINKS, ACTIVE, STATE, SETS, *(SETS / pack for pack in PACKS)]:
         require(path.resolve() == path, f"Directory is redirected: {path}")
     for name in NAMES:
-        require(regular(LINKS / name) == regular(DATA / Path(name).stem / "icons" / name), f"Customized original: {name}")
+        require(regular(LINKS / name) == regular(stock(name)), f"Customized original: {name}")
         require(not os.path.lexists(ACTIVE / name), f"Existing themed icon: {name}")
         for pack in PACKS:
             for suffix in ("", ".tpl"):
@@ -122,7 +130,7 @@ def install():
     for name in NAMES:
         for suffix in ("", ".tpl"):
             filename = name + suffix
-            replace(source / filename, regular(DATA / Path(name).stem / "icons" / filename))
+            replace(source / filename, regular(stock(filename)))
     drawings = render(source)
     shutil.copy2(__file__, backup / "theme-icons")
     (backup / "created").write_text("".join(p + "\n" for p in (".", *PACKS) if not (SETS / p).exists()))

@@ -1,0 +1,24 @@
+# Omarchy A draws the app icons in the theme's colors only when the theme or
+# the icon set changes. Have them drawn again for everyone who has some. For
+# others the first start of the desktop does it.
+draw_icons() {
+  local user home
+  [ -x /usr/bin/omarchy-theme-set-icons ] || return 0
+  getent passwd | cut -d: -f1,6 | while IFS=: read -r user home; do
+    [ -e "$home/.local/state/omarchy/current/icons.revision" ] || continue
+    runuser -u "$user" -- env -i HOME="$home" PATH=/usr/bin OMARCHY_PATH=/usr/share/omarchy \
+      timeout 30 omarchy-theme-set-icons </dev/null >/dev/null 2>&1 || :
+  done
+}
+
+post_install() {
+  draw_icons
+}
+
+post_upgrade() {
+  draw_icons
+}
+
+post_remove() {
+  draw_icons
+}

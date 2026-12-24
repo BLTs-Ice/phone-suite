@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="SimImportDialog.qml">SimImportDialog.qml</file>
+        <file alias="CardFilesDialog.qml">CardFilesDialog.qml</file>
         <file alias="Avatar.qml">Avatar.qml</file>
         <file alias="Banner.qml">Banner.qml</file>
         <file alias="ContactDetails.qml">ContactDetails.qml</file>

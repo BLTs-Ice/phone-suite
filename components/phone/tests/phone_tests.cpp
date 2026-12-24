@@ -19,8 +19,10 @@
 #include "callstore.h"
 #include "contactbook.h"
 #include "contactphoto.h"
+#include "earscreen.h"
 #include "keytones.h"
 #include "phoneclient.h"
+#include "proximity.h"
 #include "ringtonepicker.h"
 #include "simsecurity.h"
 #include <QSqlDatabase>
@@ -815,6 +817,8 @@ private slots:
         SimSecurity sim;
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
         engine.rootContext()->setContextProperty("sim", &sim);
+        Proximity proximity(dir.path() + "/iio");
+        engine.rootContext()->setContextProperty("proximity", &proximity);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -950,6 +954,180 @@ private slots:
         QVERIFY(backend.audioReady() && !backend.muted() && !backend.speaker());
     }
 
+    void proximityReadsTheFirstSensorThatKnowsNear() {
+        QTemporaryDir dir;
+        const QString devices = dir.path();
+        QVERIFY(QDir(devices).mkdir("iio:device0") && QDir(devices).mkdir("iio:device1"));
+        // No level: it can't tell what is near.
+        QVERIFY(write(devices + "/iio:device0/in_proximity_raw", "900\n"));
+        QVERIFY(!Proximity(devices).available());
+        const QString value = devices + "/iio:device1/in_proximity_raw";
+        QVERIFY(write(value, "100\n"));
+        QVERIFY(write(devices + "/iio:device1/in_proximity_nearlevel", "50\n"));
+
+        Proximity sensor(devices);
+        QSignalSpy changed(&sensor, &Proximity::coveredChanged);
+        QVERIFY(sensor.available() && !sensor.watching());
+        // Nobody reads it, so it can stay off.
+        QTest::qWait(250);
+        QVERIFY(!sensor.covered() && changed.isEmpty());
+        sensor.setWatching(true);
+        QVERIFY(sensor.covered());
+        QVERIFY(write(value, "0\n"));
+        QTRY_VERIFY(!sensor.covered());
+        QVERIFY(write(value, "100\n"));
+        QTRY_VERIFY(sensor.covered());
+        // A few readings that fail change nothing. A sensor that stays silent
+        // gives the call back, and is trusted again once it answers.
+        QVERIFY(QFile::remove(value));
+        QTest::qWait(250);
+        QVERIFY(sensor.covered());
+        QTRY_VERIFY(!sensor.covered());
+        QVERIFY(sensor.watching() && write(value, "100\n"));
+        QTRY_VERIFY(sensor.covered());
+        sensor.setWatching(false);
+        QVERIFY(!sensor.covered() && !sensor.watching());
+        QCOMPARE(changed.size(), 6);
+    }
+
+    void theScreenIsAskedOffWhileCovered() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkdir("iio:device0"));
+        const QString value = dir.path() + "/iio:device0/in_proximity_raw";
+        QVERIFY(write(value, "0\n"));
+        QVERIFY(write(dir.path() + "/iio:device0/in_proximity_nearlevel", "50\n"));
+        const QString program = dir.path() + "/powerctl", log = dir.path() + "/told";
+        // Slow, as a busy service may be: a request must not overtake the one before.
+        const auto service = [&](const QByteArray &ending) {
+            return write(program, "#!/bin/sh\nsleep 0.3\necho \"$*\" >>'" + log.toLocal8Bit() + "'\n" + ending)
+                && QFile::setPermissions(program, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        const auto told = [&] {
+            QFile file(log);
+            return file.open(QIODevice::ReadOnly) ? QString(file.readAll()).split('\n', Qt::SkipEmptyParts) : QStringList();
+        };
+        Proximity sensor(dir.path());
+        QVERIFY(service("exit 0\n"));
+        EarScreen screen(&sensor, program);
+        sensor.setWatching(true);
+        QTest::qWait(400);
+        QVERIFY(told().isEmpty());
+
+        // Said again for as long as it holds.
+        QVERIFY(write(value, "100\n"));
+        QTRY_COMPARE(told(), (QStringList{"near", "near", "near"}));
+        sensor.setWatching(false);
+        QTRY_COMPARE(told().last(), QString("far"));
+        const auto said = told().size();
+        QTest::qWait(1500);
+        QCOMPARE(told().size(), said);
+
+        // Moved away again while the first request is still on its way.
+        QVERIFY(QFile::remove(log));
+        sensor.setWatching(true);
+        QVERIFY(sensor.covered());
+        sensor.setWatching(false);
+        QTRY_COMPARE(told(), (QStringList{"near", "far"}));
+
+        // A service that doesn't know the request is asked once each time.
+        QVERIFY(QFile::remove(log));
+        QVERIFY(service("echo unknown\nexit 1\n"));
+        sensor.setWatching(true);
+        QTest::qWait(2000);
+        QCOMPARE(told(), QStringList{"near"});
+        sensor.setWatching(false);
+        QTRY_COMPARE(told(), (QStringList{"near", "far"}));
+
+        // No such service: nothing to say, and the cover works without it.
+        QVERIFY(QFile::remove(log) && QFile::remove(program));
+        sensor.setWatching(true);
+        QVERIFY(sensor.covered());
+        QTest::qWait(1500);
+        QVERIFY(service("exit 0\n"));
+        sensor.setWatching(false);
+        QTRY_COMPARE(told(), QStringList{"far"});
+    }
+
+    void theEarCantTouchTheCall() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/language", "en_US"));
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        CallStore store(dir.path() + "/none.sqlite");
+        FakeClient client;
+        Backend backend(&store, &client);
+        const QString value = dir.path() + "/iio:device0/in_proximity_raw";
+        QVERIFY(QDir(dir.path()).mkdir("iio:device0"));
+        QVERIFY(write(value, "0\n"));
+        QVERIFY(write(dir.path() + "/iio:device0/in_proximity_nearlevel", "50\n"));
+        Proximity proximity(dir.path());
+        RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        QStringList warnings;
+        QQmlApplicationEngine engine;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        engine.rootContext()->setContextProperty("sim", &sim);
+        engine.rootContext()->setContextProperty("proximity", &proximity);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *cover = window->findChild<QObject *>("earCover");
+        QVERIFY(cover);
+        const auto covered = [cover] { return cover->property("visible").toBool(); };
+        const auto touchHangUp = [window] {
+            auto *button = item(window->contentItem(), "hangUpButton");
+            const QPoint at = button->mapToScene(button->boundingRect().center()).toPoint();
+            QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        };
+        const auto before = window->visibility();
+
+        // No call: a hand over the sensor is nobody's business.
+        QVERIFY(!proximity.watching());
+        // One that rings must stay answerable, in a pocket as well.
+        backend.callEvent(1, "in", "incoming", "+905555550104");
+        QVERIFY(!proximity.watching());
+        backend.callEvent(1, "in", "active", "+905555550104");
+        QTRY_VERIFY(proximity.watching());
+        QVERIFY(!covered());
+
+        QVERIFY(write(value, "100\n"));
+        QTRY_VERIFY(covered());
+        // A window that changes its size here comes back with a title bar on the phone.
+        QCOMPARE(window->visibility(), before);
+        QCOMPARE(window->grabWindow().pixelColor(window->width() / 2, 8), QColor(Qt::black));
+        touchHangUp();
+        QCOMPARE(client.hangUps, 0);
+
+        QVERIFY(write(value, "0\n"));
+        QTRY_VERIFY(!covered());
+        QCOMPARE(window->visibility(), before);
+        QTRY_VERIFY((touchHangUp(), client.hangUps > 0));
+
+        // On the speaker the phone lies on the table or in the hand.
+        client.setVoice({1, false, true, false});
+        QTRY_VERIFY(!proximity.watching());
+        client.setVoice({1, false, false, false});
+        QTRY_VERIFY(proximity.watching());
+        // The other side hangs up while the phone is at the ear.
+        QVERIFY(write(value, "100\n"));
+        QTRY_VERIFY(covered());
+        backend.callEvent(1, "in", "ended", "+905555550104");
+        QTRY_VERIFY(!covered() && !proximity.watching());
+        QCOMPARE(window->visibility(), before);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
     void callControlsFitWithAndWithoutKeypad_data() {
         QTest::addColumn<QSize>("size");
         QTest::addColumn<QString>("language");
@@ -997,6 +1175,8 @@ private slots:
         SimSecurity sim;
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
         engine.rootContext()->setContextProperty("sim", &sim);
+        Proximity proximity(dir.path() + "/iio");
+        engine.rootContext()->setContextProperty("proximity", &proximity);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -1317,6 +1497,8 @@ private slots:
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
         engine.rootContext()->setContextProperty("sim", &sim);
+        Proximity proximity(dir.path() + "/iio");
+        engine.rootContext()->setContextProperty("proximity", &proximity);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -1445,6 +1627,8 @@ private slots:
         SimSecurity sim;
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
         engine.rootContext()->setContextProperty("sim", &sim);
+        Proximity proximity(dir.path() + "/iio");
+        engine.rootContext()->setContextProperty("proximity", &proximity);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
