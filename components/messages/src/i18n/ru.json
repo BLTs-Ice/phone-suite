@@ -1,6 +1,6 @@
 {
-  "Enter the SIM PIN in Mobile Data": "Введите PIN SIM в разделе «Мобильные данные»",
-  "Enter the PUK in Mobile Data": "Введите PUK в разделе «Мобильные данные»",
+  "Enter the SIM PIN in Phone settings": "Введите PIN-код SIM в настройках Телефона",
+  "Enter the PUK in Phone settings": "Введите PUK-код в настройках Телефона",
   "No SIM card": "Нет SIM-карты",
   "SIM blocked. Contact your carrier.": "SIM заблокирована. Обратитесь к оператору.",
   "SIM is not ready": "SIM не готова",

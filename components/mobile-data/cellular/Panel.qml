@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
@@ -15,8 +16,8 @@ Panel {
 
   // Left/right preview a generation. Only a click or activation changes it.
   property int cursor: -1
-  readonly property int simIndex: cellular.simControls ? 1 : -1
-  readonly property int voiceStart: cellular.simControls ? 2 : 1
+  readonly property int simIndex: cellular.simEntry ? 1 : -1
+  readonly property int voiceStart: cellular.simEntry ? 2 : 1
   readonly property int volteIndex: cellular.volteSupported ? voiceStart : -1
   readonly property int wifiIndex: cellular.wifiCallingSupported ? voiceStart + Number(cellular.volteSupported) : -1
   readonly property int generationIndex: cellular.networks.length ? voiceStart + Number(cellular.volteSupported)
@@ -43,7 +44,7 @@ Panel {
       onActivateRequested: {
         if (root.cursor < 0) return
         if (root.cursor === 0) cellular.toggleData()
-        else if (root.cursor === root.simIndex && simButton.enabled) security.active = true
+        else if (root.cursor === root.simIndex && simButton.enabled) simButton.open()
         else if (root.cursor === root.volteIndex) cellular.toggleIms("volte")
         else if (root.cursor === root.wifiIndex) cellular.toggleIms("wifi")
         else if (root.cursor === root.generationIndex) generation.choose(generation.cursor)
@@ -171,8 +172,15 @@ Panel {
           Button {
             id: simButton
             objectName: "simSecurity"
-            visible: cellular.simControls
+            visible: cellular.simEntry
             enabled: visible && cellular.controlsReady
+            function open() {
+              if (!cellular.simInPhone) { security.active = true; return }
+              // The control center would cover the window.
+              if (root.hosted && typeof root.host.dismiss === "function") root.host.dismiss()
+              else root.close()
+              Quickshell.execDetached(["phone", "--sim"])
+            }
             width: parent.width
             text: cellular.t(cellular.simState === "pin" ? "pin.unlock"
               : cellular.simState === "puk" ? "pin.unblock" : "pin.title")
@@ -184,8 +192,8 @@ Panel {
             opacity: enabled ? 1 : 0.5
             Accessible.name: text
             Accessible.role: Accessible.Button
-            Accessible.onPressAction: if (enabled) security.active = true
-            onClicked: if (enabled) security.active = true
+            Accessible.onPressAction: if (enabled) open()
+            onClicked: if (enabled) open()
           }
 
           Column {

@@ -24,6 +24,9 @@
 #include "modem/cellularlink.h"
 #include "modem/endpoints.h"
 #include "notifier.h"
+#include "portalfilepicker.h"
+#include "ringtonepicker.h"
+#include "simsecurity.h"
 #include "store.h"
 #include "theme.h"
 #include "translator.h"
@@ -101,7 +104,8 @@ int main(int argc, char *argv[]) {
     // One window: a second start shows the first.
     AppService service;
     const QString startNumber = AppService::numberFrom(app.arguments().mid(1));
-    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") && !service.claim(startNumber))
+    const bool startSim = app.arguments().contains("--sim");
+    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") && !service.claim(startNumber, startSim))
         return 0;
 
     Theme theme;
@@ -112,12 +116,26 @@ int main(int argc, char *argv[]) {
     Backend backend(&store, &client, &keyTones);
     ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
     backend.setContactBook(&book);
+    PortalFilePicker files;
+    RingtonePicker ringtones(Ringtones(), &files);
+    // Nothing plays over a call.
+    QObject::connect(&backend, &Backend::callChanged, &ringtones, [&] {
+        if (backend.inCall())
+            ringtones.stop();
+    });
+    QString error;
+    const auto endpoints = ModemEndpoints::load(&error);
+    if (!endpoints)
+        qWarning("phone: %s", qPrintable(error));
+    SimSecurity sim(endpoints ? endpoints->control : QString(), endpoints ? endpoints->status : QString());
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("ringtones", &ringtones);
+    engine.rootContext()->setContextProperty("sim", &sim);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
@@ -130,6 +148,9 @@ int main(int argc, char *argv[]) {
     QElapsedTimer started;
     started.start();
     backend.setEntry(startNumber);
+    QObject::connect(&service, &AppService::simRequested, &sim, &SimSecurity::request);
+    if (startSim)
+        sim.request();
     QObject::connect(&service, &AppService::dialRequested, &backend, &Backend::setEntry);
     QObject::connect(&service, &AppService::callRequested, &backend, [&backend](const QString &number) {
         backend.call(number);

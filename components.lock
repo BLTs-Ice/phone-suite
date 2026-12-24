@@ -8,18 +8,18 @@
     },
     "messages": {
       "repository": "https://github.com/BLTs-Ice/messages",
-      "commit": "13a6884dba43c7244c69277c422842bf8257e920",
-      "sha256": "5363aff813f018f414b0a1a9954ab67e3bb5d3e609107e3dd19ef8b46bc39753"
+      "commit": "770a4d0ae762adcd63c420f9b52622c410561913",
+      "sha256": "7d66756a8bbe2cb9633227bc63c7de36d30654a5caf15d38231b617bb2e1ec0c"
     },
     "phone": {
       "repository": "https://github.com/BLTs-Ice/phone",
-      "commit": "0d6e4a40e80d4244dff2df1ec154fa8bf645ca2f",
-      "sha256": "01af72971b41d1ad751d5b9b9e497a7f7cb0e8cac5e4fea519cf25cc71ab64b5"
+      "commit": "cfa03925b7776f9f8905a5c796094b42897be8f3",
+      "sha256": "bb402c4c2616f5b9b4a2c5a746abf8d4e19a53ac35d3f3c3a29675f063c0b9e5"
     },
     "mobile-data": {
       "repository": "https://github.com/BLTs-Ice/mobile-data",
-      "commit": "3b2d04ec943cfd06d7e69f98a7f551663bd9f4ae",
-      "sha256": "9abbc6b29e95f15bd678612f5c0d53b3c8d69bd86d8a53490ec8d83904b94d2b"
+      "commit": "853ebe0228fbdba4ac961c2fafcae96c8b7b81c4",
+      "sha256": "ab19d39929d218f9360336529666153dde411ea49b285d2848303922e39d1508"
     }
   },
   "omarchy_a": {

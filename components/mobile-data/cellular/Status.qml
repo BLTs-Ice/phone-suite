@@ -76,6 +76,11 @@ Item {
   readonly property bool simControls: modem && caps.sim_pin === true && !!profile.sim_socket &&
     (s.sim_lock === "pin" || s.sim_lock === "puk" ||
      (s.sim_lock === "ready" && typeof s.sim_pin_enabled === "boolean"))
+  // Phone has a page for the PIN in its settings, and its launcher says so.
+  // Then this panel only points there while the card is locked.
+  WatchedFile { id: phoneApp; path: "/usr/share/applications/phone.desktop" }
+  readonly property bool simInPhone: /^Exec=phone --sim$/m.test(phoneApp.text)
+  readonly property bool simEntry: simControls && (!simInPhone || waitingForSim)
   readonly property string simState: {
     if (!modem || caps.sim_pin !== true || s.sim_lock === "ready") return ""
     return ["absent", "initializing", "pin", "puk", "blocked", "other"].includes(s.sim_lock)

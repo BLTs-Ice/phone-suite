@@ -44,7 +44,7 @@ Names come from the shared [Contacts](https://github.com/BLTs-Ice/contacts) vCar
 
 ### SIM changes
 
-The current Phone agent reports a missing or locked SIM to Messages. Tap the PIN or PUK banner to open Mobile Data. You can still read conversations and compose a draft while locked. Once the SIM is ready, review the destination before sending. The agent marks unsent queued messages as failed on a reported SIM removal or provider disconnect. Sending them again requires an explicit retry.
+The current Phone agent reports a missing or locked SIM to Messages. Tap the PIN or PUK banner to open SIM security in Phone's settings. You can still read conversations and compose a draft while locked. Once the SIM is ready, review the destination before sending. The agent marks unsent queued messages as failed on a reported SIM removal or provider disconnect. Sending them again requires an explicit retry.
 
 ## Build and install
 

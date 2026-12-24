@@ -170,8 +170,8 @@ void Agent::setSim(const QString &state, bool baseline) {
         m_presence = Present;
     if (previous != Unset && previous != m_presence) {
         const bool inserted = m_presence == Present;
-        const auto body = state == "pin" ? tr("Enter the SIM PIN in Mobile Data")
-                        : state == "puk" ? tr("Enter the PUK in Mobile Data") : QString();
+        const auto body = state == "pin" ? tr("Enter the SIM PIN in Phone settings")
+                        : state == "puk" ? tr("Enter the PUK in Phone settings") : QString();
         m_notifier->show("sim-tray", Notifier::Sim, inserted ? tr("SIM card inserted") : tr("SIM card removed"), body);
     }
     if (m_sim == state)
@@ -541,8 +541,8 @@ QString Agent::explain(const ModemReply &reply, const ModemRequest &request) {
     if (code == "modem_not_ready") return RadioStatus::modemText("starting");
     if (code == "no_modem") return RadioStatus::modemText("off");
     if (code == "sim_not_ready" || code == "sim_network") return tr("SIM is not ready");
-    if (code == "sim_pin_required") return tr("Enter the SIM PIN in Mobile Data");
-    if (code == "sim_puk_required") return tr("Enter the PUK in Mobile Data");
+    if (code == "sim_pin_required") return tr("Enter the SIM PIN in Phone settings");
+    if (code == "sim_puk_required") return tr("Enter the PUK in Phone settings");
     if (code == "sim_blocked") return tr("SIM blocked. Contact your carrier.");
     if (code == "emergency_unsupported") return tr("Emergency calls are unavailable. Use another phone.");
     if (code == "bad_number") return tr("Not a phone number");

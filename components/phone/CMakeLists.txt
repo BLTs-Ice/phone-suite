@@ -66,6 +66,8 @@ if(TARGET call_audio)
   target_link_libraries(voice_tests PRIVATE call_audio)
   add_executable(control_tests tests/control_tests.cpp)
   target_link_libraries(control_tests PRIVATE call_audio phone_core Qt6::Test)
+  # A test starts the app a second time.
+  add_dependencies(control_tests phone)
   add_test(NAME control_tests COMMAND dbus-run-session
     --config-file=${CMAKE_SOURCE_DIR}/tools/demo-bus.conf -- $<TARGET_FILE:control_tests>)
   # Deliberately not installed. Requires the isolated PipeWire lab.

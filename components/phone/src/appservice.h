@@ -16,7 +16,8 @@ public:
 
     // False when another window already has the name; it has been asked to
     // show, with this number on its keypad when one is given.
-    bool claim(const QString &number = QString());
+    // Or, with sim, the page for the SIM's PIN.
+    bool claim(const QString &number = QString(), bool sim = false);
     // The number a start was given, if any: `phone NUMBER` or a tel: link.
     static QString numberFrom(const QStringList &arguments);
 
@@ -28,9 +29,13 @@ public slots:
     // Calls the number at once (the contacts app's Call button: the user has
     // already chosen to call) and shows the call screen.
     Q_SCRIPTABLE void Call(const QString &number);
+    // Shows the page for the SIM's PIN: Messages and the Mobile Data panel ask
+    // for it when the card is locked.
+    Q_SCRIPTABLE void ShowSim();
 
 signals:
     void showRequested();
     void dialRequested(const QString &number);
     void callRequested(const QString &number);
+    void simRequested();
 };

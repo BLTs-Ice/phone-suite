@@ -4,10 +4,8 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
-#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
 
 namespace {
 const QString Service = QStringLiteral("org.omarchy.Phone");
@@ -47,13 +45,9 @@ void RadioStatus::receive(const QString &json) {
 void RadioStatus::openSettings() const {
     if (!canUnlock())
         return;
-    const QString shell = QStringLiteral("/usr/share/omarchy/shell");
-    QStringList args{"ipc", "-p", shell, "call"};
-    if (QFileInfo::exists(shell + "/plugins/panels/cellular/Standalone.qml"))
-        args << "mobile.data" << "open";
-    else
-        args << "omarchy.controlcenter" << "page" << "mobile.data";
-    QProcess::startDetached("/usr/bin/quickshell", args);
+    // The bus starts the Phone window when none is open.
+    QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(
+        "org.omarchy.PhoneApp", "/org/omarchy/PhoneApp", "org.omarchy.PhoneApp", "ShowSim"));
 }
 
 QString RadioStatus::modemText(const QString &state) {
@@ -74,8 +68,8 @@ bool RadioStatus::blocked() const {
 
 QString RadioStatus::warning() const {
     if (const QString modem = modemText(m_modem); !modem.isEmpty()) return modem;
-    if (m_sim == "pin") return tr("Enter the SIM PIN in Mobile Data");
-    if (m_sim == "puk") return tr("Enter the PUK in Mobile Data");
+    if (m_sim == "pin") return tr("Enter the SIM PIN in Phone settings");
+    if (m_sim == "puk") return tr("Enter the PUK in Phone settings");
     if (m_sim == "absent") return tr("No SIM card");
     if (m_sim == "blocked") return tr("SIM blocked. Contact your carrier.");
     if (!m_sim.isEmpty() && m_sim != "ready") return tr("SIM is not ready");

@@ -102,6 +102,7 @@ if grep -E 'TypeError|ReferenceError|is not a type|Cannot assign|Unable to assig
   exit 1
 fi
 test -f /run/cellular/done
+bus_owner org.omarchy.PhoneApp >/dev/null || { echo 'Mobile Data did not open Phone' >&2; exit 1; }
 dbus-send --session --print-reply --reply-timeout=2000 --dest=org.omarchy.Phone \
   /org/omarchy/Phone org.omarchy.Phone.RadioState | grep -Fq '"sim":"ready"'
 dbus-send --session --print-reply --reply-timeout=2000 --dest=org.omarchy.Phone \

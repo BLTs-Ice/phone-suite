@@ -1,7 +1,9 @@
+#include "appservice.h"
 #include "controls.h"
 #include "phoneclient.h"
 
 #include <QDBusConnection>
+#include <QProcess>
 #include <QTimer>
 #include <QtTest>
 
@@ -9,6 +11,32 @@ class ControlTests : public QObject {
     Q_OBJECT
 
 private slots:
+    // The notice of a locked card, here and in Messages, leads to the window's
+    // page. A second start with --sim does too.
+    void lockedCardOpensTheSimPage() {
+        AppService service;
+        QVERIFY(service.claim());
+        QSignalSpy sim(&service, &AppService::simRequested), show(&service, &AppService::showRequested);
+        RadioStatus radio;
+        radio.receive(R"({"sim":"ready","modem":"ready"})");
+        radio.openSettings();
+        QTest::qWait(100);
+        QCOMPARE(sim.count(), 0);
+        radio.receive(R"({"sim":"pin","modem":"ready"})");
+        radio.openSettings();
+        QTRY_COMPARE(sim.count(), 1);
+        QCOMPARE(show.count(), 1);
+        QProcess second;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("QT_QPA_PLATFORM", "offscreen");
+        second.setProcessEnvironment(environment);
+        second.start(QCoreApplication::applicationDirPath() + "/phone", {"--sim"});
+        QTRY_COMPARE(second.state(), QProcess::NotRunning);
+        QCOMPARE(second.exitCode(), 0);
+        QCOMPARE(sim.count(), 2);
+        QVERIFY(QDBusConnection::sessionBus().unregisterService("org.omarchy.PhoneApp"));
+    }
+
     void workerAndWindowUseTheSameState() {
         QDBusConnection bus = QDBusConnection::sessionBus();
         QVERIFY(bus.registerService("org.omarchy.PhoneApp"));

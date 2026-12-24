@@ -11,7 +11,9 @@
 #include <QSignalSpy>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QtEndian>
 #include <QtTest>
+#include <cmath>
 
 #include "agent.h"
 #include "modem/cellularlink.h"
@@ -188,7 +190,8 @@ private slots:
     void hangUpNamesTheCall();
     void incomingCallLightsTheScreen();
     void glyphsAreTheShellFontsEnvelopeAndHandsets();
-    void ringIsAValidWave();
+    void ringtonesAreLoudAndEndQuietly();
+    void ringerPlaysTheChosenTone();
 
 private:
     struct Rig {
@@ -959,12 +962,91 @@ void AgentTests::glyphsAreTheShellFontsEnvelopeAndHandsets() {
     QCOMPARE(Notifier::glyph(Notifier::MissedCall).toUcs4(), QList<uint>({0xF03FA}));
 }
 
-void AgentTests::ringIsAValidWave() {
-    const QByteArray wave = Ringer::ringWave();
-    QVERIFY(wave.startsWith("RIFF"));
-    QCOMPARE(wave.mid(8, 8), QByteArray("WAVEfmt "));
-    // 3 s of 16 kHz mono 16-bit audio, after a 44-byte header.
-    QCOMPARE(wave.size(), 44 + 3 * 16000 * 2);
+void AgentTests::ringtonesAreLoudAndEndQuietly() {
+    QSet<QByteArray> seen;
+    const auto tones = Ringtones::builtIn();
+    QCOMPARE(tones.size(), 11);
+    QCOMPARE(tones.constFirst().id, Ringtones::standard());
+    for (const auto &tone : tones) {
+        const QByteArray wave = Ringtones::wave(tone.id);
+        const char *id = qPrintable(tone.id);
+        QVERIFY2(wave.startsWith("RIFF") && wave.mid(8, 8) == "WAVEfmt ", id);
+        QVERIFY2(!seen.contains(wave), id);
+        seen.insert(wave);
+        const int rate = qFromLittleEndian<qint32>(wave.constData() + 24);
+        const auto *samples = reinterpret_cast<const qint16 *>(wave.constData() + 44);
+        const int n = int((wave.size() - 44) / 2);
+        const double seconds = double(n) / rate;
+        QVERIFY2(seconds >= 2.5 && seconds <= 6, id);
+        // The loudest third of a second, against the full scale.
+        double sum = 0, loudest = 0;
+        for (int i = 0; i < n; ++i) {
+            QVERIFY2(qAbs(int(samples[i])) < 31000, id);
+            sum += double(samples[i]) * samples[i];
+            if (i >= rate / 3)
+                sum -= double(samples[i - rate / 3]) * samples[i - rate / 3];
+            loudest = qMax(loudest, sum);
+        }
+        QVERIFY2(std::sqrt(loudest / (rate / 3)) / 32767 > 0.35, id);
+        // The next round starts after a silence, with no click.
+        for (int i = n - rate / 100; i < n; ++i)
+            QVERIFY2(qAbs(int(samples[i])) < 400, id);
+    }
+    QVERIFY(Ringtones::wave("nothing").isEmpty());
+}
+
+void AgentTests::ringerPlaysTheChosenTone() {
+    QTemporaryDir dir;
+    const Ringtones tones(dir.filePath("config/settings.json"), dir.filePath("own"), dir.path());
+    // Writes down what it plays. It refuses a file named "broken" and is
+    // done at once with one named "empty".
+    const QString program = dir.filePath("player");
+    QFile script(program);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write("#!/bin/sh\necho \"$1\" >> '" + QFile::encodeName(dir.filePath("played")) + "'\n"
+                 "case $1 in *broken*) exit 1 ;; *empty*) exit 0 ;; esac\nexec sleep 0.2\n");
+    script.close();
+    script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    const auto played = [&] {
+        QFile file(dir.filePath("played"));
+        return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts) : QStringList();
+    };
+    const QString standard = tones.file(Ringtones::standard());
+    QVERIFY(QFileInfo(standard).size() > 1000);
+
+    // Round after round, until it is stopped.
+    Ringer ringer(tones);
+    ringer.setProgram(program);
+    ringer.start();
+    QTRY_VERIFY(played().size() >= 2);
+    ringer.stop();
+    QCOMPARE(played().constFirst(), standard);
+    // A choice counts from the next call on, without a restart.
+    QVERIFY(tones.setCurrent("neon"));
+    QFile::remove(dir.filePath("played"));
+    ringer.start();
+    QTRY_COMPARE(played().value(0), tones.file("neon"));
+    ringer.stop();
+
+    // A file that cannot be played, or has no sound, must not cost the call.
+    for (const char *name : {"broken.mp3", "empty.mp3"}) {
+        QFile own(dir.filePath(name));
+        QVERIFY(own.open(QIODevice::WriteOnly) && own.write("x") == 1);
+        own.close();
+        QString error;
+        const QString id = tones.add(own.fileName(), &error);
+        QCOMPARE(id, "own:" + QString::fromLatin1(name));
+        QVERIFY(tones.setCurrent(id));
+        QFile::remove(dir.filePath("played"));
+        ringer.start();
+        QTRY_VERIFY(played().size() >= 3);
+        QVERIFY(ringer.ringing());
+        ringer.stop();
+        QCOMPARE(played().mid(0, 3), QStringList({tones.file(id), standard, standard}));
+    }
+    // Nor one that is gone.
+    QVERIFY(tones.remove("own:empty.mp3"));
+    QCOMPARE(tones.current(), Ringtones::standard());
 }
 
 QTEST_GUILESS_MAIN(AgentTests)

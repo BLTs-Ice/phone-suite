@@ -1,8 +1,11 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QString>
+
+#include "ringtones.h"
 
 // Desktop notifications (org.freedesktop.Notifications). A key names a
 // notification so a later one replaces it, and so it can be withdrawn: the
@@ -27,28 +30,33 @@ private:
     QHash<QString, uint> m_ids;
 };
 
-// The ring of an incoming call, played on the speakers until stopped.
+// The ring of an incoming call: the chosen ringtone, played on the speakers
+// until stopped.
 class Ringer : public QObject {
     Q_OBJECT
 
 public:
-    using QObject::QObject;
+    explicit Ringer(const Ringtones &tones = Ringtones(), QObject *parent = nullptr);
     ~Ringer() override;
 
     virtual void start();
     virtual void stop();
     bool ringing() const { return m_ringing; }
 
-    // A two-tone ring (400 and 450 Hz, twice 0.4 s, then 2 s of silence) as
-    // 16-bit mono WAV, made here rather than shipped as a sound file.
-    static QByteArray ringWave();
+    // Tests run a program of their own in place of pw-play.
+    void setProgram(const QString &program) { m_program = program; }
 
 protected:
     bool m_ringing = false;
 
 private:
     void playOnce();
+    void failed();
 
+    Ringtones m_tones;
     class QProcess *m_player = nullptr;
+    QString m_program = QStringLiteral("pw-play");
     QString m_file;
+    bool m_standard = false;
+    QElapsedTimer m_started;
 };

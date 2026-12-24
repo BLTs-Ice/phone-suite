@@ -13,6 +13,11 @@
         <file alias="GlyphButton.qml">GlyphButton.qml</file>
         <file alias="Avatar.qml">Avatar.qml</file>
         <file alias="FlatField.qml">FlatField.qml</file>
+        <file alias="PageHeader.qml">PageHeader.qml</file>
+        <file alias="SettingsPage.qml">SettingsPage.qml</file>
+        <file alias="SettingsRow.qml">SettingsRow.qml</file>
+        <file alias="RingtonePage.qml">RingtonePage.qml</file>
+        <file alias="SimPage.qml">SimPage.qml</file>
         <file alias="phone.svg">../share/phone.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/de.json">i18n/de.json</file>

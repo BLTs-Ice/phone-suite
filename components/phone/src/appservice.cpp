@@ -4,15 +4,16 @@
 #include <QDBusMessage>
 #include <QUrl>
 
-bool AppService::claim(const QString &number) {
+bool AppService::claim(const QString &number, bool sim) {
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (bus.registerService("org.omarchy.PhoneApp")) {
         bus.registerObject("/org/omarchy/PhoneApp", this, QDBusConnection::ExportScriptableSlots);
         return true;
     }
     QDBusMessage show = QDBusMessage::createMethodCall("org.omarchy.PhoneApp", "/org/omarchy/PhoneApp",
-                                                       "org.omarchy.PhoneApp", number.isEmpty() ? "Show" : "Dial");
-    if (!number.isEmpty())
+                                                       "org.omarchy.PhoneApp",
+                                                       sim ? "ShowSim" : number.isEmpty() ? "Show" : "Dial");
+    if (!sim && !number.isEmpty())
         show << number;
     bus.call(show, QDBus::Block, 2000);
     return false;
@@ -27,6 +28,11 @@ void AppService::Dial(const QString &number) {
 
 void AppService::Call(const QString &number) {
     emit callRequested(number);
+    emit showRequested();
+}
+
+void AppService::ShowSim() {
+    emit simRequested();
     emit showRequested();
 }
 

@@ -52,9 +52,15 @@ With both IMS services enabled, the tested service can transfer an active Wi-Fi 
 
 ### SIM and network changes
 
-On a compatible provider the agent shows one notification per reported tray removal and confirms insertion once a card is detected. It ignores repeated hardware notices and starts quietly when a card is already present. A PIN or PUK banner opens Mobile Data. Dialing and SMS submission wait for the SIM to be ready. The call screen follows the active call's VoLTE or Wi-Fi Calling bearer across a handover.
+On a compatible provider the agent shows one notification per reported tray removal and confirms insertion once a card is detected. It ignores repeated hardware notices and starts quietly when a card is already present. A PIN or PUK banner opens **Settings → SIM security**. Dialing and SMS submission wait for the SIM to be ready. The call screen follows the active call's VoLTE or Wi-Fi Calling bearer across a handover.
 
 The optional `RadioState()` and `RadioChanged` session bus messages carry only the SIM state, active IMS call ID and access technology. The agent never requests PINs. Service support is required for detection, including a swap between two ready cards.
+
+### Settings
+
+**Settings → SIM security** enters the PIN or PUK of a locked card, turns the PIN on or off and changes it. The provider has to report the lock state, the attempts left and a single-use token. The digits go to its private socket only: not to a command line, D-Bus, the agent or a log. A timeout or a lost answer never causes a second attempt. **Never guess a PUK.** `phone --sim` opens the page.
+
+**Settings → Ringtone** has eleven tones that the app computes itself, and takes your own MP3, OGG, OPUS, FLAC or WAV files up to 40 MB. A tap chooses a tone and plays it once. Your files are copied to `~/.local/share/phone/ringtones`, and the choice is in `~/.config/phone/settings.json`. If a file cannot be played when a call comes in, the Classic tone rings.
 
 ## Call audio
 

@@ -20,7 +20,10 @@
 #include "contactbook.h"
 #include "contactphoto.h"
 #include "keytones.h"
+#include "filepicker.h"
 #include "phoneclient.h"
+#include "ringtonepicker.h"
+#include "simsecurity.h"
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include "theme.h"
@@ -241,6 +244,45 @@ double strength(const QByteArray &wave, double frequency) {
     }
     return std::sqrt(a * a + b * b - k * a * b) / n;
 }
+
+// The service's control socket, as far as the SIM's PIN goes: it writes down
+// each line and gives the next of the prepared answers.
+class SimService : public QLocalServer {
+public:
+    explicit SimService(const QString &path) {
+        listen(path);
+        connect(this, &QLocalServer::newConnection, this, [this] {
+            auto *wire = nextPendingConnection();
+            connect(wire, &QLocalSocket::readyRead, this, [this, wire] {
+                if (!wire->canReadLine())
+                    return;
+                lines << QString::fromUtf8(wire->readLine()).trimmed();
+                const QByteArray answer = answers.isEmpty() ? QByteArray() : answers.takeFirst();
+                if (answer != "silence") {
+                    wire->write(answer);
+                    wire->disconnectFromServer();
+                }
+            });
+        });
+    }
+    QStringList lines;
+    QList<QByteArray> answers;
+};
+
+const QByteArray Token(32, 'a');
+QByteArray simReply(const QByteArray &state, int attempts) {
+    return "ok {\"token\":\"" + Token + "\",\"state\":\"" + state + "\",\"attempts\":" + QByteArray::number(attempts) + "}\n";
+}
+QByteArray simStatus(const QByteArray &lock, bool enabled, const QByteArray &more = {}) {
+    return R"({"hardware":true,"modem":true,"modem_state":"ready","call":"idle","capabilities":{"sim_pin":true},"sim_lock":")"
+           + lock + R"(","sim_pin_enabled":)" + (enabled ? "true" : "false") + more + "}";
+}
+
+class FakeFiles : public FilePicker {
+public:
+    void openSound() override { ++opened; }
+    int opened = 0;
+};
 
 const qint64 Minute = 60 * 1000;
 
@@ -775,6 +817,11 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
+        RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        engine.rootContext()->setContextProperty("sim", &sim);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -792,7 +839,8 @@ private slots:
         QTRY_VERIFY(find("keypadPage")->isVisible());
         QTRY_VERIFY(find("contactsTab"));
         const auto *tab = find("contactsTab");
-        QTRY_VERIFY(qAbs(tab->mapToScene(QPointF(tab->width() / 2, 0)).x() - 160) <= 1);
+        // The second of four equal tabs.
+        QTRY_VERIFY(qAbs(tab->mapToScene(QPointF(tab->width() / 2, 0)).x() - 120) <= 1);
         backend.setEntry("046");
         tap(find("contactsTab"));
         auto *search = find("contactSearch");
@@ -842,6 +890,8 @@ private slots:
         backend.setEntry("046"); // opening tel: even with the same digits
         QTRY_VERIFY(find("keypadPage")->isVisible());
         QVERIFY(!search->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(find("settingsPage")->isVisible());
         QTest::keyClick(window, Qt::Key_Tab);
         QTRY_VERIFY(find("recentsPage")->isVisible());
         QTest::keyClick(window, Qt::Key_Tab);
@@ -949,6 +999,11 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
+        RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        engine.rootContext()->setContextProperty("sim", &sim);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -1016,6 +1071,328 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
 
+    void ringtonesAreChosenAndRemembered() {
+        QTemporaryDir dir;
+        const Ringtones tones(dir.path() + "/config/settings.json", dir.path() + "/own", dir.path());
+        // Plays until stopped, but refuses a file that says so.
+        const QString program = dir.path() + "/player";
+        QVERIFY(write(program, "#!/bin/sh\ngrep -q bad \"$1\" && exit 1\nexec sleep 20\n"));
+        QFile::setPermissions(program, QFile::ReadOwner | QFile::ExeOwner);
+        FakeFiles files;
+        RingtonePicker picker(tones, &files);
+        picker.setProgram(program);
+        QCOMPARE(picker.current(), QString("classic"));
+        QCOMPARE(picker.tones().size(), 11);
+
+        // A tap chooses and plays, a second one stops.
+        picker.choose("aurora");
+        QCOMPARE(picker.playing(), QString("aurora"));
+        QCOMPARE(tones.current(), QString("aurora"));
+        picker.choose("aurora");
+        QCOMPARE(picker.playing(), QString());
+        QCOMPARE(RingtonePicker(tones).currentName(), QString("Aurora"));
+        // Other settings in the file stay.
+        QVERIFY(write(dir.path() + "/config/settings.json", R"({"other":1,"ringtone":"aurora"})"));
+        picker.choose("tiles");
+        QCOMPARE(readCatalog(dir.path() + "/config/settings.json"), (QJsonObject{{"other", 1}, {"ringtone", "tiles"}}));
+
+        // An added file is copied, chosen and played, also if its name is taken.
+        QVERIFY(write(dir.path() + "/My Song.mp3", "good"));
+        picker.add();
+        QCOMPARE(files.opened, 1);
+        emit files.selected(QUrl::fromLocalFile(dir.path() + "/My Song.mp3"));
+        QCOMPARE(picker.current(), QString("own:My Song.mp3"));
+        QCOMPARE(picker.playing(), picker.current());
+        QCOMPARE(picker.currentName(), QString("My Song"));
+        QVERIFY(QFile::remove(dir.path() + "/My Song.mp3"));
+        QVERIFY(QFile::exists(tones.file(picker.current())));
+        QVERIFY(write(dir.path() + "/My Song.mp3", "good too"));
+        picker.addFile(dir.path() + "/My Song.mp3");
+        QCOMPARE(picker.current(), QString("own:My Song 2.mp3"));
+        QCOMPARE(picker.tones().size(), 13);
+
+        // One that does not play is not kept, and the choice stays.
+        QVERIFY(write(dir.path() + "/noise.mp3", "bad"));
+        picker.addFile(dir.path() + "/noise.mp3");
+        QTRY_COMPARE(picker.error(), QString("This sound can't be played."));
+        QCOMPARE(picker.current(), QString("own:My Song 2.mp3"));
+        QCOMPARE(picker.tones().size(), 13);
+        // Nor anything that is no sound file.
+        picker.addFile(dir.path() + "/player");
+        QCOMPARE(picker.error(), QString("This is not a sound file that can ring."));
+        picker.addFile(dir.path() + "/nowhere.mp3");
+        QCOMPARE(picker.error(), QString("This file can't be read."));
+
+        // Without the chosen file the standard tone rings.
+        picker.remove("own:My Song 2.mp3");
+        QCOMPARE(picker.current(), QString("classic"));
+        QCOMPARE(tones.current(), QString("classic"));
+        QVERIFY(picker.error().isEmpty());
+        // No id leads out of the directory.
+        QVERIFY(tones.file("own:../config/settings.json").isEmpty());
+        QVERIFY(!tones.remove("own:../config/settings.json"));
+        QVERIFY(!tones.setCurrent("own:../config/settings.json"));
+    }
+
+    void simPinIsSentOnce() {
+        QTemporaryDir dir;
+        const QString status = dir.path() + "/status.json";
+        QVERIFY(write(status, simStatus("pin", true)));
+        SimService service(dir.path() + "/control.sock");
+        SimSecurity sim(service.fullServerName(), status);
+        const auto type = [&](const char *digits) {
+            for (const char *d = digits; *d; ++d)
+                sim.press(QString(QLatin1Char(*d)));
+        };
+        QVERIFY(!sim.available());
+
+        // A locked card goes straight to its code. Leading zeros stay.
+        service.answers = {simReply("pin", 3), "ok {\"accepted\":true,\"pending\":true}\n"};
+        sim.open();
+        QTRY_COMPARE(sim.phase(), QString("entry"));
+        QCOMPARE(sim.attempts(), 3);
+        type("001");
+        QVERIFY(!sim.complete());
+        sim.proceed();
+        QCOMPARE(service.lines, QStringList{"sim pin unlock"});
+        type("78x9");
+        sim.erase();
+        QCOMPARE(sim.digits(), 5);
+        sim.proceed();
+        sim.proceed();
+        QCOMPARE(sim.digits(), 0);
+        QTRY_COMPARE(sim.result(), QString("pending"));
+        QCOMPARE(service.lines, QStringList({"sim pin unlock", "sim pin unlock " + Token + " 00178"}));
+
+        // Changing it asks for the old one and twice for the new one.
+        QVERIFY(write(status, simStatus("ready", true)));
+        QTRY_COMPARE(sim.lock(), QString("ready"));
+        service.lines.clear();
+        sim.cancel();
+        sim.begin("enable"); // it is on already
+        QCOMPARE(sim.phase(), QString("menu"));
+        service.answers = {simReply("ready", 3), "ok {\"accepted\":true,\"pending\":false}\n"};
+        sim.begin("change");
+        QTRY_COMPARE(sim.phase(), QString("entry"));
+        QCOMPARE(sim.field(), QString("current"));
+        type("1234");
+        sim.proceed();
+        QCOMPARE(sim.field(), QString("new"));
+        type("5678");
+        sim.proceed();
+        QCOMPARE(sim.field(), QString("repeat"));
+        type("5678");
+        sim.proceed();
+        QTRY_COMPARE(sim.result(), QString("done"));
+        QCOMPARE(service.lines.value(1), "sim pin change " + Token + " 1234 5678 5678");
+
+        // Two different new ones: nothing is sent.
+        service.lines.clear();
+        service.answers = {simReply("ready", 3)};
+        sim.cancel();
+        sim.begin("change");
+        QTRY_COMPARE(sim.phase(), QString("entry"));
+        for (const char *digits : {"1234", "5678", "5679"}) {
+            type(digits);
+            sim.proceed();
+        }
+        QCOMPARE(sim.result(), QString("mismatch"));
+        QCOMPARE(service.lines.size(), 1);
+    }
+
+    void simPinStopsWhenInDoubt() {
+        QTemporaryDir dir;
+        const QString status = dir.path() + "/status.json";
+        QVERIFY(write(status, simStatus("puk", true)));
+        SimService service(dir.path() + "/control.sock");
+        SimSecurity sim(service.fullServerName(), status);
+        const auto type = [&](const char *digits) {
+            for (const char *d = digits; *d; ++d)
+                sim.press(QString(QLatin1Char(*d)));
+        };
+        // A PUK has eight digits.
+        service.answers = {simReply("puk", 10)};
+        sim.open();
+        QTRY_COMPARE(sim.phase(), QString("entry"));
+        QCOMPARE(sim.field(), QString("puk"));
+        type("1234567");
+        QVERIFY(!sim.complete());
+        type("8");
+        QVERIFY(sim.complete());
+
+        // Another state of the card ends an entry.
+        QVERIFY(write(status, simStatus("absent", true)));
+        QTRY_COMPARE(sim.result(), QString("stale"));
+        QCOMPARE(sim.digits(), 0);
+        sim.proceed();
+        QCOMPARE(service.lines.size(), 1);
+
+        // So does a call, and none can start during one.
+        QVERIFY(write(status, simStatus("ready", false)));
+        QTRY_VERIFY(sim.available());
+        service.answers = {simReply("ready", 3)};
+        sim.cancel();
+        sim.begin("enable");
+        QTRY_COMPARE(sim.phase(), QString("entry"));
+        type("1234");
+        QVERIFY(write(status, simStatus("ready", false).replace("idle", "active")));
+        sim.proceed(); // reads the state once more
+        QCOMPARE(sim.result(), QString("stale"));
+        sim.cancel();
+        sim.begin("enable");
+        QCOMPARE(sim.phase(), QString("menu"));
+        QCOMPARE(service.lines.size(), 2);
+
+        // A bad first answer costs no attempt. A lost second one is not
+        // repeated, because the code may have counted.
+        QVERIFY(write(status, simStatus("ready", false)));
+        QTRY_VERIFY(sim.ready());
+        for (const QByteArray &answer : {QByteArray("err busy\n"), QByteArray(), simReply("pin", 3), simReply("ready", 0)}) {
+            service.answers = {answer};
+            sim.begin("enable");
+            QTRY_COMPARE(sim.result(), QString("failed"));
+            sim.cancel();
+        }
+        service.lines.clear();
+        service.answers = {simReply("ready", 2), QByteArray()};
+        sim.begin("enable");
+        QTRY_COMPARE(sim.phase(), QString("entry"));
+        type("1234");
+        sim.proceed();
+        QTRY_COMPARE(sim.result(), QString("uncertain"));
+        QCOMPARE(service.lines.size(), 2);
+
+        // Leaving the page forgets the digits and hangs up.
+        service.answers = {simReply("ready", 2)};
+        sim.cancel();
+        sim.begin("enable");
+        QTRY_COMPARE(sim.phase(), QString("entry"));
+        type("12");
+        sim.setWatching(false);
+        QCOMPARE(sim.phase(), QString("menu"));
+        QCOMPARE(sim.digits(), 0);
+    }
+
+    void settingsHoldTheRingtoneAndTheSim() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        CallStore store(dir.path() + "/none.sqlite");
+        FakeClient client;
+        Backend backend(&store, &client);
+        const QString status = dir.path() + "/status.json";
+        QVERIFY(write(status, simStatus("ready", false)));
+        SimService service(dir.path() + "/control.sock");
+        SimSecurity sim(service.fullServerName(), status);
+        QVERIFY(write(dir.path() + "/Song.mp3", "sound"));
+        const QString program = dir.path() + "/player";
+        QVERIFY(write(program, "#!/bin/sh\nexec sleep 20\n"));
+        QFile::setPermissions(program, QFile::ReadOwner | QFile::ExeOwner);
+        RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
+        ringtones.setProgram(program);
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        engine.rootContext()->setContextProperty("sim", &sim);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        const auto find = [&](const char *name) { return item(window->contentItem(), name); };
+        const auto tap = [&](const char *name) {
+            auto *target = find(name);
+            QVERIFY2(target && target->isVisible(), name);
+            QTest::mouseClick(window, Qt::LeftButton, {}, target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint());
+        };
+
+        // Nobody looks, so nobody follows the card.
+        QVERIFY(!sim.watching());
+        tap("settingsTab");
+        QTRY_VERIFY(find("ringtoneRow")->isVisible());
+        QVERIFY(sim.watching());
+        QCOMPARE(find("ringtoneRow")->property("detail").toString(), QString("Classic"));
+        QCOMPARE(find("simRow")->property("detail").toString(), QString("PIN protection is off"));
+
+        // Choosing a tone, deleting one, and the way back.
+        ringtones.addFile(dir.path() + "/Song.mp3");
+        ringtones.stop();
+        tap("ringtoneRow");
+        QTRY_VERIFY(find("ringtoneList"));
+        QTRY_VERIFY(find("tone-prompt"));
+        // The new file is on top, and the list shows it.
+        QTRY_VERIFY(find("tone-own:Song.mp3")->mapToItem(find("ringtoneList"), QPointF()).y() >= 0);
+        tap("tone-prompt");
+        QCOMPARE(ringtones.current(), QString("prompt"));
+        QCOMPARE(ringtones.playing(), QString("prompt"));
+        tap("removeRingtone");
+        QTRY_VERIFY(!find("tone-own:Song.mp3"));
+        QCOMPARE(ringtones.current(), QString("prompt"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(find("ringtoneRow")->isVisible());
+        QCOMPARE(ringtones.playing(), QString());
+        QCOMPARE(find("ringtoneRow")->property("detail").toString(), QString("Prompt"));
+
+        // The PIN, on the screen and on a keyboard. Neither reaches the keypad.
+        service.answers = {simReply("ready", 3), "ok {\"accepted\":true,\"pending\":false}\n"};
+        tap("simRow");
+        QTRY_VERIFY(find("sim-enable"));
+        QVERIFY(!find("sim-change"));
+        QTRY_VERIFY(find("sim-enable")->width() > 200);
+        tap("sim-enable");
+        QTRY_VERIFY(find("simKey-1")->isVisible());
+        QCOMPARE(find("simMessage")->property("text").toString(), QString("Attempts remaining 3"));
+        // All of it fits the smallest window.
+        window->resize(320, 480);
+        QTRY_VERIFY(find("simKey-next")->mapToScene(QPointF(0, find("simKey-next")->height())).y() <= find("settingsTab")->mapToScene({}).y());
+        tap("simKey-0");
+        tap("simKey-4");
+        QTest::keyClick(window, '2');
+        QTest::keyClick(window, '1');
+        QCOMPARE(find("simDots")->property("text").toString(), QString("●●●●"));
+        QCOMPARE(backend.entry(), QString());
+        tap("simKey-next");
+        QTRY_COMPARE(find("simMessage")->property("text").toString(), QString("SIM security updated"));
+        QCOMPARE(service.lines.value(1), "sim pin enable " + Token + " 0421");
+
+        // A call covers the page and ends what it was doing.
+        service.answers = {simReply("ready", 3)};
+        sim.cancel();
+        sim.begin("enable");
+        QTRY_COMPARE(sim.phase(), QString("entry"));
+        sim.press("1");
+        emit client.callStateChanged(7, "incoming", "incoming", "+905555550104");
+        QTRY_VERIFY(find("callScreen")->isVisible());
+        QCOMPARE(sim.digits(), 0);
+        QVERIFY(!sim.watching());
+        emit client.callStateChanged(7, "incoming", "ended", "+905555550104");
+        QTRY_VERIFY_WITH_TIMEOUT(!find("callScreen")->isVisible(), 8000);
+
+        // The notice of a locked card leads here from any page.
+        tap("recentsTab");
+        QVERIFY(write(status, simStatus("pin", true)));
+        service.answers = {simReply("pin", 1)};
+        sim.request();
+        QTRY_VERIFY(find("simKey-1") && find("simKey-1")->isVisible());
+        QCOMPARE(sim.action(), QString("unlock"));
+        tap("settingsTab");
+        QTRY_VERIFY(find("simRow")->isVisible());
+        QCOMPARE(find("simRow")->property("detail").toString(), QString("SIM PIN required"));
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
     void windowLoadsAndAnswersTheKeyboard() {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
@@ -1035,6 +1412,11 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
+        RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        engine.rootContext()->setContextProperty("sim", &sim);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -1063,7 +1445,9 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QCOMPARE(backend.entry(), QString());
 
-        // Tab shows the log.
+        // Tab goes on to the settings, and round to the log.
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(item(window->contentItem(), "settingsPage")->isVisible());
         QTest::keyClick(window, Qt::Key_Tab);
         auto *recents = item(window->contentItem(), "recents");
         QVERIFY(recents);

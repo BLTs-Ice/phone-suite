@@ -51,6 +51,7 @@ def main(work):
           property string state: "{}"
           property string oldState: ""
           property string unit: ""
+          property string phone: ""
           property string board: "apple,d211"
           function execDetached(args) { sent = sent.concat([args.join(" ")]) }
         }"""})
@@ -90,6 +91,7 @@ def main(work):
                : path === "/run/cellular/status.json" ? Quickshell.state
                : path === "/run/d211-cellular/status.json" ? Quickshell.oldState
                : path === "/usr/lib/systemd/system/cellular.service" ? Quickshell.unit
+               : path === "/usr/share/applications/phone.desktop" ? Quickshell.phone
                : Quickshell.catalogs[path] || ""
              function reread() {}
            }""",
@@ -286,6 +288,27 @@ Rectangle {
             compare(pin.token+pin.first+pin.replacement+pin.digits,"")
             compare(Quickshell.sent.length,0)
             pin.leave()
+        }
+        function test_phoneHasTheSimPage() {
+            const c = {sim_pin:true,networks:["2g","3g","4g"],volte:true,wifi_calling:true}
+            const button = findChild(page.item,"simSecurity")
+            // A Phone from before it had the page changes nothing.
+            Quickshell.phone = "[Desktop Entry]\\nExec=phone %u\\n"
+            setState({sim_lock:"ready",sim_pin_enabled:true,capabilities:c})
+            verify(button.visible)
+            Quickshell.phone += "[Desktop Action Sim]\\nExec=phone --sim\\n"
+            verify(!button.visible)
+            compare(panel.simIndex,-1)
+            compare(panel.volteIndex,1)
+            // A locked card is what a person comes for. The button leads on.
+            setState({sim_lock:"pin",sim_pin_enabled:true,capabilities:c})
+            verify(button.visible)
+            compare(button.text,"Enter SIM PIN")
+            Quickshell.sent = []
+            mouseClick(button)
+            compare(Quickshell.sent,["phone --sim"])
+            verify(!findChild(page.item,"simPinPage"))
+            Quickshell.phone = ""
         }
         function test_securityMenu_data() {
             return ["change","enable","disable","unblock"].map(v => ({tag:v,verb:v}))

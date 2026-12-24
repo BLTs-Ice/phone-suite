@@ -30,3 +30,15 @@ Keywords[it]=chiamata;comporre;tastierino;
 Keywords[pt]=chamada;marcar;teclado;
 Keywords[ru]=вызов;набрать;клавиши;
 StartupWMClass=phone
+Actions=Sim;
+
+[Desktop Action Sim]
+Name=SIM security
+Name[tr]=SIM güvenliği
+Name[de]=SIM-Sicherheit
+Name[es]=Seguridad de la SIM
+Name[fr]=Sécurité SIM
+Name[it]=Sicurezza SIM
+Name[pt]=Segurança do SIM
+Name[ru]=Защита SIM
+Exec=phone --sim

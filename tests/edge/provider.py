@@ -47,16 +47,13 @@ def swap_and_unlock(server, subscriber, status):
                        b'{"event":"sim","kind":"state","state":"pin"}\n')
     status.update(sim_lock="pin", registered=False, rat="", bars=0)
     publish(status)
-    token = "a" * 32
+    # The panel's button opens Phone, whose page asks for a token at once.
     stream, _ = server.accept()
     with stream:
         assert request(stream) == b"sim pin unlock"
-        respond(stream, {"token": token, "state": "pin", "attempts": 3})
-    stream, _ = server.accept()
-    with stream:
-        if request(stream) != b"sim pin unlock " + token.encode() + b" 0012":
-            raise AssertionError("Invalid SIM confirmation")
-        respond(stream, {"state": "ready", "accepted": True, "pending": False})
+        respond(stream, {"token": "a" * 32, "state": "pin", "attempts": 3})
+    # Nobody types here. The card is unlocked elsewhere, and Phone must not
+    # send anything more. Its own tests cover the code itself.
     status.update(sim_lock="ready", registered=True, rat="4G", bars=3)
     publish(status)
     subscriber.sendall(b'{"event":"sim","kind":"state","state":"ready"}\n')

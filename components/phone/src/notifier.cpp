@@ -1,17 +1,11 @@
 #include "notifier.h"
-#include "wave.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
-#include <QDir>
-#include <QFile>
 #include <QProcess>
-#include <QStandardPaths>
 #include <QVariantMap>
-#include <QtEndian>
-#include <cmath>
 
 namespace {
 
@@ -63,46 +57,16 @@ void Notifier::withdraw(const QString &key) {
 
 Ringer::~Ringer() { stop(); }
 
-QByteArray Ringer::ringWave() {
-    constexpr int rate = 16000;
-    QByteArray samples;
-    // A phone's small speaker barely plays a few hundred hertz, and the ear
-    // hears 2 to 4 kHz best, so the ring is a trill of 2 and 2.5 kHz,
-    // switching 20 times a second like a bell. The sine is softly squared
-    // off: as loud at its peaks, but with more energy between them.
-    auto tone = [&](double seconds) {
-        const int n = int(seconds * rate);
-        double phase = 0;
-        for (int i = 0; i < n; ++i) {
-            // A short fade at each end keeps the bursts from clicking.
-            const double edge = qMin(1.0, qMin(i, n - i) / (0.01 * rate));
-            const double frequency = (i / (rate / 20)) % 2 ? 2500 : 2000;
-            phase += 2 * M_PI * frequency / rate;
-            const double squared = std::tanh(2.5 * std::sin(phase)) / std::tanh(2.5);
-            const qint16 sample = qToLittleEndian(qint16(0.9 * edge * squared * 32767));
-            samples.append(reinterpret_cast<const char *>(&sample), 2);
-        }
-    };
-    auto silence = [&](double seconds) { samples.append(QByteArray(int(seconds * rate) * 2, '\0')); };
-    tone(0.4);
-    silence(0.2);
-    tone(0.4);
-    silence(2.0);
-
-    return waveFile(samples, rate);
-}
+Ringer::Ringer(const Ringtones &tones, QObject *parent) : QObject(parent), m_tones(tones) {}
 
 void Ringer::start() {
     if (m_ringing)
         return;
     m_ringing = true;
-    if (m_file.isEmpty()) {
-        const QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
-        m_file = QDir(runtime.isEmpty() ? QDir::tempPath() : runtime).filePath("phone-ring.wav");
-        QFile file(m_file);
-        if (file.open(QIODevice::WriteOnly))
-            file.write(ringWave());
-    }
+    // Read now: the window may have changed it since the last call.
+    const QString tone = m_tones.current();
+    m_standard = tone == Ringtones::standard();
+    m_file = m_tones.file(tone);
     playOnce();
 }
 
@@ -110,21 +74,22 @@ void Ringer::playOnce() {
     if (!m_ringing)
         return;
     m_player = new QProcess(this);
+    m_started.start();
     connect(m_player, &QProcess::finished, this, [this, player = m_player](int code, QProcess::ExitStatus status) {
         player->deleteLater();
         // A player stop() killed is no longer m_player, and is not a failure.
-        if (m_player == player) {
-            m_player = nullptr;
-            if (code != 0 || status != QProcess::NormalExit) {
-                qWarning("phone-agent: pw-play failed (%d): %s", code, player->readAllStandardError().trimmed().constData());
-                code = 1;
-            }
-            // One cycle per run, until the call stops ringing; a player that
-            // fails would otherwise be restarted in a tight loop.
-            if (code == 0)
-                playOnce();
-            else
-                m_ringing = false;
+        if (m_player != player)
+            return;
+        m_player = nullptr;
+        if (code != 0 || status != QProcess::NormalExit) {
+            qWarning("phone-agent: pw-play failed (%d): %s", code, player->readAllStandardError().trimmed().constData());
+            failed();
+        } else if (m_started.elapsed() < 100) {
+            qWarning("phone-agent: the ringtone has no sound");
+            failed();
+        } else {
+            // One cycle per run, until the call stops ringing.
+            playOnce();
         }
     });
     connect(m_player, &QProcess::errorOccurred, this, [this, player = m_player](QProcess::ProcessError error) {
@@ -135,7 +100,19 @@ void Ringer::playOnce() {
             player->deleteLater();
         }
     });
-    m_player->start("pw-play", {m_file});
+    m_player->start(m_program, {m_file});
+}
+
+// A file of the user that cannot be played must not cost them the call. The
+// standard tone gets one try, so that nothing restarts in a tight loop.
+void Ringer::failed() {
+    if (m_standard) {
+        m_ringing = false;
+        return;
+    }
+    m_standard = true;
+    m_file = m_tones.file(Ringtones::standard());
+    playOnce();
 }
 
 void Ringer::stop() {

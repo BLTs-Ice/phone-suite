@@ -77,6 +77,15 @@ ShellRoot {
                 Qt.quit()
                 return
             }
+            // The panel has closed and Phone has opened its own page.
+            if (root.step === 5) {
+                if (state.simState || !state.registered || !state.canChange) return
+                console.log("Mobile Data integration OK,", root.standalone ? "standalone bar popup" : "image bar",
+                            root.integrated ? "with Control Center and lock indicator" : "with stock shell",
+                            "and SIM security in Phone")
+                Qt.quit()
+                return
+            }
             const button = root.standalone ? installed.item : bar.item
             if (!button) return
             const panel = root.standalone ? root.findItem(button, "standaloneMobile") : host.page
@@ -92,29 +101,10 @@ ShellRoot {
                 if (state.maximumTechnology !== "4g" || state.simState !== "pin" ||
                     !state.simControls || state.registered || state.canChange || state.canSetRadio) return
                 const action = root.findItem(content, "simSecurity")
-                if (!action || !action.enabled || !action.visible) return
+                if (!action || !action.enabled || !action.visible || !state.simInPhone) return
                 action.clicked()
+                if (panel.opened || root.findItem(content, "simPinPage")) return
                 root.step++
-                return
-            }
-            if (root.step >= 5) {
-                const pin = root.findItem(content, "simPinPage")
-                if (!pin) return
-                if (root.step === 5 && pin.phase === "entry" && pin.attemptsLeft === 3) {
-                    for (const key of ["0", "0", "1", "2"]) root.findItem(pin, "simKey-" + key).clicked()
-                    if (root.findItem(pin, "simDots").text !== "●●●●") return
-                    const submit = root.findItem(pin, "simSubmit")
-                    submit.clicked()
-                    submit.clicked()
-                    root.step++
-                } else if (root.step === 6 && pin.phase === "result" && pin.message === "done" &&
-                           !pin.digits && !pin.token && state.registered && state.canChange) {
-                    pin.leave()
-                    console.log("Mobile Data integration OK,", root.standalone ? "standalone bar popup" : "image bar",
-                                root.integrated ? "with Control Center and lock indicator" : "with stock shell",
-                                "and one masked SIM unlock")
-                    Qt.quit()
-                }
                 return
             }
             if (!state.hardware || !state.modem || !state.registered || state.rat !== "4G" ||

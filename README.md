@@ -19,7 +19,7 @@ curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/main/install.s
 The [installer](install.sh) checks the pinned SHA-256 digest, package name and version before asking pacman to install it. Enter your password only at the local sudo prompt. It then enables the Phone agent and, on devices with a baseband sound path, the call audio helper. Running it again checks the installed version and repeats setup. Use `--apps-only` to preserve settings you turned off.
 
 - **Top bar** — The signal bars beside Wi-Fi appear once the modem is running. The network label appears while mobile data is connected. Omarchy A ignores taps of a finger on its status icons. With a mouse, click the bars for the Mobile Data panel.
-- **Control Center** — Swipe down from the upper right. Tap Mobile Data to turn data on or off. Hold it for network mode, SIM security, VoLTE and Wi-Fi Calling. In landscape the three connection buttons share a row.
+- **Control Center** — Swipe down from the upper right. Tap Mobile Data to turn data on or off. Hold it for network mode, VoLTE and Wi-Fi Calling. In landscape the three connection buttons share a row.
 - **Lock screen** — The signal indicator is read-only. The desktop can hide it when space beside a notch is limited.
 
 On a provisioned D211, setup can start the installed Intel service. It needs a compatible kernel, the device's own [modem files](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#modem-files), its [activation ticket](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#activation-ticket) and a ready SIM. Setup finds modem files provisioned by hand and those copied by the system's installer. The ticket has to be stored once with `sudo cellular provision FILE`. Setup never enters a PIN or PUK. If prompted, unlock the SIM in Mobile Data and rerun `phone-suite-setup`. Enabled calling preferences and actual carrier registration are reported separately. Wi-Fi Calling needs a suitable Wi-Fi connection.
@@ -46,10 +46,10 @@ To uninstall the apps, run `sudo pacman -R phone-suite`. Start a new desktop ses
 
 ## What’s included
 
-- [Phone](https://github.com/BLTs-Ice/phone) shows the active VoLTE or Wi-Fi Calling transport when available. Its agent handles calls, SMS and SIM insertion and removal notifications.
-- [Messages](https://github.com/BLTs-Ice/messages) shows SIM availability and sends texts through the Phone agent. Both apps link to the SIM controls when the card is locked.
+- [Phone](https://github.com/BLTs-Ice/phone) shows the active VoLTE or Wi-Fi Calling transport when available. Its settings hold the ringtone and SIM security: PIN entry, enabling, changing and disabling the PIN, and PUK recovery. Only enter codes you know. Incorrect attempts can permanently block the SIM. Its agent handles calls, SMS and SIM insertion and removal notifications.
+- [Messages](https://github.com/BLTs-Ice/messages) shows SIM availability and sends texts through the Phone agent. Both apps lead to SIM security when the card is locked.
 - [Contacts](https://github.com/BLTs-Ice/contacts) previews and imports selected SIM contacts into the local address book. It skips duplicates and cancels stale previews when the SIM changes.
-- [Mobile Data](https://github.com/BLTs-Ice/mobile-data) shows signal strength and provides data, network and IMS controls. The SIM page supports PIN entry, enabling, changing and disabling the PIN, and PUK recovery with a new PIN. Only enter codes you know. Incorrect attempts can permanently block the SIM.
+- [Mobile Data](https://github.com/BLTs-Ice/mobile-data) shows signal strength and provides data, network and IMS controls. While the SIM is locked it leads to Phone.
 
 Starting with 0.1.5, [Camera](https://github.com/BLTs-Ice/camera) ships separately. Upgrading the suite leaves independently installed apps alone.
 

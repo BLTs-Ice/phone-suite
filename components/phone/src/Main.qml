@@ -26,6 +26,7 @@ ApplicationWindow {
     readonly property real u: Math.max(1, Math.min(width, height * 0.5625) / 432)
     readonly property int contactsTab: 1
     readonly property int keypadTab: 2
+    readonly property int settingsTab: 3
     property int tab: keypadTab
     readonly property color secondary: Qt.alpha(theme.foreground, 0.65)
     readonly property color green: theme.colors.green || "#98c379"
@@ -71,6 +72,14 @@ ApplicationWindow {
         target: backend
         function onKeypadRequested() { win.tab = win.keypadTab }
     }
+    // The notice of a locked card, here or in another app.
+    Connections {
+        target: sim
+        function onRequested() {
+            win.tab = win.settingsTab
+            settings.open("sim")
+        }
+    }
     DigitShortcut { key: "0"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
     DigitShortcut { key: "1"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
     DigitShortcut { key: "2"; enabled: win.keysOn; onTyped: (k) => win.key(k) }
@@ -101,6 +110,11 @@ ApplicationWindow {
         sequence: "Escape"
         enabled: book.selected && book.showingContact && !help.visible
         onActivated: book.backToList()
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: settings.selected && settings.view !== "" && !help.visible
+        onActivated: settings.back()
     }
     Shortcut { sequence: "Tab"; enabled: !backend.inCall && !help.visible; onActivated: win.tab = (win.tab + 1) % pages.count }
     Shortcut { sequence: "Shift+Tab"; enabled: !backend.inCall && !help.visible; onActivated: win.tab = (win.tab + pages.count - 1) % pages.count }
@@ -246,6 +260,13 @@ ApplicationWindow {
                         Item { Layout.fillHeight: true }
                     }
                 }
+
+                SettingsPage {
+                    id: settings
+                    objectName: "settingsPage"
+                    unit: win.u
+                    selected: win.tab === win.settingsTab && !backend.inCall
+                }
             }
 
             Rectangle {
@@ -281,7 +302,8 @@ ApplicationWindow {
                     model: [
                         { glyph: "\u{F02DA}", label: qsTr("Recents"), name: "recentsTab" }, // md-history
                         { glyph: "\u{F06CB}", label: qsTr("Contacts"), name: "contactsTab" }, // md-contacts
-                        { glyph: "\u{F061C}", label: qsTr("Keypad"), name: "keypadTab" }    // md-dialpad
+                        { glyph: "\u{F061C}", label: qsTr("Keypad"), name: "keypadTab" },   // md-dialpad
+                        { glyph: "\u{F0493}", label: qsTr("Settings"), name: "settingsTab" } // md-cog
                     ]
                     delegate: AbstractButton {
                         id: tabButton
@@ -297,6 +319,8 @@ ApplicationWindow {
                         onClicked: {
                             if (index === win.contactsTab && book.selected)
                                 book.backToList()
+                            if (index === win.settingsTab && settings.selected)
+                                settings.open("")
                             win.tab = index
                         }
                         readonly property color tint: win.tab === index ? theme.accent : win.secondary

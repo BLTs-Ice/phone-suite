@@ -91,6 +91,8 @@ Publish a small, atomically replaced UTF-8 JSON file. The [external profile](pro
 
 ### SIM security
 
+With Phone installed, SIM security is in **Phone → Settings → SIM security**. The panel shows a button to it while the card is locked. The rest of this section applies without Phone.
+
 Open **Mobile Data → SIM security**. A locked card offers PIN entry or PUK recovery. A ready card offers the applicable enable, disable and change actions. The provider must report the lock state, remaining attempts and a single-use token. PINs are 4–8 digits. Unblocking requires the operator's eight-digit PUK and two matching entries of a new PIN. **Never guess a PUK.** Check with the carrier if the remaining attempts are low.
 
 The masked keypad sends a single confirmation over the trusted local Unix socket. It keeps credentials out of command arguments, the clipboard, notifications and D-Bus. Closing the page clears its input. A timeout or lost response never triggers an automatic retry. Check the current SIM state before trying again.
