@@ -4,7 +4,7 @@ set -euo pipefail
 export PATH=/usr/bin:/bin
 umask 077
 
-version=0.1.9
+version=0.1.10
 sha256=4a420c9b4c139514937dd3f695ae057906569340b8bdf4887124faed465c51e5
 
 fail() {

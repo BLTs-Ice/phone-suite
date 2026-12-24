@@ -1,6 +1,6 @@
 # Phone Suite
 
-Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.9) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
+Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.10) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
 
 ## Install or update on a phone
 
@@ -24,7 +24,9 @@ The [installer](install.sh) checks the pinned SHA-256 digest, package name and v
 
 On a provisioned phone, setup can start the installed Intel service if that has a [profile](https://github.com/BLTs-Ice/cellular/tree/main/devices) for the phone. It needs a compatible kernel, the device's own [modem files](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#modem-files), its [activation ticket](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#activation-ticket) and a ready SIM. Setup finds modem files provisioned by hand and those copied by the system's installer. The ticket has to be stored once with `sudo cellular provision FILE`. Setup never enters a PIN or PUK. If prompted, unlock the SIM in Phone's settings and rerun `phone-suite-setup`. Enabled calling preferences and actual carrier registration are reported separately. Wi-Fi Calling needs a suitable Wi-Fi connection.
 
-Version 0.1.9 changes only how setup finds the modem and its files, for providers from [d7d9fb9](https://github.com/BLTs-Ice/cellular/tree/d7d9fb9d5aa711d466e959a2e85e498e5708c83d) on. Installation and setup were tested with that provider on an iPhone 8 Plus. The profiles for other phones are untested. The apps are those of 0.1.8.
+Version 0.1.10 draws the app icons right after installation, turns the screen off while the phone is at the ear and imports `.vcf` files on Omarchy A. The ear screen needs a kernel that offers the proximity sensor and, to turn the panel itself off, an Omarchy A whose power service knows the request. No release has either yet. Phone changes nothing without a sensor and only shows a black cover without the service. [What the ear screen needs](components/phone/README.md#at-the-ear) has the details.
+
+Setup finds the modem and its files for providers from [d7d9fb9](https://github.com/BLTs-Ice/cellular/tree/d7d9fb9d5aa711d466e959a2e85e498e5708c83d) on. Installation and setup of 0.1.9 were tested with that provider on an iPhone 8 Plus. The profiles for other phones are untested.
 
 Version 0.1.8 was tested on an iPhone 8 Plus with Omarchy A Edge `ac4d5bb` and the [Intel provider at 8873ba6](https://github.com/BLTs-Ice/cellular/tree/8873ba67f05cde1b6c10b25eda4718de273d76e4): a 2G call, ringtones and settings. SMS, calls over VoLTE and Wi-Fi and the Mobile Data panel were tested with `a7f40b9`, the version before it. The sources follow the provider's [app interface](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#writing-a-phone-app). Providers from [8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520) on work too, tested against a simulated modem only. The Control Center tile needs a desktop whose files this version knows. SIM controls and contact import depend on provider support. Local contacts work offline.
 
@@ -38,11 +40,11 @@ Run the same command again. The installer looks for an older version first and u
 
 ### Manual installation
 
-Download `phone-suite-0.1.9-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.9` from the [release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.9). In the download folder, run
+Download `phone-suite-0.1.10-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.10` from the [release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.10). In the download folder, run
 
 ```sh
-grep -F '  phone-suite-0.1.9-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.9 | sha256sum -c - &&
-sudo pacman -U ./phone-suite-0.1.9-1-aarch64.pkg.tar.zst &&
+grep -F '  phone-suite-0.1.10-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.10 | sha256sum -c - &&
+sudo pacman -U ./phone-suite-0.1.10-1-aarch64.pkg.tar.zst &&
 phone-suite-setup
 ```
 
@@ -56,9 +58,9 @@ To uninstall the apps, run `sudo pacman -R phone-suite`. Start a new desktop ses
 
 ## What’s included
 
-- [Phone](https://github.com/BLTs-Ice/phone) shows the active VoLTE or Wi-Fi Calling transport when available. Its settings hold the ringtone and SIM security: PIN entry, enabling, changing and disabling the PIN, and PUK recovery. Only enter codes you know. Incorrect attempts can permanently block the SIM. Its agent handles calls, SMS and SIM insertion and removal notifications.
+- [Phone](https://github.com/BLTs-Ice/phone) shows the active VoLTE or Wi-Fi Calling transport when available. Its settings hold the ringtone and SIM security: PIN entry, enabling, changing and disabling the PIN, and PUK recovery. Only enter codes you know. Incorrect attempts can permanently block the SIM. At the ear a black cover keeps the cheek from pressing buttons, on a phone whose proximity sensor the kernel offers. Its agent handles calls, SMS and SIM insertion and removal notifications.
 - [Messages](https://github.com/BLTs-Ice/messages) shows SIM availability and sends texts through the Phone agent. Both apps lead to SIM security when the card is locked.
-- [Contacts](https://github.com/BLTs-Ice/contacts) previews and imports selected SIM contacts into the local address book. It skips duplicates and cancels stale previews when the SIM changes.
+- [Contacts](https://github.com/BLTs-Ice/contacts) previews and imports selected SIM contacts into the local address book. It also imports `.vcf` files from the home folder, Downloads, Documents and plugged-in disks. It skips duplicates and cancels stale previews when the SIM changes.
 - [Mobile Data](https://github.com/BLTs-Ice/mobile-data) shows signal strength and provides data, network and IMS controls. While the SIM is locked it leads to Phone.
 
 Starting with 0.1.5, [Camera](https://github.com/BLTs-Ice/camera) ships separately. Upgrading the suite leaves independently installed apps alone.
@@ -103,8 +105,8 @@ Build the native package on an aarch64 Arch Linux host with `base-devel`. Run ma
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.1.9 && makepkg)
-python3 tests/check_device.py out/device-0.1.9/phone-suite-0.1.9-1-aarch64.pkg.tar.zst
+(cd out/device-0.1.10 && makepkg)
+python3 tests/check_device.py out/device-0.1.10/phone-suite-0.1.10-1-aarch64.pkg.tar.zst
 ```
 
 ### Optional image overlays for builders
@@ -112,7 +114,7 @@ python3 tests/check_device.py out/device-0.1.9/phone-suite-0.1.9-1-aarch64.pkg.t
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.9-$(uname -m).tar.gz out/mobile-data-0.1.9-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.10-$(uname -m).tar.gz out/mobile-data-0.1.10-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -166,8 +168,8 @@ On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst
 tests/check-edge ../unpacked-root
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
-tests/check-installer ../unpacked-root out/device-0.1.9/phone-suite-0.1.9-1-aarch64.pkg.tar.zst
-tests/check-upgrade ../unpacked-root out/device-0.1.9/phone-suite-0.1.9-1-aarch64.pkg.tar.zst ../phone-suite-0.1.8-1-aarch64.pkg.tar.zst
+tests/check-installer ../unpacked-root out/device-0.1.10/phone-suite-0.1.10-1-aarch64.pkg.tar.zst
+tests/check-upgrade ../unpacked-root out/device-0.1.10/phone-suite-0.1.10-1-aarch64.pkg.tar.zst ../phone-suite-0.1.9-1-aarch64.pkg.tar.zst
 ```
 
 The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It exercises the Mobile Data popup, Control Center, lock screen indicator, paginated SIM contact reads, a simulated SIM swap and a masked unlock. A local test socket checks command order and rejects duplicate requests. The setup test uses the image's plugin registry with an in-memory bar layout and substitutes for sudo and systemctl. It checks two provider formats, locked cards, active calls and repeated setup. The installer test simulates downloads and privileged commands. It rejects truncated or corrupt archives and older versions.
