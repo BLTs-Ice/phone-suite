@@ -10,17 +10,19 @@ Item {
 
     required property real unit
     required property bool selected
-    // "", "ringtone" or "sim".
+    // "", "ringtone", "sounds" or "sim".
     property string view: ""
     enabled: selected
 
     function open(name) {
         ringtones.stop()
+        if (name === "sounds")
+            ringtones.search()
         view = name
         if (name === "sim")
             sim.open()
     }
-    function back() { open("") }
+    function back() { open(view === "sounds" ? "ringtone" : "") }
 
     // Leaving the page also ends what it was doing: a tone that plays, and a
     // code that is half typed.
@@ -81,6 +83,20 @@ Item {
         sourceComponent: RingtonePage {
             unit: page.unit
             onBack: page.back()
+            onAdd: page.open("sounds")
+        }
+    }
+    Loader {
+        anchors.fill: parent
+        active: page.view === "sounds"
+        sourceComponent: SoundPage {
+            unit: page.unit
+            onBack: page.back()
+            // First the page, then the tone: changing the page stops one.
+            onChosen: (path) => {
+                page.open("ringtone")
+                ringtones.add(path)
+            }
         }
     }
     Loader {

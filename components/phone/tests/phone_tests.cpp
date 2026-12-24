@@ -20,7 +20,6 @@
 #include "contactbook.h"
 #include "contactphoto.h"
 #include "keytones.h"
-#include "filepicker.h"
 #include "phoneclient.h"
 #include "ringtonepicker.h"
 #include "simsecurity.h"
@@ -277,12 +276,6 @@ QByteArray simStatus(const QByteArray &lock, bool enabled, const QByteArray &mor
     return R"({"hardware":true,"modem":true,"modem_state":"ready","call":"idle","capabilities":{"sim_pin":true},"sim_lock":")"
            + lock + R"(","sim_pin_enabled":)" + (enabled ? "true" : "false") + more + "}";
 }
-
-class FakeFiles : public FilePicker {
-public:
-    void openSound() override { ++opened; }
-    int opened = 0;
-};
 
 const qint64 Minute = 60 * 1000;
 
@@ -1078,8 +1071,7 @@ private slots:
         const QString program = dir.path() + "/player";
         QVERIFY(write(program, "#!/bin/sh\ngrep -q bad \"$1\" && exit 1\nexec sleep 20\n"));
         QFile::setPermissions(program, QFile::ReadOwner | QFile::ExeOwner);
-        FakeFiles files;
-        RingtonePicker picker(tones, &files);
+        RingtonePicker picker(tones);
         picker.setProgram(program);
         QCOMPARE(picker.current(), QString("classic"));
         QCOMPARE(picker.tones().size(), 11);
@@ -1098,29 +1090,27 @@ private slots:
 
         // An added file is copied, chosen and played, also if its name is taken.
         QVERIFY(write(dir.path() + "/My Song.mp3", "good"));
-        picker.add();
-        QCOMPARE(files.opened, 1);
-        emit files.selected(QUrl::fromLocalFile(dir.path() + "/My Song.mp3"));
+        picker.add(dir.path() + "/My Song.mp3");
         QCOMPARE(picker.current(), QString("own:My Song.mp3"));
         QCOMPARE(picker.playing(), picker.current());
         QCOMPARE(picker.currentName(), QString("My Song"));
         QVERIFY(QFile::remove(dir.path() + "/My Song.mp3"));
         QVERIFY(QFile::exists(tones.file(picker.current())));
         QVERIFY(write(dir.path() + "/My Song.mp3", "good too"));
-        picker.addFile(dir.path() + "/My Song.mp3");
+        picker.add(dir.path() + "/My Song.mp3");
         QCOMPARE(picker.current(), QString("own:My Song 2.mp3"));
         QCOMPARE(picker.tones().size(), 13);
 
         // One that does not play is not kept, and the choice stays.
         QVERIFY(write(dir.path() + "/noise.mp3", "bad"));
-        picker.addFile(dir.path() + "/noise.mp3");
+        picker.add(dir.path() + "/noise.mp3");
         QTRY_COMPARE(picker.error(), QString("This sound can't be played."));
         QCOMPARE(picker.current(), QString("own:My Song 2.mp3"));
         QCOMPARE(picker.tones().size(), 13);
         // Nor anything that is no sound file.
-        picker.addFile(dir.path() + "/player");
+        picker.add(dir.path() + "/player");
         QCOMPARE(picker.error(), QString("This is not a sound file that can ring."));
-        picker.addFile(dir.path() + "/nowhere.mp3");
+        picker.add(dir.path() + "/nowhere.mp3");
         QCOMPARE(picker.error(), QString("This file can't be read."));
 
         // Without the chosen file the standard tone rings.
@@ -1132,6 +1122,30 @@ private slots:
         QVERIFY(tones.file("own:../config/settings.json").isEmpty());
         QVERIFY(!tones.remove("own:../config/settings.json"));
         QVERIFY(!tones.setCurrent("own:../config/settings.json"));
+    }
+
+    void soundsOnThePhoneAreFound() {
+        QTemporaryDir dir;
+        const QString home = dir.path() + "/home", music = home + "/Music", disk = dir.path() + "/disk";
+        QVERIFY(QDir().mkpath(music + "/Album/One") && QDir().mkpath(home + "/.cache") && QDir().mkpath(disk));
+        QVERIFY(QDir().mkpath(home + "/projects") && QDir().mkpath(music + "/.hidden"));
+        const QStringList files{home + "/a.mp3", music + "/Album/One/b.OGG", disk + "/c.flac"};
+        for (int i = 0; i < files.size(); ++i) {
+            QVERIFY(write(files[i], "x"));
+            QFile file(files[i]);
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(-60 * i), QFileDevice::FileModificationTime));
+        }
+        // Not a sound, hidden, or in a place where nobody keeps music.
+        for (const QString &other : {home + "/notes.txt", home + "/.cache/d.mp3", music + "/.hidden/e.mp3", home + "/projects/f.wav"})
+            QVERIFY(write(other, "x"));
+        QStringList found, folders;
+        for (const auto &sound : Ringtones::soundsIn(home, {music, home, disk, dir.path() + "/none"})) {
+            found << sound.path;
+            folders << sound.folder;
+        }
+        QCOMPARE(found, files);
+        QCOMPARE(folders, QStringList({".", "Music/Album/One", "../disk"}));
     }
 
     void simPinIsSentOnce() {
@@ -1325,10 +1339,24 @@ private slots:
         QCOMPARE(find("simRow")->property("detail").toString(), QString("PIN protection is off"));
 
         // Choosing a tone, deleting one, and the way back.
-        ringtones.addFile(dir.path() + "/Song.mp3");
-        ringtones.stop();
+        QList<Ringtones::Sound> found;
+        ringtones.setSearch([&] { return found; });
         tap("ringtoneRow");
+        QTRY_VERIFY(find("addRingtone"));
+        QTRY_VERIFY(find("addRingtone")->width() > 200);
+        tap("addRingtone");
+        QTRY_VERIFY(find("noSounds") && find("noSounds")->isVisible());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(find("addRingtone"));
+        found = {{dir.path() + "/Song.mp3", "Song", "Music"}};
+        QTRY_VERIFY(find("addRingtone")->width() > 200);
+        tap("addRingtone");
+        QTRY_VERIFY(find("sound-0"));
+        QTRY_VERIFY(find("sound-0")->width() > 200);
+        tap("sound-0");
         QTRY_VERIFY(find("ringtoneList"));
+        QCOMPARE(ringtones.current(), QString("own:Song.mp3"));
+        QCOMPARE(ringtones.playing(), QString("own:Song.mp3"));
         QTRY_VERIFY(find("tone-prompt"));
         // The new file is on top, and the list shows it.
         QTRY_VERIFY(find("tone-own:Song.mp3")->mapToItem(find("ringtoneList"), QPointF()).y() >= 0);

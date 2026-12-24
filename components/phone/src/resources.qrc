@@ -17,6 +17,7 @@
         <file alias="SettingsPage.qml">SettingsPage.qml</file>
         <file alias="SettingsRow.qml">SettingsRow.qml</file>
         <file alias="RingtonePage.qml">RingtonePage.qml</file>
+        <file alias="SoundPage.qml">SoundPage.qml</file>
         <file alias="SimPage.qml">SimPage.qml</file>
         <file alias="phone.svg">../share/phone.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>

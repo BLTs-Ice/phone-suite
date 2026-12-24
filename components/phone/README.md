@@ -60,7 +60,7 @@ The optional `RadioState()` and `RadioChanged` session bus messages carry only t
 
 **Settings → SIM security** enters the PIN or PUK of a locked card, turns the PIN on or off and changes it. The provider has to report the lock state, the attempts left and a single-use token. The digits go to its private socket only: not to a command line, D-Bus, the agent or a log. A timeout or a lost answer never causes a second attempt. **Never guess a PUK.** `phone --sim` opens the page.
 
-**Settings → Ringtone** has eleven tones that the app computes itself, and takes your own MP3, OGG, OPUS, FLAC or WAV files up to 40 MB. A tap chooses a tone and plays it once. Your files are copied to `~/.local/share/phone/ringtones`, and the choice is in `~/.config/phone/settings.json`. If a file cannot be played when a call comes in, the Classic tone rings.
+**Settings → Ringtone** has eleven tones that the app computes itself, and takes your own MP3, OGG, OPUS, FLAC or WAV files up to 40 MB. The app lists the sound files in your home directory, Downloads, Music, Documents and on a plugged-in disk. A tap chooses a tone and plays it once. Your files are copied to `~/.local/share/phone/ringtones`, and the choice is in `~/.config/phone/settings.json`. If a file cannot be played when a call comes in, the Classic tone rings.
 
 ## Call audio
 

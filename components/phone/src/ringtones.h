@@ -38,6 +38,15 @@ public:
     QString add(const QString &path, QString *error) const;
     bool remove(const QString &id) const;
 
+    // Sound files that can be added, newest first: those in the home directory
+    // itself and anywhere in Downloads, Music, Documents and on a plugged-in
+    // disk. Hidden directories stay out.
+    struct Sound {
+        QString path, name, folder;
+    };
+    static QList<Sound> sounds();
+    static QList<Sound> soundsIn(const QString &home, const QStringList &folders);
+
     // What pw-play decodes through libsndfile.
     static QStringList suffixes();
 

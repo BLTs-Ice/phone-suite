@@ -1,10 +1,12 @@
 #include "ringtones.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QtEndian>
@@ -377,6 +379,39 @@ QString Ringtones::file(const QString &id) const {
         return {};
     }
     return path;
+}
+
+QList<Ringtones::Sound> Ringtones::sounds() {
+    QStringList folders;
+    for (const auto place : {QStandardPaths::DownloadLocation, QStandardPaths::MusicLocation, QStandardPaths::DocumentsLocation})
+        folders << QStandardPaths::writableLocation(place);
+    folders << "/run/media/" + qEnvironmentVariable("USER");
+    return soundsIn(QDir::homePath(), folders);
+}
+
+QList<Ringtones::Sound> Ringtones::soundsIn(const QString &home, const QStringList &folders) {
+    QMap<QString, QFileInfo> found;
+    const auto look = [&](const QString &folder, QDirIterator::IteratorFlags flags) {
+        QDirIterator files(folder, QDir::Files | QDir::Readable | QDir::NoSymLinks, flags);
+        // A limit, so that a huge disk cannot hold up the window.
+        for (int seen = 0; seen < 20000 && files.hasNext(); ++seen) {
+            files.next();
+            if (suffixes().contains(files.fileInfo().suffix().toLower()))
+                found.insert(files.filePath(), files.fileInfo());
+        }
+    };
+    look(home, QDirIterator::NoIteratorFlags);
+    for (const QString &folder : folders)
+        if (QDir::cleanPath(folder) != QDir::cleanPath(home))
+            look(folder, QDirIterator::Subdirectories);
+    QList<QFileInfo> files = found.values();
+    std::stable_sort(files.begin(), files.end(), [](const QFileInfo &a, const QFileInfo &b) {
+        return a.lastModified() > b.lastModified();
+    });
+    QList<Sound> sounds;
+    for (const QFileInfo &file : files)
+        sounds.append({file.filePath(), file.completeBaseName(), QDir(home).relativeFilePath(file.path())});
+    return sounds;
 }
 
 QString Ringtones::add(const QString &path, QString *error) const {

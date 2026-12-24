@@ -24,7 +24,6 @@
 #include "modem/cellularlink.h"
 #include "modem/endpoints.h"
 #include "notifier.h"
-#include "portalfilepicker.h"
 #include "ringtonepicker.h"
 #include "simsecurity.h"
 #include "store.h"
@@ -116,8 +115,7 @@ int main(int argc, char *argv[]) {
     Backend backend(&store, &client, &keyTones);
     ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
     backend.setContactBook(&book);
-    PortalFilePicker files;
-    RingtonePicker ringtones(Ringtones(), &files);
+    RingtonePicker ringtones;
     // Nothing plays over a call.
     QObject::connect(&backend, &Backend::callChanged, &ringtones, [&] {
         if (backend.inCall())

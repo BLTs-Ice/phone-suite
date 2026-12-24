@@ -1,20 +1,9 @@
 #include "ringtonepicker.h"
 
 #include <QProcess>
-#include <QUrl>
 
-#include "filepicker.h"
-
-RingtonePicker::RingtonePicker(const Ringtones &tones, FilePicker *files, QObject *parent)
-    : QObject(parent), m_tones(tones), m_files(files), m_current(tones.current()) {
-    if (!m_files)
-        return;
-    connect(m_files, &FilePicker::selected, this, [this](const QUrl &url) { addFile(url.toLocalFile()); });
-    connect(m_files, &FilePicker::failed, this, [this](const QString &error) {
-        m_error = error;
-        emit changed();
-    });
-}
+RingtonePicker::RingtonePicker(const Ringtones &tones, QObject *parent)
+    : QObject(parent), m_tones(tones), m_current(tones.current()) {}
 
 RingtonePicker::~RingtonePicker() {
     if (m_player) {
@@ -109,15 +98,14 @@ void RingtonePicker::halt() {
     emit changed();
 }
 
-void RingtonePicker::add() {
-    stop();
-    m_error.clear();
-    emit changed();
-    if (m_files)
-        m_files->openSound();
+void RingtonePicker::search() {
+    m_sounds.clear();
+    for (const auto &sound : m_search())
+        m_sounds.append(QVariantMap{{"path", sound.path}, {"name", sound.name}, {"folder", sound.folder}});
+    emit soundsChanged();
 }
 
-void RingtonePicker::addFile(const QString &path) {
+void RingtonePicker::add(const QString &path) {
     m_error.clear();
     const QString id = m_tones.add(path, &m_error);
     if (id.isEmpty()) {

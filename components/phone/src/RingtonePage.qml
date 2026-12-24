@@ -11,6 +11,7 @@ Item {
 
     required property real unit
     signal back()
+    signal add()
 
     ColumnLayout {
         anchors.fill: parent
@@ -29,7 +30,8 @@ Item {
             glyph: "\u{F0415}" // md-plus
             title: qsTr("Add your own sound")
             detail: qsTr("MP3, OGG, OPUS, FLAC or WAV")
-            onClicked: ringtones.add()
+            chevron: true
+            onClicked: page.add()
         }
         Label {
             objectName: "ringtoneError"

@@ -333,11 +333,18 @@ ApplicationWindow {
                                 color: tabButton.tint
                                 font.pixelSize: Math.round(26 * win.u)
                             }
+                            // A long word gets smaller on a narrow screen.
                             Label {
-                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: parent.width
+                                leftPadding: 2 * win.u
+                                rightPadding: leftPadding
+                                horizontalAlignment: Text.AlignHCenter
                                 text: tabButton.modelData.label
                                 color: tabButton.tint
                                 font.pixelSize: Math.round(13 * win.u)
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: Math.round(9 * win.u)
+                                elide: Text.ElideRight
                             }
                         }
                         background: Item {}
