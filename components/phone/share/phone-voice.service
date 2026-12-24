@@ -4,7 +4,7 @@ After=pipewire.service pipewire-pulse.socket
 Wants=pipewire-pulse.socket
 ConditionPathExists=/proc/device-tree/sound/baseband
 # A cellular service that carries the sound of calls itself.
-ConditionPathExists=!/usr/lib/cellular/out/voice/d211-voice
+ConditionPathExists=!/usr/lib/cellular/out/voice/cellular-voice
 
 [Service]
 Type=dbus

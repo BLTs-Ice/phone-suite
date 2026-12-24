@@ -1,6 +1,7 @@
 #!/bin/bash
 # The package owns the QML files and both qmldir links. One root-owned
-# selector enables them together. Unsupported shells retain the bar popup.
+# selector enables them together. On an unknown shell only the bar
+# popup is left, and the bar takes clicks of a mouse but no taps of a finger.
 set -euo pipefail
 export PATH=/usr/bin:/bin
 lib=/usr/lib/phone-suite
@@ -39,5 +40,5 @@ if compatible; then
   echo 'Phone Suite enabled Mobile Data in Control Center and signal bars on the lock screen.'
 else
   disable
-  echo 'Phone Suite kept the top bar popup. This shell does not match the tested Control Center and lock screen.' >&2
+  echo 'Phone Suite left Mobile Data out of Control Center and the lock screen: it does not know this version of Omarchy A. With a mouse, click the signal bars in the top bar.' >&2
 fi

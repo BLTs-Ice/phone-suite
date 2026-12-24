@@ -42,10 +42,21 @@ done
 
 systemctl --user daemon-reload
 systemctl --user enable --now phone-agent.service
+# After an update the replaced program would run until the next login. Leave it
+# alone during a call.
+agent=$(systemctl --user show -P MainPID phone-agent.service)
+if [[ $(readlink "/proc/$agent/exe") == *' (deleted)' ]]; then
+  call=$(jq -r '.call // "idle"' /run/cellular/status.json 2>/dev/null) || call=idle
+  if [[ $call == idle ]]; then
+    systemctl --user restart phone-agent.service
+  else
+    echo "The updated phone agent starts at your next login, or when you run setup again after the call."
+  fi
+fi
 if [[ -d /proc/device-tree/sound/baseband ]]; then
   systemctl --user enable --now phone-voice.service
   # One that still runs would play the sound of a call a second time.
-  if [[ -e /usr/lib/cellular/out/voice/d211-voice ]]; then
+  if [[ -e /usr/lib/cellular/out/voice/cellular-voice ]]; then
     systemctl --user stop phone-voice.service
   fi
 fi
@@ -83,7 +94,8 @@ if /usr/lib/phone-suite/select-shell --check; then
     echo "Desktop integration installed but not confirmed yet. Unlock or start a new session to load it."
   fi
 else
-  echo "Mobile Data is available from the bar. The installed desktop uses its own Control Center and lock screen."
+  echo "Mobile Data is not in Control Center, because Phone Suite does not know this version of Omarchy A."
+  echo "With a mouse, click the signal bars in the top bar to open it."
 fi
 [[ ${1:-} != --apps-only ]] || exit 0
 mode=${1:-auto}

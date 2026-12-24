@@ -82,6 +82,30 @@ assert not any(line.startswith("sudo ") for line in actions)
 assert not any("cellular.service" in line for line in actions)
 assert actions.count("systemctl --user enable --now phone-agent.service") == 2
 PY
+# An update replaces the program of a running agent. Setup restarts it, but not during a call.
+restarts() { grep -cFx 'systemctl --user restart phone-agent.service' /tmp/service-actions || :; }
+cp /usr/bin/sleep /tmp/agent
+/tmp/agent 90 &
+agent=$!
+echo "$agent" > /tmp/agent-pid
+touch /tmp/may-restart
+phone-suite-setup --apps-only
+[[ $(restarts) == 0 ]]
+rm /tmp/agent
+mkdir -p /run/cellular
+echo '{"call":"active"}' > /run/cellular/status.json
+phone-suite-setup --apps-only > /tmp/during-call.log
+grep -qF 'after the call' /tmp/during-call.log
+[[ $(restarts) == 0 ]]
+echo '{"call":"idle"}' > /run/cellular/status.json
+phone-suite-setup --apps-only
+[[ $(restarts) == 1 ]]
+rm /run/cellular/status.json
+phone-suite-setup --apps-only
+[[ $(restarts) == 2 ]]
+rmdir /run/cellular
+rm /tmp/may-restart /tmp/agent-pid
+kill "$agent"
 refused() {
   if phone-suite-setup --cellular >/tmp/radio.log 2>&1; then exit 1; fi
   grep -qF -- "$1" /tmp/radio.log
@@ -114,4 +138,4 @@ done
 test ! -e /etc/cellular/enabled
 python3 -I -B /probe/check-radio.py
 kill -TERM "$shell" "$wm"
-echo "Setup placed a single widget, kept the layout intact and started the modem only with all of its files."
+echo "Setup placed a single widget, kept the layout intact, replaced an updated agent outside of calls and started the modem only with all of its files."
