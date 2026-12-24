@@ -109,22 +109,31 @@ unavailable() {
 echo "Enabling mobile data, VoLTE and Wi-Fi Calling where supported. Carrier charges may apply."
 if ! systemctl is-active --quiet cellular.service; then
   # Only the packaged Intel service has this provisioning and start procedure.
-  [[ -x /usr/lib/cellular/cellulard && -f /usr/lib/systemd/system/cellular.service ]] ||
-    unavailable "Start your cellular provider first."
-  [[ -r /sys/firmware/devicetree/base/compatible ]] &&
-    grep -zFxq 'apple,d211' /sys/firmware/devicetree/base/compatible ||
-    unavailable "Automatic Intel modem startup requires a provisioned D211."
-  pci=/sys/bus/pci/devices/0000:01:00.0
-  [[ -r $pci/vendor && -r $pci/device && $(<"$pci/vendor") == 0x8086 && $(<"$pci/device") == 0x7480 ]] ||
-    unavailable "The Intel XMM7480 is unavailable. Check the running kernel."
+  unit=/usr/lib/systemd/system/cellular.service
+  [[ -x /usr/lib/cellular/cellulard && -f $unit ]] || unavailable "Start your cellular provider first."
+  # The service has a profile for each phone whose modem it can start.
+  profile=
+  while IFS= read -r board; do
+    [[ $board =~ ^apple,([a-z0-9]+)$ ]] || continue
+    file=/usr/lib/cellular/devices/${BASH_REMATCH[1]}/modem.json
+    if [[ -f $file ]]; then profile=$file; break; fi
+  done < <(tr '\0' '\n' 2>/dev/null </sys/firmware/devicetree/base/compatible)
+  [[ -n $profile ]] || unavailable "The installed cellular-intel does not support this phone's modem."
+  # Older profiles name neither address nor firmware. They are all for the XMM7480.
+  modem=$(jq -er '[.vendor, .device, .address // "0000:01:00.0", .firmware // "ice17"] | join(" ")' "$profile") ||
+    unavailable "The modem profile $profile cannot be read. Reinstall cellular-intel."
+  read -r vendor device address firmware <<<"$modem"
+  pci=/sys/bus/pci/devices/$address
+  [[ -r $pci/vendor && -r $pci/device && $(<"$pci/vendor") == "$vendor" && $(<"$pci/device") == "$device" ]] ||
+    unavailable "The Intel modem is unavailable. Check the running kernel."
   # The service takes the owner's files, or those that the installer of the
   # system has copied from iOS.
   guide=https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md
-  installed=/usr/lib/firmware/apple/ice17
   if ! sudo /usr/bin/test -s /var/lib/cellular/firmware/ios/bbticket.der; then
-    sudo /usr/bin/test -s "$installed/bbticket.der" ||
+    sudo /usr/bin/test -s "/usr/lib/firmware/apple/$firmware/bbticket.der" ||
       unavailable "This phone's modem files are missing. See $guide#modem-files"
-    grep -qF "$installed/" /usr/lib/systemd/system/cellular.service ||
+    # The unit of a service that takes them names their folder or a pattern for it.
+    grep -qF /usr/lib/firmware/apple/ "$unit" ||
       unavailable "This version of cellular-intel cannot use the installed modem files. Update it first."
   fi
   sudo /usr/bin/test -s /var/lib/cellular/activation-ticket.der ||
