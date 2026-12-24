@@ -26,6 +26,14 @@ On a provisioned D211, setup can start the installed Intel service. It needs a c
 
 Version 0.1.8 was tested on an iPhone 8 Plus with Omarchy A Edge `ac4d5bb` and the [Intel provider at 8873ba6](https://github.com/BLTs-Ice/cellular/tree/8873ba67f05cde1b6c10b25eda4718de273d76e4): a 2G call, ringtones and settings. SMS, calls over VoLTE and Wi-Fi and the Mobile Data panel were tested with `a7f40b9`, the version before it. The sources follow the provider's [app interface](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#writing-a-phone-app). Providers from [8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520) on work too, tested against a simulated modem only. The Control Center tile needs a desktop whose files this version knows. SIM controls and contact import depend on provider support. Local contacts work offline.
 
+### Update
+
+Run the same command again. The installer looks for an older version first and updates it, or installs Phone Suite if there is none. **Contacts, messages, call history, your own ringtones and settings are kept.** They are in your home directory, in `~/.local/share/contacts`, `~/.local/share/phone` and `~/.config/phone`, and neither the installer nor the package writes there.
+
+- **Single apps.** Phone Suite replaces the packages `phone`, `messages`, `contacts` and `mobile-data`. pacman asks before it removes each of them. Answer `y`. If you only press Enter, nothing changes.
+- **Apps built into `~/.local`.** They would hide the new ones. The installer moves these programs, not their data, to `~/.local/state/phone-suite/replaced-<date>`.
+- **Open windows** run the old version until you close them. The installer names them.
+
 ### Manual installation
 
 Download `phone-suite-0.1.8-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.8` from the [release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.8). In the download folder, run
@@ -157,6 +165,7 @@ tests/check-edge ../unpacked-root
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
 tests/check-installer ../unpacked-root out/device-0.1.8/phone-suite-0.1.8-1-aarch64.pkg.tar.zst
+tests/check-upgrade ../unpacked-root out/device-0.1.8/phone-suite-0.1.8-1-aarch64.pkg.tar.zst ../phone-suite-0.1.7-1-aarch64.pkg.tar.zst
 ```
 
 The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It exercises the Mobile Data popup, Control Center, lock screen indicator, paginated SIM contact reads, a simulated SIM swap and a masked unlock. A local test socket checks command order and rejects duplicate requests. The setup test uses the image's plugin registry with an in-memory bar layout and substitutes for sudo and systemctl. It checks two provider formats, locked cards, active calls and repeated setup. The installer test simulates downloads and privileged commands. It rejects truncated or corrupt archives and older versions.

@@ -1,0 +1,149 @@
+#!/bin/bash
+# Run the public installer over published older packages, with the real pacman
+# and data that the old programs wrote. Nothing outside the namespace changes.
+set -eEu -o pipefail
+if [[ ${0##*/} == check-upgrade ]]; then
+  [[ $# -ge 2 ]] || {
+    echo 'Usage: tests/check-upgrade ROOT NEW_PACKAGE [OLD_PACKAGE...]' >&2
+    echo 'Old packages are installed together first. With --local before them they go to ~/.local.' >&2
+    exit 2
+  }
+  suite=$(cd "$(dirname "$0")/.." && pwd)
+  root=$(realpath -e -- "$1") new=$(realpath -e -- "$2"); shift 2
+  [[ ! -L "$root/usr" && ! "$root/usr" -ef /usr && ! "$root/etc" -ef /etc ]]
+  way=packages; if [[ ${1:-} == --local ]]; then way=local; shift; fi
+  old=(); for file; do old+=(--ro-bind "$(realpath -e -- "$file")" "/probe/old/${file##*/}"); done
+  exec timeout -k 3 55 bwrap --unshare-all --new-session --die-with-parent --clearenv \
+    --overlay-src "$root/usr" --tmp-overlay /usr --overlay-src "$root/etc" --tmp-overlay /etc \
+    --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib \
+    --dev /dev --proc /proc --size 134217728 --tmpfs /tmp --tmpfs /run --tmpfs /var --dir /home/tablet \
+    --tmpfs /usr/share/libalpm/hooks --setenv LANG C.UTF-8 --setenv PATH /usr/bin:/bin \
+    --setenv HOME /home/tablet --setenv XDG_RUNTIME_DIR /tmp/rt --setenv QT_QPA_PLATFORM offscreen \
+    --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/run/no-system-bus \
+    --dir /probe/old "${old[@]}" --ro-bind "$suite/install.sh" /probe/install.sh \
+    --ro-bind "$new" /probe/package --ro-bind "$0" /probe/test \
+    --ro-bind "$suite/components/phone/tools/demo-bus.conf" /probe/bus.conf \
+    --ro-bind "$suite/components/contacts/tools/demo.vcf" /probe/demo.vcf \
+    --ro-bind "$0" /usr/bin/curl --ro-bind "$0" /usr/bin/sudo --ro-bind "$0" /usr/bin/systemctl \
+    --ro-bind "$0" /usr/share/omarchy/bin/omarchy-shell --chdir /home/tablet \
+    /usr/bin/dbus-run-session --config-file=/probe/bus.conf -- \
+    /usr/bin/bash /probe/test "$way"
+fi
+test -f /probe/package && test -f /probe/test && test ! -e /run/systemd
+as_root() { unshare --user --map-root-user "$@"; }
+case "$0" in
+  /usr/bin/curl)
+    while [[ $1 != -o ]]; do shift; done
+    cp /probe/package "$2"; exit ;;
+  /usr/bin/sudo) as_root "$@"; exit ;;
+  /usr/bin/systemctl)
+    echo "$*" >>/tmp/services
+    if [[ $* == *'show -P MainPID'* ]]; then echo 0; fi
+    exit 0 ;;
+  *omarchy-shell)
+    case "$*" in
+      'shell ping'|'shell rescanPlugins'|'shell putBarWidget '*) echo ok ;;
+      'phone.suite '*) echo ready ;;
+      *) exit 1 ;;
+    esac
+    exit ;;
+esac
+
+way=$1 data=$HOME/.local/share
+trap 'echo "Failed at line $LINENO" >&2; tail -n 40 /tmp/log /tmp/agent.log >&2 2>/dev/null' ERR
+mkdir -p -m 700 /tmp/rt
+mkdir -p /var/lib/pacman/local /var/log /var/cache/pacman/pkg .config/phone
+echo 9 >/var/lib/pacman/local/ALPM_DB_VERSION
+# No repositories, and no second user, which the namespace does not have.
+printf '[options]\nArchitecture = auto\nSigLevel = Optional\n' >/etc/pacman.conf
+# The image may hold the new files already. Start without them.
+bsdtar -tf /probe/package | grep '^usr/.*[^/]$' | sed 's|^|/|' | xargs -d '\n' rm -f --
+# The dependencies are in the image, but not its package database.
+for file in /probe/package /probe/old/*; do
+  [[ ! -f $file ]] || bsdtar -xOf "$file" .PKGINFO | sed -n 's/^depend = \([a-z0-9@._+-]*\).*/\1/p'
+done | sort -u | grep -vxE 'phone|messages|contacts|mobile-data' | while read -r name; do
+  mkdir "/var/lib/pacman/local/$name-99-1"
+  printf '%%NAME%%\n%s\n\n%%VERSION%%\n99-1\n\n%%ARCH%%\nany\n\n' "$name" >"/var/lib/pacman/local/$name-99-1/desc"
+  printf '%%FILES%%\n\n' >"/var/lib/pacman/local/$name-99-1/files"
+done
+
+agent() {
+  "$1" agent >>/tmp/agent.log 2>&1 &
+  local pid=$! i
+  for ((i = 0; i < 60; i++)); do
+    if calls=$(busctl --user --json=short call org.omarchy.Phone /org/omarchy/Phone org.omarchy.Phone Calls 2>/dev/null); then break; fi
+    sleep 0.1
+  done
+  kill "$pid"; wait "$pid" 2>/dev/null || :
+  [[ -n ${calls:-} ]]
+}
+look() {
+  OMARCHY_LOOK_SIZE=414x736 OMARCHY_LOOK_DELAY_MS=500 OMARCHY_LOOK_SCREENSHOT=$1 \
+    QT_QUICK_BACKEND=software timeout -k 2 9 "/usr/bin/$2" >/dev/null 2>&1
+  test -s "$1"
+}
+rows() { sqlite3 "$data/phone/phone.sqlite" 'select * from calls; select * from messages; select count(*) from parts; pragma integrity_check'; }
+
+programs=/usr/bin
+if compgen -G '/probe/old/*' >/dev/null; then
+  if [[ $way == local ]]; then
+    mkdir -p /tmp/old .local/bin "$data/systemd/user"
+    for file in /probe/old/*; do bsdtar -xf "$file" -C /tmp/old; done
+    cp /tmp/old/usr/bin/{phone,messages,contacts,phone-voice} .local/bin/
+    cp -r /tmp/old/usr/share/{applications,dbus-1} "$data/"
+    cp /tmp/old/usr/lib/systemd/user/phone-*.service "$data/systemd/user/"
+    programs=$HOME/.local/bin
+  else
+    as_root pacman -U --noconfirm /probe/old/* >/tmp/log 2>&1
+  fi
+  # The old programs create the files. The rows are made up.
+  "$programs/contacts" import /probe/demo.vcf >/dev/null
+  agent "$programs/phone"
+  sqlite3 "$data/phone/phone.sqlite" "
+    insert into calls (peer, direction, started, answered, ended) values
+      ('+12025550101', 'outgoing', 1766000000000, 1766000005000, 1766000090000),
+      ('+12025550102', 'incoming', 1766100000000, null, 1766100030000);
+    insert into messages (record, peer, direction, body, time, status, read) values
+      ('r1', '+12025550101', 'incoming', 'Günaydın 👋', 1766000100000, 'received', 1),
+      (null, '+12025550101', 'outgoing', 'On my way', 1766000200000, 'delivered', 1),
+      (null, '+12025550102', 'outgoing', 'Never sent', 1766000300000, 'failed', 1);"
+fi
+mkdir -p "$data/contacts" "$data/phone"
+echo '{"ringtone":"tiles"}' >.config/phone/settings.json
+people=$(find "$data/contacts" -type f | wc -l)
+before=
+if [[ -f $data/phone/phone.sqlite ]]; then
+  before=$(rows); [[ $before == *'Günaydın 👋'*'Never sent'*ok ]]; ((people >= 3))
+fi
+sums() { find "$data/phone" "$data/contacts" .config/phone -type f -exec sha256sum {} + | sort -k2; }
+sums >/tmp/before
+
+# Answer y as a person would. Enter alone would refuse to replace a package.
+# Not with yes: script would keep all of its output in memory.
+answers() {
+  trap '' PIPE
+  for ((i = 0; i < 60; i++)); do echo y 2>/dev/null || return 0; sleep 0.25; done
+}
+answers | script -qec 'bash -s -- --apps-only </probe/install.sh' /dev/null >/tmp/log 2>&1
+sums | diff /tmp/before - || { echo 'The installer changed user data' >&2; exit 1; }
+version=$(sed -n 's/^version=//p' /probe/install.sh)
+[[ $(pacman -Q | grep -E '^(phone|messages|contacts|mobile-data|phone-suite) ') == "phone-suite $version-1" ]]
+pacman -Qkq phone-suite
+test ! -e .local/bin/phone && test ! -e "$data/systemd/user/phone-agent.service"
+if [[ $way == local ]]; then
+  test -x .local/state/phone-suite/replaced-*/.local/bin/phone
+  grep -Fxq -- '--user disable --now phone-agent.service' /tmp/services
+fi
+if [[ -n $before ]]; then
+  agent /usr/bin/phone
+  [[ $(rows) == "$before" ]] || { echo 'The new agent changed the history' >&2; exit 1; }
+  # The new windows show the old data: they look different in an empty profile.
+  for app in contacts messages; do
+    look /tmp/with.png "$app"
+    HOME=/tmp/empty look /tmp/without.png "$app"
+    ! cmp -s /tmp/with.png /tmp/without.png || { echo "$app shows none of the data" >&2; exit 1; }
+  done
+  [[ $(find "$data/contacts" -type f | wc -l) == "$people" && $(rows) == "$before" ]]
+fi
+grep -E '^(Updating|Installing|Phone Suite .* replaces|Older)' /tmp/log | tr -d '\r'
+echo "Kept $people contact files, $(grep -c '+1202555' <<<"$before" || :) calls and texts, and the settings."
