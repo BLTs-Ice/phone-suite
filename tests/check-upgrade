@@ -53,7 +53,7 @@ case "$0" in
 esac
 
 way=$1 data=$HOME/.local/share
-trap 'echo "Failed at line $LINENO" >&2; tail -n 40 /tmp/log /tmp/agent.log >&2 2>/dev/null' ERR
+trap 'echo "Failed at line $LINENO" >&2; tail -n 40 /tmp/log /tmp/start.log /tmp/agent.log >&2 2>/dev/null' ERR
 mkdir -p -m 700 /tmp/rt
 mkdir -p /var/lib/pacman/local /var/log /var/cache/pacman/pkg .config/phone
 echo 9 >/var/lib/pacman/local/ALPM_DB_VERSION
@@ -90,7 +90,7 @@ rows() { sqlite3 "$data/phone/phone.sqlite" 'select * from calls; select * from 
 # The first start of the desktop draws the icons that are there by then.
 state=.local/state/omarchy/current links=$data/icons/hicolor/scalable/apps
 first_start() {
-  /usr/libexec/arch-ipad-first-theme >/tmp/log 2>&1
+  /usr/libexec/arch-ipad-first-theme >/tmp/start.log 2>&1
   test -s "$state/icons.revision" && test -s "$links/foot.svg"
 }
 drawn() {
