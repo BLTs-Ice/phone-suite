@@ -45,8 +45,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert f"pkgname={app}\n" in build and f"pkgver={version}\n" in build
         assert "@" not in build and "tests/check-install" in build
         assert f"-D{app.upper()}_DBUS_SOFTWARE=ON" in build
+        assert "\ninstall=$pkgname.install\n" in build
         subprocess.run(["bash", "-n", recipe / "arch/PKGBUILD"], check=True, timeout=5)
         source = root / "components" / app
+        scriptlet = f"{app}.install"
+        assert (recipe / "arch" / scriptlet).read_bytes() == (source / "packaging" / scriptlet).read_bytes()
         files = {p.relative_to(source) for p in source.rglob("*")
                  if p.is_file() and "__pycache__" not in p.parts}
         with tarfile.open(recipe / meta["file"]) as archive:

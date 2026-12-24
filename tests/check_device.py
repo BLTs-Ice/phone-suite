@@ -78,8 +78,11 @@ def check(package, image=None):
         assert elf.startswith(b"\x7fELF\x02\x01") and elf[18:20] == b"\xb7\x00", name
     for name in ("phone-agent", "phone-voice"):
         assert b"WantedBy=default.target" in files[f"usr/lib/systemd/user/{name}.service"]
-    assert b"\nIcon=/usr/share/phone/icons/phone.svg\n" in files["usr/share/applications/phone.desktop"]
-    assert files["usr/share/phone/icons/phone.svg"]
+    for app, icon in {"phone": "org.omarchy.Phone", "messages": "messages", "contacts": "contacts"}.items():
+        assert f"\nIcon={icon}\n".encode() in files[f"usr/share/applications/{app}.desktop"]
+        assert files[f"usr/share/icons/hicolor/scalable/apps/{icon}.svg"]
+        for icon_set in ("papercraft", "arcade"):
+            assert b"{{" in files[f"usr/share/omarchy/icons/{icon_set}/{icon}.svg.tpl"]
     setup = files["usr/bin/phone-suite-setup"]
     assert setup == (root / "packaging/device/phone-suite-setup").read_bytes()
     plugin = "usr/share/omarchy/shell/plugins/panels/cellular/"

@@ -36,10 +36,12 @@ required = {
     "usr/share/licenses/phone-suite/LICENSE.shell",
     "usr/share/licenses/phone-suite/LICENSE",
 }
+icons = {"phone": "org.omarchy.Phone", "messages": "messages", "contacts": "contacts"}
 for app in dbus.values():
     required.add(f"usr/share/applications/{app}.desktop")
+    required.add(f"usr/share/icons/hicolor/scalable/apps/{icons[app]}.svg")
     for icon_set in ("papercraft", "arcade"):
-        required.add(f"usr/share/omarchy/icons/{icon_set}/{app}.svg.tpl")
+        required.add(f"usr/share/omarchy/icons/{icon_set}/{icons[app]}.svg.tpl")
 
 shared = {}
 with tarfile.open(sys.argv[1]) as archive:
@@ -83,6 +85,7 @@ with tarfile.open(sys.argv[1]) as archive:
         if name.startswith("usr/share/applications/"):
             assert path.name in {f"{app}.desktop" for app in dbus.values()}, name
             text = data.decode()
+            assert f"Icon={icons[path.stem]}" in text.splitlines(), name
             for lang in locales - {"en"}:
                 assert f"Name[{lang.split('-')[0]}]=" in text, (name, lang)
         if name.startswith("usr/bin/"):

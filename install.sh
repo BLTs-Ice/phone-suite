@@ -58,11 +58,15 @@ announce() {
 # An app built from source into ~/.local hides the packaged one, and its old
 # agent would keep running. Move such programs aside, never their data.
 set_copies_aside() {
-  local data=${XDG_DATA_HOME:-$HOME/.local/share} name file target found=() units=()
+  local data=${XDG_DATA_HOME:-$HOME/.local/share} name file target icon found=() units=()
   for name in Phone Messages Contacts; do
     grep -qsF "org.omarchy.${name}App" "$HOME/.local/bin/${name,,}" || continue
     found+=("$HOME/.local/bin/${name,,}" "$data/applications/${name,,}.desktop"
             "$data/dbus-1/services/org.omarchy.${name}App.service")
+    # Its plain icon would keep the drawn one out. A link leads to that already.
+    for icon in "$data/icons/hicolor/scalable/apps"/{${name,,},"org.omarchy.$name"}.svg; do
+      [[ -L $icon ]] || found+=("$icon")
+    done
     [[ $name != Phone ]] || units=(agent voice)
   done
   ((${#found[@]})) || return 0
@@ -77,6 +81,7 @@ set_copies_aside() {
     mkdir -p "$target/$(dirname "${file#"$HOME"/}")"
     mv -- "$file" "$target/${file#"$HOME"/}"
   done
+  omarchy-theme-set-icons >/dev/null 2>&1 || :
   echo "Older programs in ~/.local would have hidden the new ones. They are now in $target."
 }
 

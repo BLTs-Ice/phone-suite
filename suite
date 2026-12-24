@@ -153,12 +153,6 @@ def stage(dest, standalone=False):
         if not (dest / "usr/bin" / name).is_file():
             raise ValueError(f"Missing executable for {name}")
     if standalone:
-        # Some icon themes map "phone" to a device rather than a dialer.
-        launcher = dest / "usr/share/applications/phone.desktop"
-        icon = "/usr/share/phone/icons/phone.svg"
-        if not (dest / icon.lstrip("/")).is_file() or "\nIcon=phone\n" not in launcher.read_text():
-            raise ValueError("Missing phone launcher or icon")
-        launcher.write_text(launcher.read_text().replace("\nIcon=phone\n", f"\nIcon={icon}\n"))
         setup = dest / "usr/bin/phone-suite-setup"
         shutil.copyfile(ROOT / "packaging/device/phone-suite-setup", setup)
         setup.chmod(0o755)
@@ -322,6 +316,7 @@ def recipes(dest):
                           description=description, requires=requires)
             recipe = re.sub(r"@([a-z0-9]+)@", lambda match: values[match[1]], template)
             (root / "arch/PKGBUILD").write_text(recipe)
+            shutil.copyfile(COMPONENTS / name / f"packaging/{name}.install", root / f"arch/{name}.install")
         for name in APPS:
             (Path(tmp) / name).rename(dest / name)
 
