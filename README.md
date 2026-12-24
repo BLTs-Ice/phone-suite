@@ -1,6 +1,6 @@
 # Phone Suite
 
-Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.7) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
+Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.8) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
 
 ## Install or update on a phone
 
@@ -22,17 +22,17 @@ The [installer](install.sh) checks the pinned SHA-256 digest, package name and v
 - **Control Center** — Swipe down from the upper right. Tap Mobile Data to turn data on or off. Hold it for network mode, VoLTE and Wi-Fi Calling. In landscape the three connection buttons share a row.
 - **Lock screen** — The signal indicator is read-only. The desktop can hide it when space beside a notch is limited.
 
-On a provisioned D211, setup can start the installed Intel service. It needs a compatible kernel, the device's own [modem files](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#modem-files), its [activation ticket](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#activation-ticket) and a ready SIM. Setup finds modem files provisioned by hand and those copied by the system's installer. The ticket has to be stored once with `sudo cellular provision FILE`. Setup never enters a PIN or PUK. If prompted, unlock the SIM in Mobile Data and rerun `phone-suite-setup`. Enabled calling preferences and actual carrier registration are reported separately. Wi-Fi Calling needs a suitable Wi-Fi connection.
+On a provisioned D211, setup can start the installed Intel service. It needs a compatible kernel, the device's own [modem files](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#modem-files), its [activation ticket](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#activation-ticket) and a ready SIM. Setup finds modem files provisioned by hand and those copied by the system's installer. The ticket has to be stored once with `sudo cellular provision FILE`. Setup never enters a PIN or PUK. If prompted, unlock the SIM in Phone's settings and rerun `phone-suite-setup`. Enabled calling preferences and actual carrier registration are reported separately. Wi-Fi Calling needs a suitable Wi-Fi connection.
 
-Version 0.1.7 was tested on Omarchy A Edge `444fc8195097` with the [Intel provider at 8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520). The installer also handles the original provider's status format. The sources here follow the provider's [app interface](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#writing-a-phone-app) at `8873ba6`. They were tested on an iPhone 8 Plus with Omarchy A Edge `ac4d5bb`: a 2G call, ringtones and settings with `8873ba6`, and SMS, calls over VoLTE and Wi-Fi and the Mobile Data panel with `a7f40b9`, the version before it. With `8989e14` they were tested against a simulated modem only. SIM controls and contact import depend on provider support. Local contacts work offline.
+Version 0.1.8 was tested on an iPhone 8 Plus with Omarchy A Edge `ac4d5bb` and the [Intel provider at 8873ba6](https://github.com/BLTs-Ice/cellular/tree/8873ba67f05cde1b6c10b25eda4718de273d76e4): a 2G call, ringtones and settings. SMS, calls over VoLTE and Wi-Fi and the Mobile Data panel were tested with `a7f40b9`, the version before it. The sources follow the provider's [app interface](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#writing-a-phone-app). Providers from [8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520) on work too, tested against a simulated modem only. The Control Center tile needs a desktop whose files this version knows. SIM controls and contact import depend on provider support. Local contacts work offline.
 
 ### Manual installation
 
-Download `phone-suite-0.1.7-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.7` from the [release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.7). In the download folder, run
+Download `phone-suite-0.1.8-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.8` from the [release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.8). In the download folder, run
 
 ```sh
-grep -F '  phone-suite-0.1.7-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.7 | sha256sum -c - &&
-sudo pacman -U ./phone-suite-0.1.7-1-aarch64.pkg.tar.zst &&
+grep -F '  phone-suite-0.1.8-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.8 | sha256sum -c - &&
+sudo pacman -U ./phone-suite-0.1.8-1-aarch64.pkg.tar.zst &&
 phone-suite-setup
 ```
 
