@@ -240,7 +240,8 @@ private slots:
         const auto fields = usage.readAll().split(' ');
         const double busy = (fields[13].toDouble() + fields[14].toDouble()) / sysconf(_SC_CLK_TCK);
         const auto pages = memory.readAll().split(' ').value(1).toInt();
-        QVERIFY(end(recorder).startsWith("saved"));
+        const QByteArray said = end(recorder);
+        QVERIFY2(said.startsWith("recording\nsaved "), said.constData());
         const double length = Recording::lengthOf(file("long.opus").toStdString());
         const auto sound = soundOf(file("long.opus"));
         qInfo("%.2f s of %.2f s, %.1f MB an hour, %.1f%% of a core, %d MB of memory, near the end far %.0f, near %.0f", length, lasted,
