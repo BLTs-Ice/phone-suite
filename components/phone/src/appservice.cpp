@@ -36,6 +36,11 @@ void AppService::ShowSim() {
     emit showRequested();
 }
 
+void AppService::ShowRecordings(const QStringList &numbers) {
+    emit recordingsRequested(numbers);
+    emit showRequested();
+}
+
 QString AppService::numberFrom(const QStringList &arguments) {
     // `phone NUMBER` or `phone tel:NUMBER` (the launcher's %u for a tel: link).
     for (const QString &argument : arguments) {

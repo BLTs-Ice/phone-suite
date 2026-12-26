@@ -21,6 +21,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
+    // How many calls with the open contact are recorded.
+    Q_PROPERTY(int recorded READ recorded NOTIFY recordedChanged)
 
 public:
     // The account the phone's own contacts are kept in.
@@ -36,6 +38,7 @@ public:
     void setFilter(const QString &filter);
     QString error() const { return m_error; }
     QString notice() const { return m_notice; }
+    int recorded() const { return m_recorded; }
 
     // A contact as the details and the editor show it: key, name, given,
     // family, phones and emails ({type, value, display}), organization,
@@ -50,6 +53,9 @@ public:
     Q_INVOKABLE bool remove(const QString &key);
     Q_INVOKABLE bool call(const QString &number);
     Q_INVOKABLE bool message(const QString &number);
+    // The open contact's phones, for recorded.
+    Q_INVOKABLE void countRecordings(const QVariantList &phones);
+    Q_INVOKABLE bool showRecordings();
     // Asks for a .vcf file and adds its contacts. filesRequested() where the
     // desktop has no file chooser: the window then shows cardFiles().
     Q_INVOKABLE void importFile();
@@ -61,11 +67,16 @@ public:
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void clearNotice();
 
+public slots:
+    // Asks Phone again.
+    void recount();
+
 signals:
     void totalChanged();
     void filterChanged();
     void errorChanged();
     void noticeChanged();
+    void recordedChanged();
     void filesRequested();
 
 private:
@@ -81,4 +92,6 @@ private:
     QString m_filter;
     QString m_error;
     QString m_notice;
+    QStringList m_numbers;
+    int m_recorded = 0;
 };

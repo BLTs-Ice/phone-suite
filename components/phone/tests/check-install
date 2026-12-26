@@ -13,6 +13,7 @@ for prefix in /usr "/opt/Local Apps"; do
   ln -s active.svg "$icons/org.omarchy.Phone.svg"
   DESTDIR="$stage" cmake --install "$build" --prefix "$prefix" >/dev/null
   test -x "$target/bin/phone"
+  [[ ! -x "$build/phone-recording" ]] || test -x "$target/bin/phone-recording"
   test -L "$icons/org.omarchy.Phone.svg"
   test ! -e "$icons/phone.svg"
   grep -Fxq themed "$icons/active.svg"

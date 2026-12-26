@@ -16,10 +16,15 @@
 #include <cmath>
 
 #include "agent.h"
+#include "callrecorder.h"
+#include "callstore.h"
+#include "contactbook.h"
 #include "modem/cellularlink.h"
 #include "modem/endpoints.h"
 #include "notifier.h"
 #include "phonenumber.h"
+#include "recordingrules.h"
+#include "settingsfile.h"
 #include "store.h"
 
 namespace {
@@ -192,6 +197,13 @@ private slots:
     void glyphsAreTheShellFontsEnvelopeAndHandsets();
     void ringtonesAreLoudAndEndQuietly();
     void ringerPlaysTheChosenTone();
+    void recordingRulesChooseCalls();
+    void ruleRecordsAnsweredCalls();
+    void askedRecordingWaitsForTheAnswer();
+    void heldCallPausesItsRecording();
+    void failedRecordingsAreExplained();
+    void interruptedRecordingsAreCompleted();
+    void recordingsAreCountedAndDeleted();
 
 private:
     struct Rig {
@@ -203,6 +215,15 @@ private:
         FakeNotifier notifier;
         FakeRinger ringer;
         std::unique_ptr<Agent> agent;
+        std::unique_ptr<CallRecorder> recorder;
+        std::shared_ptr<int> awake = std::make_shared<int>(0);
+        bool covered = false; // by the recording rule
+        QString recordings() const { return dir.filePath("recordings"); }
+        // What the recorder was told.
+        QStringList told() const {
+            QFile file(dir.filePath("told"));
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts) : QStringList();
+        }
         // Whether the phone window shows when asked, and how often it was.
         bool windowShows = true;
         int windowAsked = 0;
@@ -239,6 +260,28 @@ private:
             done(rig->windowShows);
         });
         return r;
+    }
+    // With a recorder that writes no sound: it notes what it is told, and
+    // answers with `last` when it is stopped, or at once if `early`.
+    std::unique_ptr<Rig> recordingRig(const QByteArray &last = "saved 4.0", bool early = false) {
+        auto r = rig();
+        const QString program = r->dir.filePath("phone-recording");
+        QFile file(program);
+        if (file.open(QIODevice::WriteOnly))
+            file.write("#!/bin/bash\nif [[ $1 == length ]]; then cat \"$2\"; exit; fi\n"
+                       "echo 7.5 > \"$2\"; echo recording\n"
+                       + QByteArray(early ? "" : "while read -r line; do echo \"$line\" >> \"${0%/*}/told\"; done\n")
+                       + "echo '" + last + "'\n");
+        file.close();
+        file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        r->recorder = std::make_unique<CallRecorder>(r->store.get(), r->recordings(), program);
+        r->recorder->setKeepAwake([awake = r->awake] { return awake; });
+        r->agent->setRecorder(r->recorder.get(), [rig = r.get()](const QString &) { return rig->covered; });
+        return r;
+    }
+    static QString recordingState(const Rig &r) {
+        const auto state = QJsonDocument::fromJson(r.agent->RecordingState().toUtf8()).object();
+        return state["calls"].toArray().at(0).toObject()["state"].toString();
     }
     static void started(Rig &r) {
         r.agent->start();
@@ -1047,6 +1090,200 @@ void AgentTests::ringerPlaysTheChosenTone() {
     // Nor one that is gone.
     QVERIFY(tones.remove("own:empty.mp3"));
     QCOMPARE(tones.current(), Ringtones::standard());
+}
+
+void AgentTests::recordingRulesChooseCalls() {
+    QTemporaryDir dir;
+    ContactBook book(dir.filePath("contacts"));
+    Contact ada, grace;
+    ada.name = "Ada";
+    ada.phones = {{"cell", "+1 202 555 0101"}, {"work", "+1 202 555 0102"}};
+    grace.name = "Grace";
+    grace.phones = {{"cell", "+12025550103"}};
+    QVERIFY(book.save("local", ada) && book.save("local", grace));
+    book.reload();
+    const QString settings = dir.filePath("phone/settings.json");
+    const auto covered = [&] {
+        const auto rules = RecordingRules::load(settings);
+        QString who;
+        for (const char *number : {"+12025550101", "+12025550102", "+12025550103", "+12025550109", ""})
+            who += rules.covers(number, book) ? 'y' : 'n';
+        return who;
+    };
+    QCOMPARE(covered(), QString("nnnnn")); // off without a file
+    QVERIFY(SettingsFile::write(settings, "ringtone", "marimba"));
+    RecordingRules rules;
+    rules.mode = RecordingRules::All;
+    QVERIFY(rules.save(settings));
+    QCOMPARE(covered(), QString("yyyyy"));
+    // Every number of a chosen person. The two lists are separate.
+    rules.mode = RecordingRules::Only;
+    rules.only.keys = QStringList{"local/" + ada.uid};
+    rules.except.keys = QStringList{"local/" + grace.uid};
+    QVERIFY(rules.save(settings));
+    QCOMPARE(covered(), QString("yynnn"));
+    rules.only.unknown = true;
+    QVERIFY(rules.save(settings));
+    QCOMPARE(covered(), QString("yynyy"));
+    rules.mode = RecordingRules::Except;
+    QVERIFY(rules.save(settings));
+    QCOMPARE(covered(), QString("yynyy"));
+    rules.except.unknown = true;
+    QVERIFY(rules.save(settings));
+    QCOMPARE(covered(), QString("yynnn"));
+    QCOMPARE(SettingsFile::read(settings)["ringtone"].toString(), QString("marimba"));
+    // Something else in the file never turns recording on.
+    QVERIFY(SettingsFile::write(settings, "recording", "all"));
+    QCOMPARE(covered(), QString("nnnnn"));
+}
+
+void AgentTests::ruleRecordsAnsweredCalls() {
+    auto r = recordingRig();
+    started(*r);
+    r->covered = true;
+    QSignalSpy recordings(r->agent.get(), &Agent::RecordingsChanged);
+    r->service->emitEvent(call(1, "incoming", "incoming"));
+    QTRY_COMPARE(recordingState(*r), QString("armed"));
+    QCOMPARE(r->store->count("recordings"), 0);
+    // It is decided when the call comes in.
+    r->covered = false;
+    r->service->emitEvent(call(1, "incoming", "active"));
+    QTRY_COMPARE(recordingState(*r), QString("recording"));
+    QCOMPARE(r->awake.use_count(), 3);
+    QCOMPARE(QFile::permissions(r->recordings()) & (QFile::ReadGroup | QFile::ReadOther | QFile::ExeOther), QFile::Permissions());
+    QCOMPARE(CallStore(r->store->path()).recordings().size(), 0); // not before it is complete
+    r->service->emitEvent(call(1, "incoming", "ended"));
+    QTRY_COMPARE(recordings.size(), 1);
+    QCOMPARE(r->awake.use_count(), 2);
+    QCOMPARE(r->told(), QStringList{"stop"});
+    const auto rows = CallStore(r->store->path()).recordings();
+    QCOMPARE(rows.size(), 1);
+    QCOMPARE(rows[0]["peer"].toString(), Number);
+    QCOMPARE(rows[0]["direction"].toString(), QString("incoming"));
+    QCOMPARE(rows[0]["seconds"].toDouble(), 4.);
+    QVERIFY(QFile::exists(rows[0]["path"].toString()));
+    QVERIFY(!rows[0]["path"].toString().contains("555"));
+    QVERIFY(r->notifier.shown.isEmpty());
+    // A call that nobody answers is not recorded.
+    r->covered = true;
+    r->service->emitEvent(call(1, "incoming", "incoming"));
+    r->service->emitEvent(call(1, "incoming", "ended"));
+    QTRY_COMPARE(r->store->count("calls"), 2);
+    QTest::qWait(50);
+    QCOMPARE(r->store->count("recordings"), 1);
+}
+
+void AgentTests::askedRecordingWaitsForTheAnswer() {
+    auto r = recordingRig();
+    started(*r);
+    r->agent->SetRecording(1, true); // no such call
+    r->service->emitEvent(call(1, "outgoing", "dialing"));
+    QTRY_VERIFY(r->agent->Calls() != "[]");
+    QCOMPARE(recordingState(*r), QString());
+    r->agent->SetRecording(1, true);
+    QCOMPARE(recordingState(*r), QString("armed"));
+    r->service->emitEvent(call(1, "outgoing", "alerting"));
+    r->service->emitEvent(call(1, "outgoing", "active"));
+    QTRY_COMPARE(recordingState(*r), QString("recording"));
+    // Stopped and started again: two recordings of one call.
+    r->agent->SetRecording(1, false);
+    QCOMPARE(recordingState(*r), QString());
+    r->agent->SetRecording(1, true);
+    QTRY_COMPARE(recordingState(*r), QString("recording"));
+    r->service->emitEvent(call(1, "outgoing", "ended"));
+    QTRY_COMPARE(CallStore(r->store->path()).recordings().size(), 2);
+    QCOMPARE(CallStore(r->store->path()).recents().first()["recorded"].toInt(), 2);
+    // The user can also turn off what the rule turned on.
+    r->covered = true;
+    r->service->emitEvent(call(2, "outgoing", "dialing"));
+    QTRY_COMPARE(recordingState(*r), QString("armed"));
+    r->agent->SetRecording(2, false);
+    r->service->emitEvent(call(2, "outgoing", "active"));
+    r->service->emitEvent(call(2, "outgoing", "ended"));
+    QTRY_COMPARE(r->agent->Calls(), QString("[]"));
+    QCOMPARE(r->store->count("recordings"), 2);
+}
+
+void AgentTests::heldCallPausesItsRecording() {
+    auto r = recordingRig();
+    started(*r);
+    r->covered = true;
+    r->service->emitEvent(call(1, "outgoing", "active"));
+    QTRY_COMPARE(recordingState(*r), QString("recording"));
+    r->service->emitEvent(call(1, "outgoing", "held"));
+    QTRY_COMPARE(recordingState(*r), QString("paused"));
+    const double seconds = r->recorder->seconds(1);
+    QTest::qWait(60);
+    QCOMPARE(r->recorder->seconds(1), seconds);
+    r->service->emitEvent(call(1, "outgoing", "active"));
+    QTRY_COMPARE(recordingState(*r), QString("recording"));
+    r->service->emitEvent(call(1, "outgoing", "ended"));
+    QTRY_COMPARE(r->told(), QStringList({"pause", "resume", "stop"}));
+}
+
+void AgentTests::failedRecordingsAreExplained() {
+    struct Case { const char *last; bool early; int notices, kept; };
+    for (const auto &c : {Case{"failed full", true, 1, 0}, Case{"saved 9.0 full", true, 1, 1}, Case{"", true, 1, 1},
+                          Case{"failed silent", false, 0, 0}, Case{"failed file", false, 1, 0}}) {
+        auto r = recordingRig(c.last, c.early);
+        started(*r);
+        r->covered = true;
+        r->service->emitEvent(call(1, "outgoing", "active"));
+        if (c.early) {
+            QTRY_COMPARE(r->notifier.shown.size(), c.notices);
+            QCOMPARE(recordingState(*r), QString()); // the button shows it too
+        } else {
+            QTRY_COMPARE(recordingState(*r), QString("recording"));
+        }
+        r->service->emitEvent(call(1, "outgoing", "ended"));
+        QTRY_COMPARE(r->agent->Calls(), QString("[]"));
+        QTRY_COMPARE(CallStore(r->store->path()).recordings().size(), c.kept);
+        QTRY_COMPARE(r->store->count("recordings"), c.kept);
+        QCOMPARE(QDir(r->recordings()).entryList(QDir::Files).size(), c.kept);
+        QTRY_COMPARE(r->notifier.shown.size(), c.notices);
+    }
+    // Without the program there is no button, and no rule either.
+    auto r = rig();
+    CallRecorder none(r->store.get(), r->recordings(), r->dir.filePath("missing"));
+    r->agent->setRecorder(&none, [](const QString &) { return true; });
+    started(*r);
+    r->service->emitEvent(call(1, "outgoing", "active"));
+    QTRY_VERIFY(r->agent->Calls() != "[]");
+    r->agent->SetRecording(1, true);
+    QCOMPARE(r->agent->RecordingState(), QString("{\"available\":false,\"calls\":[]}"));
+    QVERIFY(r->notifier.shown.isEmpty());
+}
+
+void AgentTests::interruptedRecordingsAreCompleted() {
+    auto r = recordingRig();
+    const auto now = QDateTime::currentDateTimeUtc();
+    const auto row = r->store->callStarted(Number, "incoming", now);
+    QVERIFY(r->store->addRecording(row, "kept.opus", now) && r->store->addRecording(row, "gone.opus", now));
+    QDir().mkpath(r->recordings());
+    QFile kept(r->recordings() + "/kept.opus");
+    QVERIFY(kept.open(QIODevice::WriteOnly) && kept.write("7.5\n") > 0);
+    kept.close();
+    r->recorder->repair();
+    QTRY_COMPARE(r->store->count("recordings"), 1);
+    QTRY_COMPARE(CallStore(r->store->path()).recordings().size(), 1);
+    QCOMPARE(CallStore(r->store->path()).recordings()[0]["seconds"].toDouble(), 7.5);
+}
+
+void AgentTests::recordingsAreCountedAndDeleted() {
+    auto r = recordingRig();
+    started(*r);
+    r->covered = true;
+    r->service->emitEvent(call(1, "outgoing", "active"));
+    QTRY_COMPARE(recordingState(*r), QString("recording"));
+    QVERIFY(!r->agent->DeleteRecording(1)); // still being written
+    r->service->emitEvent(call(1, "outgoing", "ended"));
+    QTRY_COMPARE(r->agent->RecordingCount({"+1 555 0100"}), 1);
+    QCOMPARE(r->agent->RecordingCount({"+15550199"}), 0);
+    QVERIFY(r->agent->DeleteRecording(1));
+    QVERIFY(!r->agent->DeleteRecording(1));
+    QCOMPARE(r->agent->RecordingCount({Number}), 0);
+    QVERIFY(QDir(r->recordings()).isEmpty());
+    QCOMPARE(r->store->count("calls"), 1); // the log keeps the call
 }
 
 QTEST_GUILESS_MAIN(AgentTests)

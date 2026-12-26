@@ -1,0 +1,406 @@
+// Records synthetic calls. The call's own streams are the ones the cellular
+// service uses. Run through tests/with-sound.
+#include "soundfile.h"
+#include "streams.h"
+
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QPointer>
+#include <QProcess>
+#include <QTest>
+#include <cmath>
+#include <memory>
+#include <unistd.h>
+
+namespace {
+constexpr int Far = 500, Near = 950, Music = 1700;
+
+// One tone, played to a device by another program.
+class Tone {
+public:
+    Tone(const char *device, int hz) : m_hz(hz) {
+        m_player.start("pacat", {"-p", "-d", device, "--channels=1", "--rate=16000", "--format=s16le",
+                                 "--latency-msec=40", "--raw"});
+        m_player.waitForStarted(2000);
+    }
+    ~Tone() {
+        m_player.kill();
+        m_player.waitForFinished(1000);
+    }
+    void feed() {
+        while (m_player.bytesToWrite() < 2560) {
+            int16_t samples[320];
+            for (auto &sample : samples)
+                sample = int16_t(3500 * std::sin(2 * M_PI * (m_at++) * m_hz / 16000));
+            m_player.write(reinterpret_cast<const char *>(samples), sizeof samples);
+        }
+        m_player.waitForBytesWritten(0);
+    }
+
+private:
+    QProcess m_player;
+    int m_hz;
+    qint64 m_at = 0;
+};
+
+// How strong this tone is from one second to another.
+double level(const std::vector<int16_t> &sound, int hz, double from, double to) {
+    const size_t begin = size_t(from * 16000), end = std::min(sound.size(), size_t(to * 16000));
+    double real = 0., imaginary = 0.;
+    for (size_t i = begin; i < end; ++i) {
+        real += sound[i] * std::cos(2 * M_PI * i * hz / 16000);
+        imaginary += sound[i] * std::sin(2 * M_PI * i * hz / 16000);
+    }
+    return end > begin ? 2 * std::hypot(real, imaginary) / double(end - begin) : 0.;
+}
+
+std::vector<int16_t> soundOf(const QString &path) {
+    SF_INFO info{};
+    SNDFILE *file = sf_open(path.toUtf8().constData(), SFM_READ, &info);
+    if (!file)
+        return {};
+    // Opus files play at 48 kHz, whatever went in.
+    std::vector<int16_t> all(size_t(info.frames)), sound;
+    all.resize(size_t(sf_read_short(file, all.data(), info.frames)));
+    sf_close(file);
+    for (size_t i = 0; i < all.size(); i += size_t(info.samplerate / 16000))
+        sound.push_back(all[i]);
+    return sound;
+}
+} // namespace
+
+class RecordingTests : public QObject {
+    Q_OBJECT
+
+    QString file(const char *name) const { return qEnvironmentVariable("PHONE_TEST_DIR") + '/' + name; }
+
+    std::unique_ptr<Tone> m_voice, m_music;
+    std::unique_ptr<Voice::Streams> m_call;
+    Voice::Mode m_mode;
+    qint64 m_heard = 0;
+    bool m_ended = false;
+
+    void writeTone(const QString &path, int seconds) {
+        std::vector<int16_t> samples(size_t(seconds * 16000));
+        for (size_t i = 0; i < samples.size(); ++i)
+            samples[i] = int16_t(8000 * std::sin(2 * M_PI * double(i) * Far / 16000));
+        Recording::Writer writer;
+        QVERIFY(writer.open(path.toStdString()) && writer.write(samples) && writer.close());
+    }
+
+    void connectCall() {
+        m_call = std::make_unique<Voice::Streams>(16000, 256, m_mode, "Phone IMS");
+        QVERIFY(m_call->start());
+    }
+
+    // Lets the call go on for so many milliseconds.
+    void talk(int ms) {
+        QElapsedTimer clock;
+        clock.start();
+        qint64 fed = 0;
+        while (clock.elapsed() < ms) {
+            for (auto *tone : {m_voice.get(), m_music.get()})
+                if (tone)
+                    tone->feed();
+            if (m_call) {
+                for (; fed < clock.elapsed() * 16; ++fed)
+                    m_call->path.listen(int16_t(1950 * std::sin(2 * M_PI * (m_heard++) * Far / 16000)));
+                QVERIFY(m_call->service() && m_call->write());
+                m_call->path.speech.clear();
+            }
+            QTest::qWait(4);
+        }
+    }
+
+    void begin(QProcess &recorder, const QString &path) {
+        recorder.start(PHONE_RECORDING, {"record", path});
+        QVERIFY(recorder.waitForStarted(2000));
+    }
+
+    QByteArray end(QProcess &recorder) {
+        recorder.write("stop\n");
+        recorder.waitForFinished(4000);
+        return recorder.readAllStandardOutput();
+    }
+
+private slots:
+    void initTestCase() {
+        QVERIFY2(qEnvironmentVariable("PULSE_SERVER").startsWith("unix:/tmp/"), "run this through tests/with-sound");
+        m_voice = std::make_unique<Tone>("synthetic_input", Near);
+    }
+
+    void init() {
+        m_mode = {};
+        connectCall();
+        talk(700);
+    }
+
+    void cleanup() {
+        m_call.reset();
+        m_music.reset();
+    }
+
+    void bothSidesAndNothingElse() {
+        m_music = std::make_unique<Tone>("alsa_output.platform-sound.HiFi__Speaker__sink", Music);
+        talk(400);
+        QProcess recorder;
+        begin(recorder, file("both.opus"));
+        talk(3500);
+        const QByteArray said = end(recorder);
+        QVERIFY2(said.startsWith("recording\nsaved 3."), said.constData());
+        const auto sound = soundOf(file("both.opus"));
+        qInfo("%.2f s, far %.0f, near %.0f, music %.0f, %lld bytes", sound.size() / 16000., level(sound, Far, 1, 3),
+              level(sound, Near, 1, 3), level(sound, Music, 1, 3), QFile(file("both.opus")).size());
+        QVERIFY(level(sound, Far, 1, 3) > 2000);
+        QVERIFY(level(sound, Near, 1, 3) > 2000);
+        QVERIFY(level(sound, Music, 1, 3) < 60);
+        QCOMPARE(QFile::permissions(file("both.opus")) & 0x0077, QFile::Permissions());
+    }
+
+    void aMutedMicrophoneIsNotRecorded() {
+        QProcess recorder;
+        begin(recorder, file("muted.opus"));
+        talk(2000);
+        // What Streams does for the Mute button.
+        Voice::Mode muted{true, false};
+        m_mode = muted;
+        m_call.reset();
+        connectCall();
+        talk(2500);
+        const QByteArray said = end(recorder);
+        QVERIFY2(said.contains("saved"), said.constData());
+        const auto sound = soundOf(file("muted.opus"));
+        qInfo("near before %.0f, after %.0f, far after %.0f", level(sound, Near, .8, 1.6), level(sound, Near, 2.2, 4),
+              level(sound, Far, 3, 4));
+        QVERIFY(level(sound, Near, .8, 1.6) > 2000);
+        QVERIFY(level(sound, Near, 2.2, 4) < 60);
+        QVERIFY(level(sound, Far, 3, 4) > 2000);
+    }
+
+    void aCallThatMovesToAnotherNetworkGoesOn() {
+        QProcess recorder;
+        begin(recorder, file("moved.opus"));
+        talk(1500);
+        m_call.reset();
+        talk(800);
+        connectCall();
+        talk(2200);
+        const QByteArray said = end(recorder);
+        QVERIFY2(said.contains("saved 4."), said.constData());
+        const auto sound = soundOf(file("moved.opus"));
+        qInfo("far %.0f, gap %.0f, far %.0f", level(sound, Far, .7, 1.3), level(sound, Far, 1.8, 2.2), level(sound, Far, 3.2, 4.2));
+        QVERIFY(level(sound, Far, .7, 1.3) > 2000);
+        QVERIFY(level(sound, Far, 1.8, 2.2) < 60);
+        QVERIFY(level(sound, Far, 3.2, 4.2) > 2000);
+        QVERIFY(level(sound, Near, 3.2, 4.2) > 2000);
+    }
+
+    void withoutACallThereIsNoFile() {
+        m_call.reset();
+        QProcess recorder;
+        begin(recorder, file("none.opus"));
+        talk(900);
+        QCOMPARE(end(recorder), QByteArray("failed silent\n"));
+        QVERIFY(!QFile::exists(file("none.opus")));
+    }
+
+    void aPausedRecordingLeavesTheTimeOut() {
+        QProcess recorder;
+        begin(recorder, file("held.opus"));
+        talk(1500);
+        recorder.write("pause\n");
+        talk(1500);
+        recorder.write("resume\n");
+        talk(1500);
+        const QByteArray said = end(recorder);
+        const double seconds = Recording::lengthOf(file("held.opus").toStdString());
+        qInfo("%.2f s", seconds);
+        QVERIFY2(seconds > 2.7 && seconds < 3.4, said.constData());
+        QVERIFY(level(soundOf(file("held.opus")), Far, 2.2, 2.9) > 2000);
+    }
+
+    // PHONE_TEST_LONG is its length in seconds.
+    void aLongCallKeepsItsLength() {
+        const int seconds = qEnvironmentVariableIntValue("PHONE_TEST_LONG");
+        if (!seconds)
+            QSKIP("PHONE_TEST_LONG is not set");
+        QProcess recorder;
+        begin(recorder, file("long.opus"));
+        QElapsedTimer clock;
+        clock.start();
+        talk(seconds * 1000);
+        const double lasted = clock.elapsed() / 1000.;
+        QFile usage(QString("/proc/%1/stat").arg(recorder.processId())), memory(QString("/proc/%1/statm").arg(recorder.processId()));
+        QVERIFY(usage.open(QIODevice::ReadOnly) && memory.open(QIODevice::ReadOnly));
+        const auto fields = usage.readAll().split(' ');
+        const double busy = (fields[13].toDouble() + fields[14].toDouble()) / sysconf(_SC_CLK_TCK);
+        const auto pages = memory.readAll().split(' ').value(1).toInt();
+        QVERIFY(end(recorder).startsWith("saved"));
+        const double length = Recording::lengthOf(file("long.opus").toStdString());
+        const auto sound = soundOf(file("long.opus"));
+        qInfo("%.2f s of %.2f s, %.1f MB an hour, %.1f%% of a core, %d MB of memory, near the end far %.0f, near %.0f", length, lasted,
+              QFile(file("long.opus")).size() / length * 3600 / 1e6, busy / lasted * 100, pages * 4 / 1024,
+              level(sound, Far, length - 3, length - 2), level(sound, Near, length - 3, length - 2));
+        QVERIFY(std::abs(length - lasted) < .5);
+    }
+
+    void aKilledRecorderLeavesWhatItHad() {
+        QProcess recorder;
+        begin(recorder, file("killed.opus"));
+        talk(4500);
+        recorder.kill();
+        recorder.waitForFinished(1000);
+        const double seconds = Recording::lengthOf(file("killed.opus").toStdString());
+        qInfo("%.1f of 4.5 s left", seconds);
+        QVERIFY(seconds > 2.4);
+    }
+
+    void playsFasterAtTheSamePitch() {
+        m_call.reset();
+        const QString path = file("tone.opus");
+        writeTone(path, 6);
+        QProcess listener;
+        listener.start("parec", {"-d", "alsa_output.platform-sound.HiFi__Speaker__sink.monitor", "--channels=1",
+                                 "--rate=16000", "--format=s16le", "--latency-msec=40", "--raw"});
+        QVERIFY(listener.waitForStarted(2000));
+        QProcess player;
+        player.start(PHONE_RECORDING, {"play", path});
+        QVERIFY(player.waitForStarted(2000));
+        QTest::qWait(1200);
+        player.write("speed 2\n");
+        QElapsedTimer clock;
+        clock.start();
+        QByteArray said;
+        while (!said.contains("end\n") && clock.elapsed() < 6000) {
+            player.waitForReadyRead(100);
+            said += player.readAllStandardOutput();
+            listener.waitForReadyRead(0);
+        }
+        const auto rest = clock.elapsed();
+        listener.kill();
+        listener.waitForFinished(1000);
+        const QByteArray raw = listener.readAllStandardOutput();
+        const auto *samples = reinterpret_cast<const int16_t *>(raw.constData());
+        const std::vector<int16_t> heard(samples, samples + raw.size() / 2);
+        const double end = heard.size() / 16000.;
+        qInfo("the rest took %lld ms, %d Hz: %.0f then %.0f, an octave up: %.0f", rest, Far, level(heard, Far, .5, 1),
+              level(heard, Far, end - 1.6, end - .6), level(heard, 2 * Far, end - 1.6, end - .6));
+        QVERIFY2(said.startsWith("length 6.0\n"), said.constData());
+        QVERIFY(rest > 1900 && rest < 3400);
+        QVERIFY(level(heard, Far, .5, 1) > 2000);
+        QVERIFY(level(heard, Far, end - 1.6, end - .6) > 2000);
+        QVERIFY(level(heard, 2 * Far, end - 1.6, end - .6) < 200);
+    }
+
+    void playerSeeksPausesAndPlaysAgain() {
+        m_call.reset();
+        const QString path = file("seek.opus");
+        writeTone(path, 5);
+        QProcess player;
+        player.start(PHONE_RECORDING, {"play", path});
+        const auto at = [&](int ms) {
+            QByteArray said;
+            for (QElapsedTimer clock; !clock.isValid() || clock.elapsed() < ms;) {
+                if (!clock.isValid())
+                    clock.start();
+                player.waitForReadyRead(20);
+                said += player.readAllStandardOutput();
+            }
+            m_ended = said.contains("end\n");
+            const auto last = said.lastIndexOf("at ");
+            return last < 0 ? -1. : said.mid(last + 3).split('\n').first().toDouble();
+        };
+        const double played = at(1500);
+        player.write("pause\n");
+        const double paused = at(500), later = at(500);
+        player.write("seek 4\n");
+        const double sought = at(400);
+        player.write("resume\n");
+        at(1500);
+        const bool ended = m_ended;
+        player.write("seek 1\n");
+        const double again = at(600);
+        qInfo("%.2f, paused %.2f and %.2f, sought %.2f, again %.2f", played, paused, later, sought, again);
+        QVERIFY(played > .9 && played < 1.6);
+        QVERIFY(std::abs(later - paused) < .05);
+        QVERIFY(std::abs(sought - 4) < .1);
+        QVERIFY(ended);
+        QVERIFY(again > 1.1 && again < 1.7);
+        player.closeWriteChannel();
+        QVERIFY(player.waitForFinished(1000));
+    }
+
+    // The whole way, with a service that only says how the call goes.
+    void theAgentRecordsAndFinishesAfterACrash() {
+        QLocalServer service;
+        QVERIFY(service.listen(file("service.sock")));
+        QPointer<QLocalSocket> events;
+        connect(&service, &QLocalServer::newConnection, this, [&] {
+            auto *wire = service.nextPendingConnection();
+            connect(wire, &QLocalSocket::readyRead, this, [&events, wire] {
+                const bool subscribed = wire->readLine().trimmed() == "events";
+                wire->write(subscribed ? "ok\n" : "error: Unknown command\n");
+                if (subscribed)
+                    events = wire;
+                else
+                    wire->disconnectFromServer();
+            });
+        });
+        const auto say = [&](const char *state) {
+            events->write(QByteArray(R"({"event":"call","id":1,"direction":"outgoing","number":"+12025550101","state":")") + state + "\"}\n");
+            events->flush();
+        };
+        const auto ask = [](const char *method, const QVariantList &arguments = {}) {
+            auto call = QDBusMessage::createMethodCall("org.omarchy.Phone", "/org/omarchy/Phone", "org.omarchy.Phone", method);
+            call.setArguments(arguments);
+            return QDBusConnection::sessionBus().call(call, QDBus::BlockWithGui, 1000).arguments().value(0);
+        };
+        const auto count = [&] { return ask("RecordingCount", {QStringList{"+12025550101"}}).toInt(); };
+        QVERIFY(QDir().mkpath(qEnvironmentVariable("XDG_CONFIG_HOME") + "/phone"));
+        QFile settings(qEnvironmentVariable("XDG_CONFIG_HOME") + "/phone/settings.json");
+        QVERIFY(settings.open(QIODevice::WriteOnly) && settings.write(R"({"recording":{"automatic":"all"}})") > 0);
+        settings.close();
+        qputenv("PHONE_CELLULAR_SOCKET", service.fullServerName().toUtf8());
+
+        auto agent = std::make_unique<QProcess>();
+        agent->setProcessChannelMode(QProcess::ForwardedChannels);
+        agent->start(PHONE_PROGRAM, {"agent"});
+        QTRY_VERIFY(events);
+        say("dialing");
+        QTRY_VERIFY(ask("RecordingState").toString().contains("armed"));
+        say("active");
+        talk(2500);
+        QVERIFY(ask("RecordingState").toString().contains("\"recording\""));
+        say("ended");
+        QTRY_COMPARE(count(), 1);
+        const QDir directory(qEnvironmentVariable("XDG_DATA_HOME") + "/phone/recordings");
+        QCOMPARE(directory.entryList(QDir::Files).size(), 1);
+        const auto sound = soundOf(directory.filePath(directory.entryList(QDir::Files)[0]));
+        const double seconds = sound.size() / 16000.;
+        qInfo("%.1f s, far %.0f, near %.0f", seconds, level(sound, Far, .5, 1.5), level(sound, Near, .5, 1.5));
+        QVERIFY(seconds > 2 && seconds < 3.2);
+        QVERIFY(level(sound, Far, .5, 1.5) > 2000 && level(sound, Near, .5, 1.5) > 2000);
+
+        // An agent that dies leaves a recording that the next one completes.
+        say("active");
+        talk(2000);
+        QCOMPARE(directory.entryList(QDir::Files).size(), 2);
+        agent->kill();
+        QVERIFY(agent->waitForFinished(2000));
+        events = nullptr;
+        agent->start(PHONE_PROGRAM, {"agent"});
+        QTRY_VERIFY(events);
+        QTRY_COMPARE(count(), 2);
+        QCOMPARE(directory.entryList(QDir::Files).size(), 2);
+        agent->terminate();
+        QVERIFY(agent->waitForFinished(2000));
+    }
+};
+
+QTEST_GUILESS_MAIN(RecordingTests)
+#include "recording_tests.moc"

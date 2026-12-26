@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+# Records and plays synthetic calls. Every test gets a sound server of its own,
+# so they run side by side. Needs pipewire, pipewire-pulse, wireplumber, pactl
+# and pacat. Not part of ctest, because a container rarely allows it.
+top=$(cd "$(dirname "$0")/.." && pwd)
+program=${1:-"$top/build/recording_tests"}
+logs=$(mktemp -d)
+trap 'rm -rf -- "$logs"' EXIT
+declare -A running
+while read -r name; do
+    "$top/tests/with-sound" "$program" "${name%()}" >"$logs/$name" 2>&1 & running[$name]=$!
+done < <("$program" -functions)
+failed=0
+for name in "${!running[@]}"; do
+    if wait "${running[$name]}"; then
+        grep -E '^QINFO' "$logs/$name" || true
+        echo "ok      $name"
+    else
+        failed=1
+        echo "FAILED  $name"
+        grep -vE 'mod[.-]rt|internal-comp' "$logs/$name" | tail -n 25
+    fi
+done
+exit "$failed"

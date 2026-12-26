@@ -30,6 +30,7 @@ ApplicationWindow {
     // The contact shown or edited ("" in the editor: a new one).
     property string currentKey: ""
     property var current: ({})
+    onCurrentChanged: backend.countRecordings(current.phones || [])
     readonly property bool typing: search.activeFocus || editor.typing || editor.pickingPhoto || win.importing
     readonly property bool importing: simImport.visible || cardFiles.visible
     property string editNotice: ""
@@ -312,6 +313,8 @@ ApplicationWindow {
                     emailKinds: win.emailKinds
                     onBack: win.back()
                     onEdit: win.startEdit()
+                    recordingCount: backend.recorded
+                    onShowRecordings: backend.showRecordings()
                 }
 
                 ContactEditor {

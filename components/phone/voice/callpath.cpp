@@ -107,6 +107,10 @@ void CallPath::render(int16_t *stereo) {
         sample = int16_t(std::round(sample + (toSpeaker(sample) - sample) * speakerMix));
     }
     playbackFrame(stereo, sample, speaker());
+    reference(sample);
+}
+
+void CallPath::reference(int16_t sample) {
     if (echo)
         echo->reference(sample);
 }

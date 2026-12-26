@@ -17,8 +17,10 @@ ItemDelegate {
     required property int seconds
     required property real unit
     required property bool known
+    required property int recorded
 
     signal addContact()
+    signal openRecordings()
     property string when: ""
     property string duration: ""
 
@@ -65,12 +67,25 @@ ItemDelegate {
             }
         }
         Label {
-            Layout.rightMargin: row.known || row.peer === "" ? 20 * row.unit : 0
+            Layout.rightMargin: addButton.visible || recordingButton.visible ? 0 : 20 * row.unit
             text: row.when
             color: Qt.alpha(theme.foreground, 0.65)
             font.pixelSize: Math.round(14 * row.unit)
         }
         GlyphButton {
+            id: recordingButton
+            objectName: "openRecordings"
+            visible: row.recorded > 0
+            Layout.leftMargin: -8 * row.unit
+            Layout.rightMargin: addButton.visible ? -16 * row.unit : 8 * row.unit
+            Accessible.name: qsTr("Recordings")
+            unit: row.unit
+            glyph: "\u{F040D}" // md-play_circle_outline
+            glyphColor: theme.accent
+            onClicked: row.openRecordings()
+        }
+        GlyphButton {
+            id: addButton
             objectName: "addContact"
             visible: !row.known && row.peer !== ""
             Layout.rightMargin: 8 * row.unit

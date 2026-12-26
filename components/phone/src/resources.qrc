@@ -19,6 +19,13 @@
         <file alias="RingtonePage.qml">RingtonePage.qml</file>
         <file alias="SoundPage.qml">SoundPage.qml</file>
         <file alias="SimPage.qml">SimPage.qml</file>
+        <file alias="AskPopup.qml">AskPopup.qml</file>
+        <file alias="RecordingNotice.qml">RecordingNotice.qml</file>
+        <file alias="RecordingPage.qml">RecordingPage.qml</file>
+        <file alias="PeoplePage.qml">PeoplePage.qml</file>
+        <file alias="RecordingRow.qml">RecordingRow.qml</file>
+        <file alias="RecordingView.qml">RecordingView.qml</file>
+        <file alias="clock.js">clock.js</file>
         <file alias="phone.svg">../share/phone.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/de.json">i18n/de.json</file>

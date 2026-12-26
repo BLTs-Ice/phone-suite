@@ -8,7 +8,7 @@ arch=(aarch64)
 url='https://github.com/BLTs-Ice/phone'
 license=(MIT)
 depends=(gcc-libs glibc qt6-base qt6-declarative qt6-imageformats qt6-svg qt6-wayland
-         sqlite alsa-lib libpulse systemd systemd-libs webrtc-audio-processing-1)
+         sqlite alsa-lib libpulse libsndfile systemd systemd-libs webrtc-audio-processing-1)
 optdepends=('cellular-intel: modem service for supported Intel iPhones'
             'pipewire-pulse: session audio for calls'
             'mobile-data: SIM and network controls')
@@ -41,5 +41,6 @@ package() {
   test -x "$pkgdir/usr/bin/$pkgname"
   test -f "$pkgdir/usr/share/applications/$pkgname.desktop"
   test -x "$pkgdir/usr/bin/phone-voice"
+  test -x "$pkgdir/usr/bin/phone-recording"
   test -f "$pkgdir/usr/lib/systemd/user/phone-agent.service"
 }

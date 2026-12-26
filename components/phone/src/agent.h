@@ -14,6 +14,7 @@
 class Modem;
 struct ModemReply;
 struct ModemRequest;
+class CallRecorder;
 class Notifier;
 class Ringer;
 class Store;
@@ -46,6 +47,9 @@ public:
     // the agent names it from the contacts app's book.
     using Namer = std::function<QString(const QString &number)>;
     void setNamer(Namer namer) { m_name = std::move(namer); }
+    // Records calls: those this rule covers, and those the user asks for.
+    using RecordRule = std::function<bool(const QString &number)>;
+    void setRecorder(CallRecorder *recorder, RecordRule rule);
     // The status file of a service that does not send its status as events.
     void setStatusPath(const QString &path) { m_statusPath = path; }
     // How long after a card was pushed in to look at it, and how long a
@@ -71,6 +75,14 @@ public slots:
     // The calls in progress, as JSON: [{id, direction, state, number}].
     Q_SCRIPTABLE QString Calls() const;
     Q_SCRIPTABLE QString RadioState() const;
+    // Records this call from now on, or from the moment it is answered.
+    Q_SCRIPTABLE void SetRecording(int id, bool on);
+    // As JSON: {available, calls: [{id, state, seconds}]}, where the state is
+    // "armed" (not answered yet), "starting", "recording" or "paused".
+    Q_SCRIPTABLE QString RecordingState() const;
+    Q_SCRIPTABLE bool DeleteRecording(qlonglong id);
+    // How many recordings there are of calls with these numbers.
+    Q_SCRIPTABLE int RecordingCount(const QStringList &numbers) const;
 
     void scanSpool();
 
@@ -78,12 +90,17 @@ signals:
     Q_SCRIPTABLE void MessagesChanged(qlonglong id);
     Q_SCRIPTABLE void RadioChanged(const QString &state);
     Q_SCRIPTABLE void CallStateChanged(int id, const QString &direction, const QString &state, const QString &number);
+    Q_SCRIPTABLE void RecordingChanged(const QString &state);
+    // One was added or deleted.
+    Q_SCRIPTABLE void RecordingsChanged();
 
 private:
     struct Call {
         qint64 row = 0;
         QString direction, state, number;
         bool answered = false;
+        // Wanted by the rule, until the user says otherwise.
+        bool record = false, asked = false;
     };
     struct Outgoing {
         qint64 id;
@@ -105,6 +122,8 @@ private:
     void connectedChanged(bool connected);
     void settle();
     void finishCall(int id);
+    void applyRecording(int id);
+    void recordingInterrupted(int id, bool kept, const QString &reason);
     void endCall(int id, Call &call);
     void sendNext();
     void readNext();
@@ -122,6 +141,8 @@ private:
     WindowOpener m_openWindow;
     Namer m_name;
     std::function<void()> m_lightScreen;
+    CallRecorder *m_recorder = nullptr;
+    RecordRule m_recordRule;
     QString m_spool;
     QString m_statusPath, m_sim, m_modem, m_bearer;
     int m_bearerId = -1;

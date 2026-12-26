@@ -28,6 +28,9 @@ ApplicationWindow {
     readonly property int keypadTab: 2
     readonly property int settingsTab: 3
     property int tab: keypadTab
+    onTabChanged: recordings.close()
+    // In the log: every call, or those that are recorded.
+    property bool onlyRecordings: false
     readonly property color secondary: Qt.alpha(theme.foreground, 0.65)
     readonly property color green: theme.colors.green || "#98c379"
 
@@ -66,7 +69,7 @@ ApplicationWindow {
     }
 
     // The keypad's keys, typed or pressed; during a call they send tones.
-    readonly property bool onKeypad: !backend.inCall && tab === keypadTab && !help.visible
+    readonly property bool onKeypad: !backend.inCall && tab === keypadTab && !viewer.visible && !help.visible
     readonly property bool keysOn: onKeypad || (backend.inCall && !help.visible)
     Connections {
         target: backend
@@ -108,19 +111,25 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; enabled: win.onKeypad; onActivated: backend.clearEntry() }
     Shortcut {
         sequence: "Escape"
-        enabled: book.selected && book.showingContact && !help.visible
+        enabled: book.selected && book.showingContact && !viewer.visible && !help.visible
         onActivated: book.backToList()
     }
     Shortcut {
         sequence: "Escape"
-        enabled: settings.selected && settings.view !== "" && !help.visible
+        enabled: settings.selected && settings.view !== "" && !viewer.visible && !help.visible
         onActivated: settings.back()
     }
+    Shortcut { sequence: "Escape"; enabled: viewer.visible && !backend.inCall && !help.visible; onActivated: recordings.back() }
+    readonly property bool onPlayer: viewer.player && !backend.inCall && !help.visible
+    Shortcut { sequence: "Space"; enabled: win.onPlayer; onActivated: recordings.playOrPause() }
+    Shortcut { sequence: "Left"; enabled: win.onPlayer; onActivated: recordings.seek(recordings.position - 10) }
+    Shortcut { sequence: "Right"; enabled: win.onPlayer; onActivated: recordings.seek(recordings.position + 10) }
+    Shortcut { sequence: "R"; enabled: callScreen.recordable && !help.visible; onActivated: callScreen.record() }
     Shortcut { sequence: "Tab"; enabled: !backend.inCall && !help.visible; onActivated: win.tab = (win.tab + 1) % pages.count }
     Shortcut { sequence: "Shift+Tab"; enabled: !backend.inCall && !help.visible; onActivated: win.tab = (win.tab + pages.count - 1) % pages.count }
-    Shortcut { sequence: "?"; enabled: !book.typing; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !book.typing && !settings.typing; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; enabled: !backend.inCall && !book.typing; onActivated: Qt.quit() }
+    Shortcut { sequence: "Q"; enabled: !backend.inCall && !book.typing && !settings.typing; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
 
     Item {
@@ -147,18 +156,49 @@ ApplicationWindow {
                     ColumnLayout {
                         anchors.fill: parent
                         spacing: 0
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 72 * win.u
-                            Layout.leftMargin: 20 * win.u
-                            verticalAlignment: Text.AlignVCenter
-                            text: qsTr("Recents")
-                            font.pixelSize: Math.round(26 * win.u)
-                            font.bold: true
+                        PageHeader {
+                            unit: win.u
+                            title: qsTr("Recents")
+                            Repeater {
+                                model: recordings.available || recordings.all.count > 0 ? [qsTr("All"), qsTr("Recordings")] : []
+                                delegate: AbstractButton {
+                                    id: filter
+                                    required property string modelData
+                                    required property int index
+                                    readonly property bool chosen: win.onlyRecordings === (index === 1)
+                                    objectName: index ? "onlyRecordings" : "allCalls"
+                                    implicitWidth: filterText.implicitWidth + 28 * win.u
+                                    implicitHeight: 48 * win.u
+                                    focusPolicy: Qt.NoFocus
+                                    Accessible.name: modelData
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.checked: chosen
+                                    onClicked: win.onlyRecordings = index === 1
+                                    background: Item {
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: parent.width - 4 * win.u
+                                            height: 34 * win.u
+                                            radius: height / 2
+                                            color: filter.chosen ? Qt.alpha(theme.accent, 0.2)
+                                                 : filter.down ? Qt.alpha(theme.foreground, 0.12) : "transparent"
+                                        }
+                                    }
+                                    contentItem: Label {
+                                        id: filterText
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: filter.modelData
+                                        color: filter.chosen ? theme.accent : win.secondary
+                                        font.pixelSize: Math.round(14 * win.u)
+                                    }
+                                }
+                            }
                         }
                         ListView {
                             id: recents
                             objectName: "recents"
+                            visible: !win.onlyRecordings
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
@@ -170,11 +210,34 @@ ApplicationWindow {
                                 duration: win.duration(seconds, translator.language)
                                 onClicked: backend.call(peer)
                                 onAddContact: backend.addContact(peer)
+                                onOpenRecordings: recordings.showCall(callId)
                             }
                             Label {
                                 anchors.centerIn: parent
                                 visible: recents.count === 0
                                 text: qsTr("No calls yet")
+                                color: win.secondary
+                                font.pixelSize: Math.round(16 * win.u)
+                            }
+                        }
+                        ListView {
+                            id: recordingList
+                            objectName: "recordings"
+                            visible: win.onlyRecordings
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: recordings.all
+                            delegate: RecordingRow {
+                                unit: win.u
+                                when: win.when(started, translator.language)
+                                onClicked: recordings.open(recordingId)
+                            }
+                            Label {
+                                anchors.centerIn: parent
+                                visible: recordingList.count === 0
+                                text: qsTr("No recordings yet")
                                 color: win.secondary
                                 font.pixelSize: Math.round(16 * win.u)
                             }
@@ -269,6 +332,22 @@ ApplicationWindow {
                 }
             }
 
+            // Covers the pages, not the tabs: it takes no room in the column.
+            Item {
+                Layout.preferredHeight: 0
+                Layout.fillWidth: true
+                z: 1
+                RecordingView {
+                    id: viewer
+                    objectName: "recordingView"
+                    anchors.bottom: parent.top
+                    width: pages.width
+                    height: pages.height
+                    unit: win.u
+                    when: win.when
+                }
+            }
+
             Rectangle {
                 objectName: "agentMissing"
                 visible: !backend.agentAvailable
@@ -321,6 +400,7 @@ ApplicationWindow {
                                 book.backToList()
                             if (index === win.settingsTab && settings.selected)
                                 settings.open("")
+                            recordings.close()
                             win.tab = index
                         }
                         readonly property color tint: win.tab === index ? theme.accent : win.secondary
@@ -450,6 +530,7 @@ ApplicationWindow {
                     { keys: "Ctrl+Enter", action: qsTr("Hang up, or decline") },
                     { keys: "Backspace", action: qsTr("Delete the last digit") },
                     { keys: "Esc", action: qsTr("Clear the number") },
+                    { keys: "R", action: qsTr("Record the call, or stop") },
                     { keys: "Tab", action: qsTr("Switch tabs") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }

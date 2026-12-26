@@ -1,6 +1,6 @@
 # Phone
 
-A Qt 6 dialer and user-session telephony agent for Linux phones. Dial, answer and decline calls, send keypad tones, mute the microphone, use the speaker and view recent calls. Tap a person's name or portrait to see their card. Tap the handset beside a number to call it.
+A Qt 6 dialer and user-session telephony agent for Linux phones. Dial, answer and decline calls, send keypad tones, mute the microphone, use the speaker and view recent calls. Record calls and play them back. Tap a person's name or portrait to see their card. Tap the handset beside a number to call it.
 
 ## Install on Omarchy A
 
@@ -47,7 +47,7 @@ With both IMS services enabled, the tested service can transfer an active Wi-Fi 
 ## Services
 
 - `phone agent` owns `org.omarchy.Phone`, stores history in `~/.local/share/phone/phone.sqlite`, handles ringtones, notifications and SMS acknowledgements, and presents incoming calls.
-- `org.omarchy.PhoneApp.Show` presents the window. `Dial(number)` fills the keypad. `Call(number)` explicitly places a call. Opening a `tel:` link only fills the keypad.
+- `org.omarchy.PhoneApp.Show` presents the window. `Dial(number)` fills the keypad. `Call(number)` explicitly places a call. `ShowRecordings(numbers)` shows the recorded calls with these numbers. Opening a `tel:` link only fills the keypad.
 - The agent and window guard the interval between dial and the first call event. One call is supported at a time. The keypad draft survives a search.
 
 ### SIM and network changes
@@ -66,7 +66,7 @@ The optional `RadioState()` and `RadioChanged` session bus messages carry only t
 
 The cellular service carries the sound of calls itself since the version that has `/usr/lib/cellular/out/voice/cellular-voice`. The user unit of the `phone-voice` helper does not start then, and a running helper ends when it reconnects to such a service. Only an older service needs it for calls over 2G and 3G. The optional helper uses the D211 duplex PCM, ALSA and the PipeWire Pulse server. It checks both the current event and the active call ID before connecting the microphone. It releases audio and the sleep inhibitor when a call is held, disconnected or ended. The IMS service supplies a separate media worker.
 
-Each call starts on the earpiece. **Mute** disconnects microphone capture for that call. **Speaker** switches the route without changing the mute state. WebRTC echo cancellation and residual echo suppression run only on the speaker path. Neither saves audio. The hardware test covered 16 kHz in both directions. The 8 and 24 kHz paths have synthetic tests.
+Each call starts on the earpiece. **Mute** disconnects microphone capture for that call. **Speaker** switches the route without changing the mute state. WebRTC echo cancellation and residual echo suppression run only on the speaker path. The hardware test covered 16 kHz in both directions. The 8 and 24 kHz paths have synthetic tests.
 
 The active worker owns `org.omarchy.PhoneVoice.Active`. The window reads `State` on interface `org.omarchy.PhoneVoice` at `/org/omarchy/PhoneVoice`. Only the active Phone window may request `SetMuted` or `SetSpeaker` for the current call ID. An external provider can supply its own voice implementation.
 
@@ -77,13 +77,28 @@ During a call on the earpiece Phone reads the proximity sensor ten times a secon
 - **Sensor.** The kernel has to offer it under `/sys/bus/iio/devices` with `in_proximity_raw` and a level above zero in `in_proximity_nearlevel`. Phone changes nothing on devices without one. The iPhone 8 Plus needs a kernel driver for its sensor that no Orchard release has yet.
 - **Dark panel.** To turn the panel and its touch off as well, Phone asks Omarchy A's power service with `omarchy-powerctl near`, repeated every second, and `far`. No released Omarchy A knows these requests yet. The black cover does the work alone there, with the panel still lit.
 
+### Recording
+
+**In many places, recording a call without the consent of the other side is a crime.** Phone says so once, before the first recording. It plays no announcement to the other side.
+
+**Record** on the call screen starts and stops a recording. Before the other side answers it arms one, which then starts with the call. **Settings → Call recording** records calls without being asked: all of them, only those with people you choose, or all except those. A person counts with every number on their card. Numbers that are not in the contacts are an entry of their own in both lists. The default is off.
+
+A recorded call has a play button in Recents. **Recordings** at the top lists them all, and a contact's card lists those with that person. The player skips by ten seconds, plays at 1.5 and 2 times the speed at the same pitch, copies a recording to Downloads and deletes it. It stops when a call comes in.
+
+- **What is in it.** `phone-recording` takes the other side from the call's own playback stream, so no other app is heard. It takes your side only while the call has the microphone open, so nothing is recorded while you are muted. A held call pauses the recording.
+- **Where it is.** Each recording is a mono Opus file in `~/.local/share/phone/recordings`, roughly 10 to 15 MB an hour, readable only by you. It is named by its time, not by the number. The call log knows whose call it was. Recordings stay until you delete them.
+- **While it runs.** The agent keeps the phone awake until the file is complete. The recording ends with a notification when less than 500 MB is free. If the recorder is killed, what it had written until then stays.
+- **What it needs.** libpulse and libsndfile, and a call whose sound goes through PipeWire or PulseAudio in streams called `Phone call` and `Phone microphone`. A build without them has no recording.
+
+On the session bus the agent offers `SetRecording(id, on)`, `RecordingState()`, `RecordingCount(numbers)` and `DeleteRecording(id)`, with the signals `RecordingChanged` and `RecordingsChanged`. `tests/check-recording` records and plays synthetic calls in a sound server of its own.
+
 ## Build and install
 
 Use a C++17 compiler, CMake 3.21 or newer, Qt 6 with Quick Controls, QML, Network, D-Bus, SVG, image formats, SQLite and Qt Test. The [test workflow](.github/workflows/test.yml) lists the Arch Linux packages.
 
 The tests use a private session bus provided by `dbus-run-session`. Run `bash tests/check-install` after building to check both the system and relocated launchers in a temporary directory.
 
-For the D211 voice helper, add the development files for ALSA, libpulse, libsystemd and webrtc-audio-processing-1. On another device pass `-DPHONE_BUILD_VOICE=OFF` to leave out the PCM helper. The UI and command/event adapter build without these audio libraries.
+For the D211 voice helper, add the development files for ALSA, libpulse, libsystemd and webrtc-audio-processing-1. Recording also needs libsndfile. On another device pass `-DPHONE_BUILD_VOICE=OFF` to leave out the PCM helper. The UI and command/event adapter build without these audio libraries.
 
 ```sh
 bin/build -DCMAKE_INSTALL_PREFIX="$HOME/.local"
@@ -132,7 +147,9 @@ The [icon template](share/phone.svg.tpl) follows the Omarchy palette. The icon i
 | `Backspace` | Delete the last digit |
 | `Enter` | Call the number, or answer a ringing call |
 | `Ctrl+Enter` | Hang up, or decline |
-| `Tab`, `Shift+Tab` | Move forward or back through Recents, Contacts and Keypad |
+| `R` | Record the call, or stop |
+| `Space`, `Left`, `Right` | Play or pause a recording, skip back or forward |
+| `Tab`, `Shift+Tab` | Move forward or back through Recents, Contacts, Keypad and Settings |
 | `Esc` | Clear the keypad number or the focused contact search |
 | `?`, `F1` | Show or hide the shortcuts |
 | `Q`, `Ctrl+Q` | Quit |

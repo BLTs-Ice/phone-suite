@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "clock.js" as Clock
 
 // The call in progress, over everything else: who, how far it got or how
 // long it has lasted, and the buttons for that moment. An incoming call
@@ -21,6 +22,25 @@ Rectangle {
     readonly property bool tight: compact && keypadShown
     property double now: Date.now()
 
+    // A recording can be asked for before the other side answers.
+    readonly property bool recordable: recordings.available && ["dialing", "alerting", "connecting", "active", "held"].includes(state_)
+    function record() {
+        if (recordings.callState === "" && !recordings.noticed)
+            notice.open()
+        else
+            recordings.toggle()
+    }
+    RecordingNotice {
+        id: notice
+        unit: screen.unit
+        onAccepted: {
+            recordings.acceptNotice()
+            if (screen.recordable && recordings.callState === "")
+                recordings.toggle()
+        }
+    }
+    onRecordableChanged: if (!recordable) notice.close()
+
     color: theme.background
 
     component CallAction: ColumnLayout {
@@ -29,10 +49,11 @@ Rectangle {
         required property string icon
         required property string controlName
         property string description: title
+        property color selectedColor: theme.foreground
         required property bool selected
         signal tapped()
 
-        Layout.preferredWidth: Math.min(112 * screen.unit, (screen.width - 12) / 3)
+        Layout.preferredWidth: Math.min(112 * screen.unit, (screen.width - 12) / (recordings.available ? 4 : 3))
         Layout.fillHeight: false
         spacing: (screen.tight ? 3 : 7) * screen.unit
         GlyphButton {
@@ -48,13 +69,17 @@ Rectangle {
             onClicked: cell.tapped()
             background: Rectangle {
                 radius: width / 2
-                color: cell.selected ? theme.foreground
+                color: cell.selected ? cell.selectedColor
                         : Qt.alpha(theme.foreground, control.down ? 0.22 : 0.10)
                 opacity: control.down && cell.selected ? 0.72 : 1
             }
         }
         Label {
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Math.round(9 * screen.unit)
+            elide: Text.ElideRight
             text: cell.title
             opacity: cell.enabled ? 1 : 0.5
             font.pixelSize: Math.round(13 * screen.unit)
@@ -67,17 +92,16 @@ Rectangle {
 
     // The duration ticks only while a call is connected and on screen.
     Timer {
-        running: screen.visible && screen.active
+        running: screen.visible && (screen.active || recordings.callState === "recording")
         interval: 1000
         repeat: true
         triggeredOnStart: true
         onTriggered: screen.now = Date.now()
     }
 
-    function clock(seconds) {
-        const s = Math.max(0, Math.floor(seconds))
-        const two = (n) => (n < 10 ? "0" : "") + n
-        return (s >= 3600 ? Math.floor(s / 3600) + ":" + two(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ":" + two(s % 60)
+    Connections {
+        target: recordings
+        function onCallChanged() { screen.now = Date.now() }
     }
 
     function status() {
@@ -87,7 +111,7 @@ Rectangle {
         case "incoming": return qsTr("Incoming call")
         case "connecting": return qsTr("Connecting…")
         case "active": {
-            const time = backend.callSince > 0 ? clock((now - backend.callSince) / 1000) : ""
+            const time = backend.callSince > 0 ? Clock.text((now - backend.callSince) / 1000) : ""
             const access = backend.radio.activeCall === backend.callId ? backend.radio.access : ""
             const label = access === "wificalling" ? qsTr("Wi-Fi Calling") : access === "volte" ? "VoLTE" : ""
             return label ? label + " · " + time : time
@@ -157,6 +181,37 @@ Rectangle {
             font.pixelSize: Math.round(14 * screen.unit)
             color: backend.muted ? screen.red : Qt.alpha(theme.foreground, 0.70)
         }
+        Row {
+            objectName: "recordingStatus"
+            readonly property string text: recordingText.text
+            Layout.alignment: Qt.AlignHCenter
+            Layout.fillHeight: false
+            Layout.topMargin: (screen.keypadShown ? 3 : 10) * screen.unit
+            visible: screen.recordable && recordings.callState !== ""
+            spacing: 8 * screen.unit
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: recordings.callState === "recording"
+                width: 10 * screen.unit
+                height: width
+                radius: width / 2
+                color: screen.red
+            }
+            Label {
+                id: recordingText
+                text: {
+                    switch (recordings.callState) {
+                    case "armed": return qsTr("Records when the call is answered")
+                    case "starting": return qsTr("Starting to record…")
+                    case "paused": return qsTr("Recording paused") + " · " + Clock.text(recordings.callSeconds)
+                    case "recording": return qsTr("Recording") + " · " + Clock.text((screen.now - recordings.callSince) / 1000)
+                    }
+                    return ""
+                }
+                color: recordings.callState === "recording" ? screen.red : Qt.alpha(theme.foreground, 0.70)
+                font.pixelSize: Math.round(14 * screen.unit)
+            }
+        }
 
         Item { Layout.fillHeight: true }
 
@@ -183,7 +238,7 @@ Rectangle {
             onKey: (key) => backend.tone(key)
         }
 
-        // Keep all three targets in place while the DTMF pad is open.
+        // Keep all targets in place while the DTMF pad is open.
         // The worker owns mute and routing. Never toggle a local check mark
         // ahead of its reply, including during a Wi-Fi to LTE handover.
         RowLayout {
@@ -191,10 +246,11 @@ Rectangle {
             Layout.fillHeight: false
             Layout.fillWidth: false
             Layout.bottomMargin: (screen.tight ? 7 : screen.compact ? 16 : 28) * screen.unit
-            visible: screen.active
+            visible: screen.active || screen.recordable
             spacing: 0
             CallAction {
                 controlName: "muteToggle"
+                visible: screen.active
                 enabled: backend.audioReady
                 selected: backend.muted
                 icon: selected ? "\u{F036D}" : "\u{F036C}"
@@ -204,6 +260,7 @@ Rectangle {
             }
             CallAction {
                 controlName: "keypadToggle"
+                visible: screen.active
                 selected: screen.keypadShown
                 icon: "\u{F061C}"
                 title: selected ? qsTr("Hide keypad") : qsTr("Keypad")
@@ -211,12 +268,23 @@ Rectangle {
             }
             CallAction {
                 controlName: "speakerToggle"
+                visible: screen.active
                 enabled: backend.audioReady
                 selected: backend.speaker
                 icon: "\u{F057E}"
                 title: qsTr("Speaker")
                 description: selected ? qsTr("Switch to earpiece") : qsTr("Switch to speaker")
                 onTapped: backend.setSpeaker(!backend.speaker)
+            }
+            CallAction {
+                controlName: "recordToggle"
+                visible: screen.recordable
+                selected: recordings.callState !== ""
+                selectedColor: screen.red
+                icon: selected ? "\u{F04DB}" : "\u{F044A}" // md-stop, md-record
+                title: recordings.callState === "armed" ? qsTr("Don't record") : selected ? qsTr("Stop") : qsTr("Record")
+                description: recordings.callState === "armed" || !selected ? title : qsTr("Stop recording")
+                onTapped: screen.record()
             }
         }
 

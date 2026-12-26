@@ -39,7 +39,10 @@ QList<QVariantMap> CallStore::recents(int limit) {
     if (!open())
         return rows;
     QSqlQuery query(m_db);
-    query.prepare("SELECT id, peer, direction, started, answered, ended FROM calls ORDER BY started DESC, id DESC LIMIT ?");
+    // An agent from before an update has no recordings.
+    query.prepare(QStringLiteral("SELECT id, peer, direction, started, answered, ended, %1 FROM calls"
+                                 " ORDER BY started DESC, id DESC LIMIT ?")
+                      .arg(hasRecordings() ? "(SELECT COUNT(*) FROM recordings WHERE call = calls.id AND seconds IS NOT NULL)" : "0"));
     query.addBindValue(limit);
     if (!query.exec())
         return rows;
@@ -50,7 +53,25 @@ QList<QVariantMap> CallStore::recents(int limit) {
         const QString direction = query.value(2).toString();
         rows << QVariantMap{{"callId", query.value(0)}, {"peer", query.value(1)}, {"direction", direction},
                             {"started", query.value(3)}, {"missed", direction == QLatin1String("incoming") && !answered},
-                            {"seconds", seconds}};
+                            {"seconds", seconds}, {"recorded", query.value(6)}};
     }
+    return rows;
+}
+
+bool CallStore::hasRecordings() const { return m_db.tables().contains("recordings"); }
+
+QList<QVariantMap> CallStore::recordings() {
+    QList<QVariantMap> rows;
+    if (!open() || !hasRecordings())
+        return rows;
+    QSqlQuery query(m_db);
+    if (!query.exec("SELECT recordings.id, call, peer, direction, recordings.started, seconds, file FROM recordings"
+                    " JOIN calls ON calls.id = call WHERE seconds IS NOT NULL ORDER BY recordings.started DESC, recordings.id DESC"))
+        return rows;
+    const QString directory = QFileInfo(m_path).absolutePath() + "/recordings/";
+    while (query.next())
+        rows << QVariantMap{{"recordingId", query.value(0)}, {"callId", query.value(1)}, {"peer", query.value(2)},
+                            {"direction", query.value(3)}, {"started", query.value(4)}, {"seconds", query.value(5)},
+                            {"path", directory + query.value(6).toString()}};
     return rows;
 }

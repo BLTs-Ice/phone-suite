@@ -60,6 +60,9 @@ Item {
             ]
             onBack: page.backToList()
             onEdit: backend.editContact(page.current.key)
+            readonly property var numbers: page.current.phones || []
+            recordingCount: recordings.all.count > 0 ? recordings.countFor(numbers) : 0
+            onShowRecordings: recordings.showPerson(page.current.name, numbers)
         }
     }
 

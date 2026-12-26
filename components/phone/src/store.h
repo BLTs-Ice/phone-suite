@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QHash>
 #include <QJsonObject>
 #include <QObject>
 #include <QSqlDatabase>
@@ -46,6 +47,16 @@ public:
     qint64 callStarted(const QString &peer, const QString &direction, const QDateTime &time);
     bool callAnswered(qint64 id, const QDateTime &time);
     bool callEnded(qint64 id, const QDateTime &time);
+
+    // A recording of a call: its file is in the recordings directory, by name.
+    // It counts once it has a length.
+    qint64 addRecording(qint64 call, const QString &file, const QDateTime &time);
+    bool finishRecording(qint64 id, double seconds);
+    bool removeRecording(qint64 id);
+    QString recordingFile(qint64 id) const;
+    QHash<qint64, QString> unfinishedRecordings() const;
+    // How many there are of calls with these numbers.
+    int recordingsWith(const QStringList &numbers) const;
 
     int count(const QString &table) const;
 

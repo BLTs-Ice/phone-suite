@@ -1,0 +1,40 @@
+#!/bin/bash
+set -euo pipefail
+# Runs a program with a sound server of its own. Its only devices are two null
+# sinks with the names of the phone's speaker and microphone. Nothing reaches
+# the real sound devices, the desktop's session or a network.
+top=$(cd "$(dirname "$0")/.." && pwd)
+if [[ "${1:-}" != "--inside" ]]; then
+    exec timeout -k 5 "${PHONE_TEST_TIMEOUT:-90}" unshare --user --map-current-user --net -- \
+        dbus-run-session --config-file="$top/tools/demo-bus.conf" -- "$0" --inside "$@"
+fi
+shift
+t="$(mktemp -d)"
+mkdir -p "$t/home" "$t/run"
+chmod 700 "$t" "$t/run"
+export HOME="$t/home" XDG_RUNTIME_DIR="$t/run" PIPEWIRE_RUNTIME_DIR="$t/run" PULSE_SERVER="unix:$t/run/pulse/native" \
+    XDG_CONFIG_HOME="$t/home/.config" XDG_CACHE_HOME="$t/home/.cache" XDG_STATE_HOME="$t/home/.local/state" \
+    XDG_DATA_HOME="$t/home/.local/share" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$t/run/no-system" PHONE_TEST_DIR="$t"
+unset PIPEWIRE_REMOTE PIPEWIRE_CONFIG_NAME PIPEWIRE_CONFIG_DIR PULSE_COOKIE PULSE_RUNTIME_PATH \
+    WIREPLUMBER_CONFIG_DIR WIREPLUMBER_PROFILE
+pids=()
+finish() {
+    local rc=$?
+    for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done
+    if [[ $rc != 0 ]]; then tail -n 8 "$t"/*.log; fi
+    wait || true
+    rm -rf "$t"
+}
+trap finish EXIT
+await() { for _ in {1..120}; do [[ -S "$1" ]] && return; sleep 0.025; done; echo "no $1" >&2; return 1; }
+pipewire >"$t/pipewire.log" 2>&1 & pids+=("$!")
+await "$t/run/pipewire-0"
+wireplumber --profile=policy >"$t/wireplumber.log" 2>&1 & pids+=("$!")
+pipewire-pulse >"$t/pulse.log" 2>&1 & pids+=("$!")
+await "$t/run/pulse/native"
+pactl load-module module-null-sink sink_name=alsa_output.platform-sound.HiFi__Speaker__sink \
+    rate=48000 channels=2 channel_map=front-left,front-right >/dev/null
+pactl load-module module-null-sink sink_name=synthetic_input rate=48000 channels=1 channel_map=mono >/dev/null
+pactl load-module module-remap-source master=synthetic_input.monitor \
+    source_name=alsa_input.platform-sound.HiFi__Mic__source channels=1 master_channel_map=mono channel_map=mono >/dev/null
+"$@"

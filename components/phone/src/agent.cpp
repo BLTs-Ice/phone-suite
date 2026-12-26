@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <QRegularExpression>
 
+#include "callrecorder.h"
 #include "modem/modem.h"
 #include "notifier.h"
 #include "phonenumber.h"
@@ -458,7 +459,9 @@ void Agent::callEvent(const QJsonObject &event) {
     if (!m_calls.contains(id)) {
         if (state == QLatin1String("ended"))
             return;
-        m_calls.insert(id, {m_store->callStarted(number, direction, now), direction, QString(), number, false});
+        m_calls.insert(id, {m_store->callStarted(number, direction, now), direction, QString(), number});
+        if (m_recordRule)
+            m_calls[id].record = m_recordRule(number);
         qInfo("phone-agent: call %d %s", id, qPrintable(direction));
     }
     Call &call = m_calls[id];
@@ -473,8 +476,11 @@ void Agent::callEvent(const QJsonObject &event) {
     call.state = state;
     if (call.direction.isEmpty())
         call.direction = direction;
-    if (call.number.isEmpty())
+    if (call.number.isEmpty() && !number.isEmpty()) {
         call.number = number;
+        if (m_recordRule && !call.asked)
+            call.record = m_recordRule(number);
+    }
 
     if (state == QLatin1String("incoming")) {
         m_ringer->start();
@@ -503,6 +509,7 @@ void Agent::callEvent(const QJsonObject &event) {
             m_ringer->stop();
         m_notifier->withdraw(callKey(id));
     }
+    applyRecording(id);
     emit CallStateChanged(id, call.direction, state, call.number);
 }
 
@@ -512,10 +519,14 @@ void Agent::finishCall(int id) {
     m_held.remove(id);
     if (m_calls.isEmpty() || m_bearerId == id)
         watchCall(false);
+    if (m_recorder)
+        emit RecordingChanged(RecordingState());
     emit CallStateChanged(id, ended.direction, ended.state, ended.number);
 }
 
 void Agent::endCall(int id, Call &call) {
+    if (m_recorder)
+        m_recorder->stop(id);
     m_store->callEnded(call.row, QDateTime::currentDateTimeUtc());
     m_notifier->withdraw(callKey(id));
     if (std::none_of(m_calls.cbegin(), m_calls.cend(), [&](const Call &c) {
@@ -618,4 +629,75 @@ QString Agent::Calls() const {
     for (auto it = m_calls.cbegin(); it != m_calls.cend(); ++it)
         calls.append(QJsonObject{{"id", it.key()}, {"direction", it->direction}, {"state", it->state}, {"number", it->number}});
     return QString::fromUtf8(QJsonDocument(calls).toJson(QJsonDocument::Compact));
+}
+
+// ------------------------------------------------------------------ recording
+
+void Agent::setRecorder(CallRecorder *recorder, RecordRule rule) {
+    m_recorder = recorder;
+    m_recordRule = recorder->available() ? std::move(rule) : RecordRule();
+    connect(recorder, &CallRecorder::changed, this, [this] { emit RecordingChanged(RecordingState()); });
+    connect(recorder, &CallRecorder::stored, this, &Agent::RecordingsChanged);
+    connect(recorder, &CallRecorder::interrupted, this, &Agent::recordingInterrupted);
+}
+
+void Agent::applyRecording(int id) {
+    if (!m_recorder || !m_calls.contains(id))
+        return;
+    Call &call = m_calls[id];
+    if (!call.record) {
+        m_recorder->stop(id);
+    } else if (call.state == QLatin1String("active")) {
+        if (m_recorder->recording(id)) {
+            m_recorder->hold(id, false);
+        } else if (!m_recorder->start(id, call.row)) {
+            recordingInterrupted(id, false, "file");
+        }
+    } else if (call.state == QLatin1String("held")) {
+        m_recorder->hold(id, true);
+    }
+    emit RecordingChanged(RecordingState());
+}
+
+void Agent::SetRecording(int id, bool on) {
+    if (!m_calls.contains(id))
+        return;
+    if (on && (!m_recorder || !m_recorder->available())) {
+        if (calledFromDBus())
+            sendErrorReply(QDBusError::NotSupported, tr("Calls can't be recorded on this phone"));
+        return;
+    }
+    Call &call = m_calls[id];
+    call.asked = true;
+    call.record = on;
+    applyRecording(id);
+}
+
+QString Agent::RecordingState() const {
+    QJsonArray calls;
+    for (auto it = m_calls.cbegin(); it != m_calls.cend(); ++it) {
+        if (!it->record)
+            continue;
+        const bool running = m_recorder->recording(it.key());
+        const char *state = !running ? "armed" : it->state == QLatin1String("held") ? "paused"
+                            : m_recorder->heard(it.key()) ? "recording" : "starting";
+        calls.append(QJsonObject{{"id", it.key()}, {"state", state}, {"seconds", m_recorder->seconds(it.key())}});
+    }
+    const bool available = m_recorder && m_recorder->available();
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{"available", available}, {"calls", calls}}).toJson(QJsonDocument::Compact));
+}
+
+bool Agent::DeleteRecording(qlonglong id) { return m_recorder && m_recorder->remove(id); }
+
+int Agent::RecordingCount(const QStringList &numbers) const { return m_store->recordingsWith(numbers); }
+
+void Agent::recordingInterrupted(int id, bool kept, const QString &reason) {
+    if (m_calls.contains(id))
+        m_calls[id].record = false;
+    qWarning("phone-agent: recording of call %d ended: %s", id, reason.isEmpty() ? "no result" : qPrintable(reason));
+    const bool full = reason == QLatin1String("full");
+    m_notifier->show("recording", Notifier::Recording, kept ? tr("Recording stopped") : tr("Call not recorded"),
+                     kept ? (full ? tr("Storage is almost full. The recording is saved up to here.")
+                                  : tr("The recording is saved up to here."))
+                          : full ? tr("Storage is almost full.") : tr("The sound of the call could not be recorded."));
 }

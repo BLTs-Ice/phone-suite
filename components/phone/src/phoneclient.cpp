@@ -40,6 +40,8 @@ DBusPhoneClient::DBusPhoneClient(QObject *parent) : PhoneClient(parent) {
         attachVoice(bus.interface()->serviceOwner(VoiceActive).value());
     bus.connect(Service, Path, Service, "MessagesChanged", this, SIGNAL(messagesChanged(qlonglong)));
     bus.connect(Service, Path, Service, "CallStateChanged", this, SIGNAL(callStateChanged(int, QString, QString, QString)));
+    bus.connect(Service, Path, Service, "RecordingChanged", this, SIGNAL(recordingChanged(QString)));
+    bus.connect(Service, Path, Service, "RecordingsChanged", this, SIGNAL(recordingsChanged()));
 }
 
 void DBusPhoneClient::attachVoice(const QString &owner) {
@@ -134,13 +136,33 @@ void DBusPhoneClient::hangUp(int id, Done done) {
 
 void DBusPhoneClient::sendDtmf(const QString &digits, Done done) { call("SendDtmf", {digits}, done); }
 
-void DBusPhoneClient::calls(std::function<void(const QString &json)> done) {
-    QDBusMessage message = QDBusMessage::createMethodCall(Service, Path, Service, "Calls");
+void DBusPhoneClient::read(const QString &method, const QString &otherwise, std::function<void(const QString &)> done) {
+    QDBusMessage message = QDBusMessage::createMethodCall(Service, Path, Service, method);
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [done](QDBusPendingCallWatcher *w) {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [done, otherwise](QDBusPendingCallWatcher *w) {
         const QDBusMessage reply = w->reply();
         done(reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()
-                 ? reply.arguments().constFirst().toString() : QStringLiteral("[]"));
+                 ? reply.arguments().constFirst().toString() : otherwise);
+        w->deleteLater();
+    });
+}
+
+void DBusPhoneClient::calls(std::function<void(const QString &json)> done) { read("Calls", "[]", std::move(done)); }
+
+void DBusPhoneClient::recordingState(std::function<void(const QString &json)> done) {
+    read("RecordingState", {}, std::move(done));
+}
+
+void DBusPhoneClient::setRecording(int id, bool on, Done done) { call("SetRecording", {id, on}, std::move(done)); }
+
+void DBusPhoneClient::deleteRecording(qlonglong id, Done done) {
+    // It answers whether it did.
+    auto message = QDBusMessage::createMethodCall(Service, Path, Service, "DeleteRecording");
+    message << id;
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [done](QDBusPendingCallWatcher *w) {
+        const QDBusPendingReply<bool> reply = *w;
+        done(reply.isValid() && reply.value(), {});
         w->deleteLater();
     });
 }

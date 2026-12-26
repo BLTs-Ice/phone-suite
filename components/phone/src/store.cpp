@@ -34,6 +34,9 @@ const char *const Schema[] = {
     "CREATE TABLE IF NOT EXISTS calls ("
     " id INTEGER PRIMARY KEY, peer TEXT NOT NULL, direction TEXT NOT NULL, started INTEGER NOT NULL,"
     " answered INTEGER, ended INTEGER)",
+    "CREATE TABLE IF NOT EXISTS recordings ("
+    " id INTEGER PRIMARY KEY, call INTEGER NOT NULL REFERENCES calls(id), file TEXT NOT NULL UNIQUE,"
+    " started INTEGER NOT NULL, seconds REAL)",
 };
 
 qint64 millis(const QJsonValue &iso, qint64 fallback) {
@@ -267,4 +270,44 @@ bool Store::callAnswered(qint64 id, const QDateTime &time) {
 
 bool Store::callEnded(qint64 id, const QDateTime &time) {
     return exec("UPDATE calls SET ended = ? WHERE id = ? AND ended IS NULL", {time.toMSecsSinceEpoch(), id});
+}
+
+qint64 Store::addRecording(qint64 call, const QString &file, const QDateTime &time) {
+    qint64 id = 0;
+    exec("INSERT INTO recordings (call, file, started) VALUES (?, ?, ?)", {call, file, time.toMSecsSinceEpoch()}, &id);
+    return id;
+}
+
+bool Store::finishRecording(qint64 id, double seconds) {
+    return exec("UPDATE recordings SET seconds = ? WHERE id = ?", {seconds, id});
+}
+
+bool Store::removeRecording(qint64 id) { return exec("DELETE FROM recordings WHERE id = ?", {id}); }
+
+QString Store::recordingFile(qint64 id) const {
+    QSqlQuery query(m_db);
+    query.prepare("SELECT file FROM recordings WHERE id = ?");
+    query.addBindValue(id);
+    return query.exec() && query.next() ? query.value(0).toString() : QString();
+}
+
+QHash<qint64, QString> Store::unfinishedRecordings() const {
+    QHash<qint64, QString> files;
+    QSqlQuery query(m_db);
+    query.exec("SELECT id, file FROM recordings WHERE seconds IS NULL");
+    while (query.next())
+        files.insert(query.value(0).toLongLong(), query.value(1).toString());
+    return files;
+}
+
+int Store::recordingsWith(const QStringList &numbers) const {
+    QStringList peers;
+    for (const QString &number : numbers)
+        peers << PhoneNumber::key(number);
+    int count = 0;
+    QSqlQuery query(m_db);
+    query.exec("SELECT calls.peer FROM recordings JOIN calls ON calls.id = recordings.call WHERE seconds IS NOT NULL");
+    while (query.next())
+        count += peers.contains(PhoneNumber::key(query.value(0).toString()));
+    return count;
 }

@@ -34,12 +34,19 @@ public:
     virtual void sendDtmf(const QString &digits, Done done) = 0;
     // The calls in progress as the agent's JSON: [{id, direction, state, number}].
     virtual void calls(std::function<void(const QString &json)> done) = 0;
+    // Recordings: the state as the agent's JSON (Agent::RecordingState), empty
+    // from an agent that has none.
+    virtual void recordingState(std::function<void(const QString &json)> done) = 0;
+    virtual void setRecording(int id, bool on, Done done) = 0;
+    virtual void deleteRecording(qlonglong id, Done done) = 0;
 
 signals:
     void availableChanged();
     void voiceChanged();
     void messagesChanged(qlonglong id);
     void callStateChanged(int id, const QString &direction, const QString &state, const QString &number);
+    void recordingChanged(const QString &state);
+    void recordingsChanged();
 
 protected:
     void setVoice(Voice state) {
@@ -67,9 +74,13 @@ public:
     void hangUp(int id, Done done) override;
     void sendDtmf(const QString &digits, Done done) override;
     void calls(std::function<void(const QString &json)> done) override;
+    void recordingState(std::function<void(const QString &json)> done) override;
+    void setRecording(int id, bool on, Done done) override;
+    void deleteRecording(qlonglong id, Done done) override;
 
 private:
     void call(const QString &method, const QVariantList &arguments, Done done);
+    void read(const QString &method, const QString &otherwise, std::function<void(const QString &)> done);
     void attachVoice(const QString &owner);
     void voiceRequest(const QString &method, const QVariantList &arguments = {}, Done done = {});
 

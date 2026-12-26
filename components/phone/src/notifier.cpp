@@ -28,6 +28,8 @@ QString Notifier::glyph(Kind kind) {
         return QString::fromUcs4(U"\U000F03FA"); // md-phone_missed
     case Sim:
         return QString::fromUcs4(U"\U000F04A7"); // md-sim
+    case Recording:
+        return QString::fromUcs4(U"\U000F0EC3"); // md-record_circle_outline
     }
     return {};
 }

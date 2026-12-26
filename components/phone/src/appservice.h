@@ -32,10 +32,13 @@ public slots:
     // Shows the page for the SIM's PIN: Messages and the Mobile Data panel ask
     // for it when the card is locked.
     Q_SCRIPTABLE void ShowSim();
+    // Shows the recorded calls with these numbers, for the contacts app.
+    Q_SCRIPTABLE void ShowRecordings(const QStringList &numbers);
 
 signals:
     void showRequested();
     void dialRequested(const QString &number);
     void callRequested(const QString &number);
     void simRequested();
+    void recordingsRequested(const QStringList &numbers);
 };

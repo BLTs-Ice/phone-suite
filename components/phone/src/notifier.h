@@ -19,7 +19,7 @@ class Notifier : public QObject {
     Q_OBJECT
 
 public:
-    enum Kind { Message, Call, MissedCall, Sim };
+    enum Kind { Message, Call, MissedCall, Sim, Recording };
     using QObject::QObject;
 
     static QString glyph(Kind kind);

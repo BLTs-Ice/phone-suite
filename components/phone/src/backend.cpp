@@ -44,13 +44,14 @@ bool openApp(const QString &app, const QString &method, const QString &argument)
 
 Backend::Backend(CallStore *store, PhoneClient *client, KeyTones *tones, QObject *parent)
     : QObject(parent), m_store(store), m_client(client), m_keyTones(tones),
-      m_recents({"callId", "peer", "name", "known", "direction", "started", "missed", "seconds"}, "callId"),
+      m_recents({"callId", "peer", "name", "known", "direction", "started", "missed", "seconds", "recorded"}, "callId"),
       m_contacts({"key", "name", "numbers", "section", "photo"}, "key") {
     ContactPhoto::registerType();
     m_endedTimer.setSingleShot(true);
     m_endedTimer.setInterval(2000);
     connect(&m_endedTimer, &QTimer::timeout, this, &Backend::showCurrent);
     connect(m_client, &PhoneClient::callStateChanged, this, &Backend::callEvent);
+    connect(m_client, &PhoneClient::recordingsChanged, this, &Backend::reloadRecents);
     connect(m_client, &PhoneClient::voiceChanged, this, &Backend::voiceActiveChanged);
     connect(this, &Backend::callChanged, this, &Backend::voiceActiveChanged);
     connect(m_client, &PhoneClient::availableChanged, this, [this] {
@@ -126,10 +127,10 @@ bool Backend::message(const QString &number) {
     return true;
 }
 
-QString Backend::callPhoto() const {
-    if (!m_book || callNumber().isEmpty())
+QString Backend::photoFor(const QString &number) const {
+    if (!m_book || number.isEmpty())
         return {};
-    const QString peer = PhoneNumber::key(callNumber());
+    const QString peer = PhoneNumber::key(number);
     for (const auto &entry : m_book->entries())
         for (const auto &phone : entry.contact.phones)
             if (PhoneNumber::key(phone.value) == peer)

@@ -1,6 +1,7 @@
 #include "backend.h"
 
 #include <QCollator>
+#include <QDBusConnection>
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
@@ -8,6 +9,7 @@
 #include <QFileInfo>
 #include <QLocale>
 #include <QMap>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUrl>
@@ -57,6 +59,8 @@ Backend::Backend(ContactBook *book, Launcher *launcher, FilePicker *picker, QObj
         connect(m_picker, &FilePicker::failed, this, &Backend::fail);
         connect(m_picker, &FilePicker::unavailable, this, &Backend::filesRequested);
     }
+    QDBusConnection::sessionBus().connect("org.omarchy.Phone", "/org/omarchy/Phone", "org.omarchy.Phone",
+                                          "RecordingsChanged", this, SLOT(recount()));
     reload();
 }
 
@@ -182,6 +186,42 @@ QString Backend::save(const QVariantMap &fields) {
 bool Backend::remove(const QString &key) {
     if (!m_book->remove(key)) {
         fail(m_book->error().isEmpty() ? tr("Can't delete the contact") : m_book->error());
+        return false;
+    }
+    return true;
+}
+
+void Backend::countRecordings(const QVariantList &phones) {
+    QStringList numbers;
+    for (const QVariant &phone : phones)
+        numbers << phone.toMap().value("value").toString();
+    if (numbers != std::exchange(m_numbers, numbers) && m_recorded) {
+        m_recorded = 0;
+        emit recordedChanged();
+    }
+    recount();
+}
+
+void Backend::recount() {
+    const auto show = [this, numbers = m_numbers](int count) {
+        // Another contact may be open by the time of the answer.
+        if (numbers != m_numbers || count == m_recorded)
+            return;
+        m_recorded = count;
+        emit recordedChanged();
+    };
+    if (!m_launcher || m_numbers.isEmpty())
+        show(0);
+    else
+        m_launcher->recordings(m_numbers, [self = QPointer<Backend>(this), show](int count) {
+            if (self)
+                show(count);
+        });
+}
+
+bool Backend::showRecordings() {
+    if (!m_launcher || !m_launcher->showRecordings(m_numbers)) {
+        fail(tr("Can't reach the phone app"));
         return false;
     }
     return true;

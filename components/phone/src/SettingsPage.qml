@@ -3,15 +3,16 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// What a person can set for calls: the ringtone and the SIM's PIN. Each opens
+// What a person can set for calls: the ringtone, recording and the SIM's PIN. Each opens
 // on a page of its own.
 Item {
     id: page
 
     required property real unit
     required property bool selected
-    // "", "ringtone", "sounds" or "sim".
+    // "", "ringtone", "sounds", "recording", "people" or "sim".
     property string view: ""
+    readonly property bool typing: people.item?.typing ?? false
     enabled: selected
 
     function open(name) {
@@ -22,7 +23,7 @@ Item {
         if (name === "sim")
             sim.open()
     }
-    function back() { open(view === "sounds" ? "ringtone" : "") }
+    function back() { open(view === "sounds" ? "ringtone" : view === "people" ? "recording" : "") }
 
     // Leaving the page also ends what it was doing: a tone that plays, and a
     // code that is half typed.
@@ -51,6 +52,20 @@ Item {
             detail: ringtones.currentName
             chevron: true
             onClicked: page.open("ringtone")
+        }
+        SettingsRow {
+            objectName: "recordingRow"
+            Layout.fillWidth: true
+            unit: page.unit
+            glyph: "\u{F0EC3}" // md-record_circle_outline
+            title: qsTr("Call recording")
+            detail: !recordings.available ? qsTr("Not available on this phone")
+                    : recordings.automatic === "all" ? qsTr("All calls")
+                    : recordings.automatic === "only" ? qsTr("Only people I choose")
+                    : recordings.automatic === "except" ? qsTr("Everyone except people I choose") : qsTr("Off")
+            enabled: recordings.available
+            chevron: enabled
+            onClicked: page.open("recording")
         }
         SettingsRow {
             objectName: "simRow"
@@ -97,6 +112,24 @@ Item {
                 page.open("ringtone")
                 ringtones.add(path)
             }
+        }
+    }
+    Loader {
+        anchors.fill: parent
+        active: page.view === "recording"
+        sourceComponent: RecordingPage {
+            unit: page.unit
+            onBack: page.back()
+            onPeople: page.open("people")
+        }
+    }
+    Loader {
+        id: people
+        anchors.fill: parent
+        active: page.view === "people"
+        sourceComponent: PeoplePage {
+            unit: page.unit
+            onBack: page.back()
         }
     }
     Loader {

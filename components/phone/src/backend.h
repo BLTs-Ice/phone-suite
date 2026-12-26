@@ -68,7 +68,8 @@ public:
     QString callDirection() const;
     QString callNumber() const;
     QString callName() const { return displayName(callNumber()); }
-    QString callPhoto() const;
+    QString callPhoto() const { return photoFor(callNumber()); }
+    QString photoFor(const QString &number) const;
     double callSince() const;
     QString tones() const { return m_tones; }
 

@@ -19,6 +19,9 @@ Item {
 
     signal back()
     signal edit()
+    // How many calls with this person are recorded. Phone plays them.
+    property int recordingCount: 0
+    signal showRecordings()
     onVisibleChanged: if (visible) scroller.contentY = 0
 
     function kindLabel(kinds, type) {
@@ -146,6 +149,44 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 1
                     Layout.topMargin: 8 * details.unit
+                    color: Qt.alpha(theme.foreground, 0.12)
+                }
+                AbstractButton {
+                    id: recorded
+                    objectName: "contactRecordings"
+                    Layout.fillWidth: true
+                    implicitHeight: 60 * details.unit
+                    visible: details.recordingCount > 0
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: qsTr("Recordings")
+                    onClicked: details.showRecordings()
+                    background: Rectangle { color: recorded.down ? Qt.alpha(theme.foreground, 0.08) : "transparent" }
+                    contentItem: RowLayout {
+                        spacing: 12 * details.unit
+                        GlyphLabel {
+                            Layout.leftMargin: 20 * details.unit
+                            text: "\u{F040D}" // md-play_circle_outline
+                            color: theme.accent
+                            font.pixelSize: Math.round(24 * details.unit)
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Recordings")
+                            elide: Text.ElideRight
+                            font.pixelSize: Math.round(17 * details.unit)
+                        }
+                        Label {
+                            Layout.rightMargin: 20 * details.unit
+                            text: details.recordingCount
+                            color: Qt.alpha(theme.foreground, 0.65)
+                            font.pixelSize: Math.round(15 * details.unit)
+                        }
+                    }
+                }
+                Rectangle {
+                    visible: recorded.visible
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 1
                     color: Qt.alpha(theme.foreground, 0.12)
                 }
 

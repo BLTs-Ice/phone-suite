@@ -11,6 +11,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -23,7 +24,9 @@
 #include "keytones.h"
 #include "phoneclient.h"
 #include "proximity.h"
+#include "recordings.h"
 #include "ringtonepicker.h"
+#include "rowsmodel.h"
 #include "simsecurity.h"
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -219,11 +222,25 @@ public:
         done(true, {});
     }
     void calls(std::function<void(const QString &)> done) override { done(current); }
+    void recordingState(std::function<void(const QString &)> done) override { done(recording); }
+    void setRecording(int id, bool on, Done done) override {
+        asked << (on ? id : -id);
+        if (done)
+            done(true, {});
+    }
+    void deleteRecording(qlonglong id, Done done) override {
+        deleted << id;
+        done(deleteOk, {});
+    }
     bool up = true;
     bool dialOk = true;
     QString current = QStringLiteral("[]");
     QStringList dialled, tones;
     int answers = 0, hangUps = 0, hungUp = -1;
+    QString recording;
+    QList<int> asked; // calls to record, or not (negative)
+    QList<qlonglong> deleted;
+    bool deleteOk = true;
 };
 
 class FakeTones : public KeyTones {
@@ -312,6 +329,24 @@ QString makeStore(const QString &directory, const QList<Call> &calls) {
     }
     QSqlDatabase::removeDatabase("fixture");
     return path;
+}
+
+// Recordings as the agent writes them: the calls' rows, and seconds of each.
+void addRecordings(const QString &path, const QList<QPair<int, double>> &recordings) {
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "fixture");
+        db.setDatabaseName(path);
+        db.open();
+        QSqlQuery query(db);
+        query.exec("CREATE TABLE IF NOT EXISTS recordings (id INTEGER PRIMARY KEY, call INTEGER NOT NULL REFERENCES calls(id),"
+                   " file TEXT NOT NULL UNIQUE, started INTEGER NOT NULL, seconds REAL)");
+        for (const auto &[call, seconds] : recordings) {
+            query.exec(QString("INSERT INTO recordings (call, file, started, seconds) SELECT id, id || '-%2.opus', answered, %2"
+                               " FROM calls WHERE id = %1").arg(call).arg(seconds));
+        }
+        db.close();
+    }
+    QSqlDatabase::removeDatabase("fixture");
 }
 
 QVariantMap row(QObject *model, int index) {
@@ -816,6 +851,8 @@ private slots:
         ringtones.setProgram("/bin/true");
         SimSecurity sim;
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
+        engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
         Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);
@@ -1075,6 +1112,8 @@ private slots:
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
+        engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
         engine.rootContext()->setContextProperty("proximity", &proximity);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -1174,6 +1213,8 @@ private slots:
         ringtones.setProgram("/bin/true");
         SimSecurity sim;
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
+        engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
         Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);
@@ -1192,7 +1233,10 @@ private slots:
             QVERIFY(control && control->isVisible() && control->isEnabled());
             QTest::mouseClick(window, Qt::LeftButton, {}, control->mapToScene(control->boundingRect().center()).toPoint());
         };
+        client.recording = R"({"available":true,"calls":[]})";
+        emit client.availableChanged();
         auto *mute = find("muteToggle"), *speaker = find("speakerToggle"), *pad = find("keypadToggle");
+        auto *record = find("recordToggle");
         auto *status = find("audioStatus"), *hang = find("hangUpButton");
         QVERIFY(mute && speaker && pad && status && hang);
         backend.callEvent(256, "incoming", "incoming", "+905555550104");
@@ -1216,6 +1260,10 @@ private slots:
         auto bounds = [](QQuickItem *control) { return control->mapRectToScene(control->boundingRect()); };
         QTRY_VERIFY(bounds(mute).right() < bounds(pad).left());
         QVERIFY(bounds(pad).right() < bounds(speaker).left());
+        QVERIFY(bounds(speaker).right() < bounds(record).left() && bounds(record).right() <= size.width());
+        emit client.recordingChanged(R"({"available":true,"calls":[{"id":256,"state":"recording","seconds":754}]})");
+        QTRY_VERIFY(find("recordingStatus")->isVisible());
+        QVERIFY(find("recordingStatus")->property("text").toString().endsWith("12:34"));
         QVERIFY(bounds(hang).bottom() <= size.height());
         shot("muted");
         tap(pad);
@@ -1241,6 +1289,238 @@ private slots:
         QVERIFY(client.dialled.isEmpty());
         QCOMPARE(client.hangUps, 0);
         QCOMPARE(client.controls, 4);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    void recordingsFromTheCallToThePlayer() {
+        QTemporaryDir dir;
+        const auto preview = qEnvironmentVariable("PHONE_CALL_PREVIEWS");
+        if (!preview.isEmpty() && QFile::exists(preview + "/colors.toml"))
+            QVERIFY(QDir(dir.path()).mkdir("theme") && QFile::copy(preview + "/colors.toml", dir.path() + "/theme/colors.toml"));
+        QVERIFY(write(dir.path() + "/language", qEnvironmentVariable("PHONE_CALL_LANGUAGE", "en").toUtf8()));
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        const auto done = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+        Theme theme(dir.path());
+        // Ada has two recorded calls, one of them in two parts.
+        const QString path = makeStore(dir.path(), {{"+12025550101", "outgoing", 12, 760}, {"+12025550102", "incoming", 95, -1},
+                                                    {"+12025550103", "incoming", 300, 45}, {"+12025550101", "incoming", 1560, 615},
+                                                    {"+12025550104", "outgoing", 4000, 200}});
+        addRecordings(path, {{1, 754}, {3, 42}, {4, 200}, {4, 380.5}});
+        CallStore store(path);
+        QVERIFY(QDir(dir.path()).mkdir("recordings"));
+        QVERIFY(write(dir.path() + "/recordings/1-754.opus", "sound"));
+        // A player that notes what it is told.
+        const QString program = dir.path() + "/player";
+        QVERIFY(write(program, "#!/bin/bash\necho \"$1 ${2##*/} $3 $4\" >> \"${0%/*}/told\"\n"
+                               "[[ -e $2 ]] || { echo failed; exit 1; }\necho length 754.0\necho at 30.00\n"
+                               "while read -r line; do echo \"$line\" >> \"${0%/*}/told\"; [[ $line != \"seek 754.00\" ]] || echo end; done\n"));
+        QFile::setPermissions(program, QFile::ReadOwner | QFile::ExeOwner);
+        const auto told = [&] {
+            QFile file(dir.path() + "/told");
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts) : QStringList();
+        };
+        ContactBook book(dir.path() + "/contacts");
+        Contact ada, grace;
+        ada.name = "Ada Lovelace";
+        ada.phones = {{"cell", "+12025550101"}, {"work", "+12025550109"}};
+        grace.name = "Grace Hopper";
+        grace.phones = {{"cell", "+12025550102"}};
+        QVERIFY(book.save("phone", ada) && book.save("phone", grace));
+        FakeClient client;
+        client.recording = R"({"available":true,"calls":[]})";
+        Backend backend(&store, &client);
+        backend.setContactBook(&book);
+        const QString settings = dir.path() + "/settings.json";
+        Recordings recordings(&store, &client, &backend, settings, program);
+        recordings.setContactBook(&book);
+        recordings.setDownloads(dir.path() + "/Downloads");
+        auto awake = std::make_shared<int>(0);
+        recordings.setKeepAwake([awake] { return awake; });
+
+        QStringList warnings;
+        QQmlApplicationEngine engine;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        RingtonePicker ringtones(Ringtones(settings, dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        Proximity proximity(dir.path() + "/iio");
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        engine.rootContext()->setContextProperty("recordings", &recordings);
+        engine.rootContext()->setContextProperty("sim", &sim);
+        engine.rootContext()->setContextProperty("proximity", &proximity);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        const auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto press = [&](QQuickItem *target) {
+            QTRY_VERIFY(target->isVisible() && target->isEnabled() && target->width() > 20 && target->height() > 20);
+            QTest::qWait(30); // for the layout around it
+            QTest::mouseClick(window, Qt::LeftButton, {}, target->mapToScene(target->boundingRect().center()).toPoint());
+        };
+        const auto tap = [&](const QString &name) {
+            QTRY_VERIFY2(find(name), qPrintable(name));
+            press(find(name));
+        };
+        // A popup is not among the window's items. Its content is.
+        const auto choose = [&](const char *popup, const QString &button) {
+            auto *asked = window->findChild<QObject *>(popup);
+            QTRY_VERIFY(asked && asked->property("opened").toBool());
+            press(item(asked->property("contentItem").value<QQuickItem *>(), button));
+            QTRY_VERIFY(!asked->property("visible").toBool());
+        };
+        const auto shot = [&](const QString &name) {
+            if (!preview.isEmpty()) {
+                QTest::qWait(250);
+                QVERIFY(window->grabWindow().save(preview + "/" + name + ".png"));
+            }
+        };
+
+        // The settings: nothing is on before the notice has been read.
+        tap("settingsTab");
+        shot("settings");
+        tap("recordingRow");
+        tap("record-only");
+        QTRY_VERIFY(window->findChild<QObject *>("recordingNotice")->property("opened").toBool());
+        shot("notice");
+        choose("recordingNotice", "askCancel");
+        QCOMPARE(recordings.automatic(), QString("off"));
+        tap("record-only");
+        choose("recordingNotice", "askAccept");
+        QCOMPARE(recordings.automatic(), QString("only"));
+        tap("recordingPeople");
+        tap("person-Ada Lovelace");
+        tap("unknownPeople");
+        QCOMPARE(recordings.chosen(), QStringList{"phone/" + ada.uid});
+        shot("people");
+        // Letters typed here search. They are not shortcuts.
+        tap("peopleSearch");
+        QTest::keyClick(window, Qt::Key_Q);
+        QTRY_COMPARE(find("people")->property("count").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(find("recordingPeople") && find("recordingPeople")->isVisible());
+        shot("rules");
+        tap("record-except");
+        QTRY_COMPARE(recordings.chosenCount(), 0); // a list of its own
+        const auto rules = RecordingRules::load(settings);
+        QVERIFY(rules.noticed && rules.mode == RecordingRules::Except && rules.only.unknown && !rules.except.unknown);
+        QCOMPARE(rules.only.keys, QStringList{"phone/" + ada.uid});
+
+        // The log. A recorded call has a button, and the row still calls.
+        tap("recentsTab");
+        QTRY_VERIFY(find("openRecordings") && find("openRecordings")->isVisible());
+        shot("recents");
+        tap("onlyRecordings");
+        QTRY_COMPARE(find("recordings")->property("count").toInt(), 4);
+        shot("recordings");
+        tap("allCalls");
+        QTRY_VERIFY(find("recents")->isVisible());
+        tap("openRecordings");
+        QVERIFY(client.dialled.isEmpty());
+
+        // The one recording of that call opens at once, and stays quiet.
+        QTRY_VERIFY(find("recordingName")->isVisible());
+        QCOMPARE(find("recordingName")->property("text").toString(), QString("Ada Lovelace"));
+        QVERIFY(!recordings.playing() && told().isEmpty());
+        tap("playRecording");
+        QTRY_COMPARE(recordings.position(), 30.);
+        QCOMPARE(told(), QStringList{"play 1-754.opus 0.00 1"});
+        QCOMPARE(awake.use_count(), 3);
+        tap("recordingSpeed");
+        tap("forward10");
+        QTRY_COMPARE(told().mid(1), QStringList({"speed 1.5", "seek 40.00"}));
+        shot("player");
+        QTest::keyClick(window, Qt::Key_Space);
+        QVERIFY(!recordings.playing());
+        QCOMPARE(awake.use_count(), 2);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_COMPARE(told().last(), QString("play 1-754.opus 50.00 1.5"));
+        recordings.seek(9999);
+        QTRY_VERIFY(!recordings.playing()); // over
+        QCOMPARE(recordings.position(), 754.);
+        tap("copyRecording");
+        const auto copies = QDir(dir.path() + "/Downloads").entryList(QDir::Files);
+        QCOMPARE(copies.size(), 1);
+        QVERIFY2(copies[0].startsWith("Ada Lovelace 20") && copies[0].endsWith(".opus"), qPrintable(copies[0]));
+        shot("copied");
+
+        // A call ends the playing.
+        tap("playRecording");
+        QVERIFY(recordings.playing());
+        emit client.callStateChanged(9, "outgoing", "dialing", "+12025550101");
+        QTRY_VERIFY(!recordings.playing());
+        // It can be recorded before it is answered.
+        tap("recordToggle");
+        QCOMPARE(client.asked, QList<int>{9});
+        QVERIFY(!find("muteToggle")->isVisible());
+        emit client.recordingChanged(R"({"available":true,"calls":[{"id":9,"state":"armed","seconds":0}]})");
+        QTRY_VERIFY(find("recordingStatus")->isVisible());
+        shot("armed");
+        emit client.callStateChanged(9, "outgoing", "active", "+12025550101");
+        client.setVoice({9});
+        emit client.recordingChanged(R"({"available":true,"calls":[{"id":9,"state":"recording","seconds":83}]})");
+        shot("recording");
+        QTest::keyClick(window, Qt::Key_R);
+        QCOMPARE(client.asked, QList<int>({9, -9}));
+        emit client.callStateChanged(9, "outgoing", "ended", "+12025550101");
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.inCall(), 4000);
+
+        // Deleting asks first. The agent deletes, and its signal ends the page.
+        QCOMPARE(recordings.view(), QString("player"));
+        tap("deleteRecording");
+        shot("delete");
+        choose("confirmDelete", "askCancel");
+        QVERIFY(client.deleted.isEmpty());
+        client.deleteOk = false;
+        tap("deleteRecording");
+        choose("confirmDelete", "askAccept");
+        QCOMPARE(client.deleted, QList<qlonglong>{1});
+        QVERIFY(recordings.failed());
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "agent");
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery(db).exec("DELETE FROM recordings WHERE id = 1");
+        }
+        QSqlDatabase::removeDatabase("agent");
+        emit client.recordingsChanged();
+        QTRY_VERIFY(!find("recordingView")->isVisible());
+        QCOMPARE(row(backend.recents(), 0)["recorded"].toInt(), 0);
+
+        // From the person: both parts of the other call, and back again.
+        tap("contactsTab");
+        tap("openContact0");
+        tap("contactRecordings");
+        QTRY_COMPARE(find("personRecordings")->property("count").toInt(), 2);
+        shot("person");
+        const auto parts = qobject_cast<RowsModel *>(recordings.listed());
+        recordings.open(parts->get(0)["recordingId"].toDouble());
+        // Its file is gone.
+        tap("playRecording");
+        QTRY_VERIFY(recordings.failed() && !recordings.playing());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(recordings.view(), QString("list"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(find("contactRecordings")->isVisible());
+        QCOMPARE(recordings.view(), QString());
+        // Contacts asks for a person by the numbers. One without any does nothing.
+        recordings.showNumbers({"+12025550102"});
+        QCOMPARE(recordings.view(), QString());
+        recordings.showNumbers({"+12025550109", "+1 202 555 0101"});
+        QCOMPARE(recordings.view(), QString("list"));
+        tap("recentsTab");
+        QTRY_COMPARE(recordings.view(), QString());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
 
@@ -1496,6 +1776,8 @@ private slots:
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
+        engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
         Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);
@@ -1626,6 +1908,8 @@ private slots:
         ringtones.setProgram("/bin/true");
         SimSecurity sim;
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
+        engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
         Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);

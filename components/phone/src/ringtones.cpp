@@ -1,11 +1,11 @@
 #include "ringtones.h"
 
+#include "settingsfile.h"
+
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QMap>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -291,7 +291,7 @@ QString home(QStandardPaths::StandardLocation where, const char *file) {
 } // namespace
 
 Ringtones::Ringtones(const QString &settings, const QString &directory, const QString &runtime)
-    : m_settings(settings.isEmpty() ? home(QStandardPaths::GenericConfigLocation, "/phone/settings.json") : settings),
+    : m_settings(SettingsFile::path(settings)),
       m_directory(directory.isEmpty() ? home(QStandardPaths::GenericDataLocation, "/phone/ringtones") : directory),
       m_runtime(runtime) {
     if (m_runtime.isEmpty())
@@ -336,23 +336,12 @@ bool Ringtones::exists(const QString &id) const {
 }
 
 QString Ringtones::current() const {
-    QFile file(m_settings);
-    if (!file.open(QIODevice::ReadOnly))
-        return standard();
-    const QString id = QJsonDocument::fromJson(file.read(65536)).object()["ringtone"].toString();
+    const QString id = SettingsFile::read(m_settings)["ringtone"].toString();
     return exists(id) ? id : standard();
 }
 
 bool Ringtones::setCurrent(const QString &id) const {
-    if (!exists(id))
-        return false;
-    QJsonObject settings;
-    if (QFile old(m_settings); old.open(QIODevice::ReadOnly))
-        settings = QJsonDocument::fromJson(old.read(65536)).object();
-    settings["ringtone"] = id;
-    QDir().mkpath(QFileInfo(m_settings).path());
-    QSaveFile file(m_settings);
-    return file.open(QIODevice::WriteOnly) && file.write(QJsonDocument(settings).toJson()) > 0 && file.commit();
+    return exists(id) && SettingsFile::write(m_settings, "ringtone", id);
 }
 
 QString Ringtones::name(const QString &id) const {

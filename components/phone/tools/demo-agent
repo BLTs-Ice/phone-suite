@@ -17,6 +17,9 @@ XML = """<node><interface name="org.omarchy.Phone">
   <method name="HangUp"/>
   <method name="SendDtmf"><arg type="s" direction="in"/></method>
   <method name="Calls"><arg type="s" direction="out"/></method>
+  <method name="RecordingState"><arg type="s" direction="out"/></method>
+  <method name="SetRecording"><arg type="i" direction="in"/><arg type="b" direction="in"/></method>
+  <signal name="RecordingChanged"><arg type="s"/></signal>
   <signal name="MessagesChanged"><arg type="x"/></signal>
   <signal name="CallStateChanged"><arg type="i"/><arg type="s"/><arg type="s"/><arg type="s"/></signal>
 </interface></node>"""
@@ -36,8 +39,20 @@ def main(state, direction):
     calls = "[]" if state == "none" else json.dumps(
         [{"id": 1, "direction": direction, "state": state, "number": "+12025550101"}])
 
-    def call(_conn, _sender, _path, _iface, method, _params, invocation):
-        if method == "Calls":
+    recording = False
+
+    def recording_state():
+        now = {"id": 1, "state": "recording" if state == "active" else "armed", "seconds": 0}
+        return json.dumps({"available": True, "calls": [now] if recording else []})
+
+    def call(conn, _sender, path, iface, method, params, invocation):
+        nonlocal recording
+        if method == "SetRecording":
+            recording = params[1]
+            conn.emit_signal(None, path, iface, "RecordingChanged", GLib.Variant("(s)", (recording_state(),)))
+        if method == "RecordingState":
+            invocation.return_value(GLib.Variant("(s)", (recording_state(),)))
+        elif method == "Calls":
             invocation.return_value(GLib.Variant("(s)", (calls,)))
         elif method == "SendSms":
             invocation.return_value(GLib.Variant("(x)", (1,)))

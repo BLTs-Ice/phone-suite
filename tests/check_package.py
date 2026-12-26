@@ -30,7 +30,7 @@ dbus = {f"usr/share/dbus-1/services/org.omarchy.{app.title()}App.service": app
         for app in ("contacts", "messages", "phone")}
 required = {
     *panel_required, *dbus, "usr/share/phone/profiles/d211.json",
-    "usr/bin/contacts", "usr/bin/messages", "usr/bin/phone", "usr/bin/phone-voice",
+    "usr/bin/contacts", "usr/bin/messages", "usr/bin/phone", "usr/bin/phone-voice", "usr/bin/phone-recording",
     "usr/lib/systemd/user/phone-agent.service", "usr/lib/systemd/user/phone-voice.service",
     "usr/share/licenses/phone-suite/components.lock",
     "usr/share/licenses/phone-suite/LICENSE.shell",

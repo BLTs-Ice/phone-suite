@@ -46,6 +46,20 @@ if(TARGET PkgConfig::VOICE)
   target_compile_options(phone-voice PRIVATE -Wall -Wextra)
 endif()
 
+# Records calls and plays the recordings, in a process of its own.
+if(TARGET call_audio)
+  pkg_check_modules(SNDFILE QUIET IMPORTED_TARGET sndfile>=1.0.29)
+endif()
+if(TARGET PkgConfig::SNDFILE)
+  add_library(call_recording STATIC recording/capture.cpp recording/soundfile.cpp recording/stretch.cpp recording/player.cpp)
+  target_include_directories(call_recording PUBLIC recording)
+  target_link_libraries(call_recording PUBLIC call_audio PkgConfig::SNDFILE)
+  target_compile_options(call_recording PRIVATE -Wall -Wextra)
+  add_executable(phone-recording recording/main.cpp)
+  target_link_libraries(phone-recording PRIVATE call_recording)
+  target_compile_options(phone-recording PRIVATE -Wall -Wextra)
+endif()
+
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
 add_executable(phone_tests tests/phone_tests.cpp src/resources.qrc)
@@ -75,6 +89,13 @@ if(TARGET call_audio)
   target_compile_options(modem_fixture PRIVATE -UNDEBUG -Wall -Wextra)
   target_link_libraries(modem_fixture PRIVATE call_audio phone_core)
 endif()
+if(TARGET phone-recording)
+  add_executable(recording_tests tests/recording_tests.cpp)
+  target_link_libraries(recording_tests PRIVATE call_recording Qt6::Core Qt6::DBus Qt6::Network Qt6::Test)
+  target_compile_definitions(recording_tests PRIVATE PHONE_RECORDING="$<TARGET_FILE:phone-recording>"
+    PHONE_PROGRAM="$<TARGET_FILE:phone>")
+  add_dependencies(recording_tests phone-recording phone)
+endif()
 add_test(NAME voice_tests COMMAND voice_tests)
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
@@ -90,6 +111,9 @@ set(PHONE_UNITS phone-agent)
 if(TARGET phone-voice)
   install(TARGETS phone-voice RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   list(APPEND PHONE_UNITS phone-voice)
+endif()
+if(TARGET phone-recording)
+  install(TARGETS phone-recording RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 # Adwaita and Breeze have an icon called "phone", a device, that would show up
 # in place of this one.

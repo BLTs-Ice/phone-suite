@@ -176,6 +176,17 @@ struct FakeLauncher : Launcher {
     QStringList calls, messages;
     bool call(const QString &number) override { calls << number; return true; }
     bool message(const QString &number) override { messages << number; return true; }
+    void recordings(const QStringList &numbers, std::function<void(int)> done) override {
+        asked << numbers.join(' ');
+        waiting = std::move(done);
+        if (atOnce)
+            waiting(count);
+    }
+    bool showRecordings(const QStringList &numbers) override { shown << numbers; return true; }
+    QStringList asked, shown;
+    std::function<void(int)> waiting;
+    int count = 0;
+    bool atOnce = true;
 };
 
 struct FakePicker : FilePicker {
@@ -444,6 +455,18 @@ private slots:
         QCOMPARE(contact.value("name").toString(), QString("Ada Lovelace"));
         QCOMPARE(contact.value("phones").toList().size(), 1);
         QCOMPARE(book.nameFor("+905555550110"), QString("Ada Lovelace"));
+
+        // A late answer about one contact never counts for the next.
+        launcher.atOnce = false;
+        backend.countRecordings({QVariantMap{{"value", "05555550110"}}});
+        const auto late = launcher.waiting;
+        backend.countRecordings({QVariantMap{{"value", "05555550111"}}});
+        late(3);
+        QCOMPARE(backend.recorded(), 0);
+        launcher.waiting(1);
+        QCOMPARE(backend.recorded(), 1);
+        backend.countRecordings({});
+        QCOMPARE(backend.recorded(), 0);
         contact.insert("given", "Augusta Ada");
         QCOMPARE(backend.save(contact), key);
         QCOMPARE(backend.contact(key).value("name").toString(), QString("Augusta Ada Lovelace"));
@@ -987,6 +1010,17 @@ private slots:
         QTest::keyClick(window, 'M');
         QCOMPARE(launcher.calls, QStringList{"05555550110"});
         QCOMPARE(launcher.messages, QStringList{"05555550110"});
+
+        // Phone has no recording of a call with Ada, and then two.
+        auto *recordings = item(window->contentItem(), "contactRecordings");
+        QVERIFY(recordings && !recordings->isVisible());
+        QCOMPARE(launcher.asked.last(), QString("05555550110"));
+        launcher.count = 2;
+        backend.recount();
+        QTRY_VERIFY(recordings->isVisible() && recordings->height() > 40);
+        QTest::qWait(30);
+        QTest::mouseClick(window, Qt::LeftButton, {}, recordings->mapToScene(recordings->boundingRect().center()).toPoint());
+        QCOMPARE(launcher.shown, QStringList{"05555550110"});
 
         // E edits it: a new first name, saved with Ctrl+S, shows at once.
         QTest::keyClick(window, 'E');
