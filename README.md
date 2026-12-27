@@ -1,89 +1,104 @@
 # Phone Suite
 
-Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.14) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
+Phone, Messages, Contacts and the Mobile Data panel in one package for **ARM64 Omarchy A**.
 
-## Which phones can use it?
+[Install](#install-or-update-on-a-phone) · [Update from Phone](#update) · [Device support](#device-support) · [Preview](#preview) · [Changelog](CHANGELOG.md)
 
-The device package targets **ARM64 Omarchy A**. Contacts, saved conversations and call history work offline. Live features depend on a running [modem service](#connect-the-modem), its audio support and your carrier.
+## Device support
 
-The current source accepts a compatible service even on a model added after the suite was built. For example, an iPhone 6 port can supply calls, SMS, data, VoLTE and Wi-Fi Calling without a new Phone Suite build. Each feature can be enabled separately. We tested that interface with a simulated iPhone 6 and a made-up board. Our physical test device is an Intel iPhone 8 Plus. The published 0.1.14 package predates the automatic fallback for unlisted boards.
+Local contacts, saved messages and call history work offline. Calls, SMS, mobile data, VoLTE and Wi-Fi Calling depend on the [modem service](#connect-the-modem), call audio support, SIM and carrier. A new phone can use the same package as soon as its service implements that interface.
+
+**The Intel iPhone 8 Plus is the only model where we have tested Phone Suite on physical hardware.** The table separates those earlier app tests from reports about the modem service alone. We tested the current package in isolated ARM64 sessions.
+
+### Tested on hardware
+
+| Device | What was verified | Scope |
+| --- | --- | --- |
+| iPhone 8 Plus, Intel (D211) | Installation and setup, ringtones, 2G calls, SMS, VoLTE, Wi-Fi Calling and the Mobile Data panel. Separate modem tests confirmed LTE data. | [Earlier app tests](CHANGELOG.md#hardware-tests) and [provider tests](https://github.com/BLTs-Ice/cellular/blob/b0c0dad23700acfa036ae239d88c9ff8c563212e/README.md#what-has-been-tested) |
+| iPhone 7, Intel (D101) | A contributor verified modem startup, SIM detection and mobile data, including disconnecting and reconnecting. Phone Suite was tested in simulation. | [Provider only](https://github.com/BLTs-Ice/cellular/pull/4) |
+| iPhone XR (N841) | The provider started the modem, registered on LTE and sent a text to the same SIM. Mobile data remains unverified. The current provider has no call support on this model. | [Partial provider test](https://github.com/BLTs-Ice/cellular/blob/b0c0dad23700acfa036ae239d88c9ff8c563212e/README.md#what-has-been-tested) |
+
+### Expected support and limits
+
+| Device | What to expect |
+| --- | --- |
+| iPhone 7 Plus, Intel (D111) | Same XMM7360 provider family as D101. Setup and app integration passed in simulation. Physical testing is still needed. |
+| iPhone 8, Intel (D201) | The XMM7480 profile includes data, voice and IMS. Hardware verification is pending. |
+| iPhone X, Intel (D221) | An XMM7480 profile exists. Data and SMS need hardware tests. Calls require kernel audio support that the current port lacks. |
+| iPhone 6 (N61), Qualcomm iPhone 7 (D10) and other ARM64 devices | Bring a compatible provider for the modem. We exercised N61 and D10 identifiers with simulated services. The Intel profiles apply only to Intel modems. |
+
+We also tested a model absent from the device list. On both that model and N61, a running Phone agent discovered a simulated service without any Intel software. The [offline tests](#test-an-edge-image-offline) check requests and responses. Real network traffic, call audio and carrier registration require a separate hardware test.
+
+**Emergency calling is unsupported.** Keep a working phone available for emergencies. See [Phone's network limitations](components/phone/README.md#hardware-and-network-support).
+
+## Update
+
+### From the Phone app
+
+1. Open **Phone → Settings → Update**. This page shows the installed version and any available release.
+2. Tap **Check for updates** if needed. Read the changes, then tap **Update**.
+3. Enter your password in the system prompt. When installation finishes, tap **Restart app**. Reopen Contacts and Messages if they were running.
+
+One update installs **Phone, Messages, Contacts and Mobile Data together**. It preserves contacts, conversations, call history, ringtones, app settings and modem preferences. Finish any active call before updating.
+
+Turn on **Check for updates automatically** for a daily check and notification. You still decide when to install.
+
+### From a terminal
+
+Run `phone-suite-update` as your desktop user. If your installation has no Update page or updater command, use the [installer](#install-or-update-on-a-phone) with `--apps-only` to preserve modem preferences.
+
+The app and terminal updater follow the [latest stable release](https://github.com/BLTs-Ice/phone-suite/releases/latest). We stage test builds on [phone-suite-dev](https://github.com/BLTs-Ice/phone-suite/tree/phone-suite-dev). To try a build before it becomes stable, look for a **Pre-release** on the [releases page](https://github.com/BLTs-Ice/phone-suite/releases) and follow its installation instructions.
 
 ## Install or update on a phone
 
-In a terminal on an **ARM64 Omarchy A** phone, run this as your desktop user. It installs Contacts, Messages, Phone and Mobile Data in one pacman transaction. **On a provisioned phone the default setup turns on mobile data, VoLTE and Wi-Fi Calling where supported. Your carrier may charge for data, including roaming.** The installer places no calls and sends no SMS.
+Open a terminal in an **ARM64 Omarchy A** session and run the installer as your desktop user. It installs all four components in one pacman transaction.
 
-```bash
+**On a provisioned phone, default setup enables mobile data, VoLTE and Wi-Fi Calling where supported. Your carrier may charge for data, including roaming.** Setup places no calls and sends no SMS.
+
+```sh
 curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/main/install.sh | bash
 ```
 
-To leave the modem and its preferences untouched, use this command instead.
+To install the apps and preserve your modem settings, use this command instead.
 
-```bash
+```sh
 curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/main/install.sh | bash -s -- --apps-only
 ```
 
-The [installer](install.sh) checks the pinned SHA-256 digest, package name and version before asking pacman to install it. Enter your password only at the local sudo prompt. Setup enables the Phone agent and, on the D211 with a baseband sound path, the legacy call audio helper. Running it again checks the installed version and repeats setup. Use `--apps-only` to preserve settings you turned off.
+The [installer](install.sh) checks the SHA-256 digest, package name and version before asking pacman to install the package. Enter your password only at the local sudo prompt. Setup enables the Phone agent for your user account. On D211 with baseband audio it also enables the legacy call audio helper when needed.
 
-- **Top bar** — The signal bars beside Wi-Fi appear once the modem is running. The network label appears while mobile data is connected. Omarchy A ignores taps of a finger on its status icons. With a mouse, click the bars for the Mobile Data panel.
-- **Control Center** — Swipe down from the upper right. Tap Mobile Data to turn data on or off. Hold it for network mode, VoLTE and Wi-Fi Calling. In landscape the three connection buttons share a row.
-- **Lock screen** — The signal indicator is read-only. The desktop can hide it when space beside a notch is limited.
-
-On a provisioned phone, setup can start the installed Intel service if that has a [profile](https://github.com/BLTs-Ice/cellular/tree/main/devices) for the phone. It needs a compatible kernel, the device's own [modem files](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#modem-files), its [activation ticket](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#activation-ticket) and a ready SIM. Setup finds modem files provisioned by hand and those copied by the system's installer. The ticket has to be stored once with `sudo cellular provision FILE`. Setup never enters a PIN or PUK. If prompted, unlock the SIM in Phone's settings and rerun `phone-suite-setup`. Enabled calling preferences and actual carrier registration are reported separately. Wi-Fi Calling needs a suitable Wi-Fi connection.
-
-Version 0.1.14 lets the cellular service start an Intel iPhone 7 or 7 Plus modem when its PCI slot is powered off. On these phones, Mobile Data now opens SIM settings in Phone when the SIM is locked. Both changes were tested with simulated devices. They require a [Cellular provider with the XMM7360 profiles](https://github.com/BLTs-Ice/cellular/tree/b0c0dad23700acfa036ae239d88c9ff8c563212e) and the phone's own modem files and activation ticket.
-
-Version 0.1.13 draws bold letters whole on the iPhone 8 Plus.
-
-Version 0.1.12 updates itself from Phone's settings and lets you choose the language of Phone, Messages and Contacts there.
-
-Version 0.1.11 records calls: with **Record** on the call screen or, once you choose it in Phone's settings, by itself. **In many places, recording a call without the consent of the other side is a crime.** [How recording works](components/phone/README.md#recording) has the details. It is made for Omarchy A Edge `fd0d458` of 27 December 2026. On another version the Mobile Data tile in Control Center can be missing.
-
-Version 0.1.10 draws the app icons right after installation, turns the screen off while the phone is at the ear and imports `.vcf` files on Omarchy A. The ear screen needs a kernel that offers the proximity sensor and, to turn the panel itself off, an Omarchy A whose power service knows the request. No release has either yet. Phone changes nothing without a sensor and only shows a black cover without the service. [What the ear screen needs](components/phone/README.md#at-the-ear) has the details.
-
-Setup finds the modem and its files for providers from [d7d9fb9](https://github.com/BLTs-Ice/cellular/tree/d7d9fb9d5aa711d466e959a2e85e498e5708c83d) on. Installation and setup of 0.1.9 were tested with that provider on an iPhone 8 Plus. We have not tested the suite on other physical phones.
-
-Version 0.1.8 was tested on an iPhone 8 Plus with Omarchy A Edge `ac4d5bb` and the [Intel provider at 8873ba6](https://github.com/BLTs-Ice/cellular/tree/8873ba67f05cde1b6c10b25eda4718de273d76e4): a 2G call, ringtones and settings. SMS, calls over VoLTE and Wi-Fi and the Mobile Data panel were tested with `a7f40b9`, the version before it. The sources follow the provider's [app interface](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#writing-a-phone-app). Providers from [8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520) on work too, tested against a simulated modem only. The Control Center tile needs a desktop whose files this version knows. SIM controls and contact import depend on provider support. Local contacts work offline.
-
-### Update
-
-From 0.1.12 on, open **Phone → Settings → Update**. It shows whether there is a newer version and what is new, and installs it after you enter your password. `phone-suite-update` does the same in a terminal. The program that installs runs as root, takes no instructions from the app and installs nothing but the newest release of this repository, after checking its SHA-256 digest, name and version. Your modem settings stay as they are.
-
-For older versions, run the installation command again. The installer looks for an older version first and updates it, or installs Phone Suite if there is none. **Contacts, messages, call history, your own ringtones and settings are kept.** They are in your home directory, in `~/.local/share/contacts`, `~/.local/share/phone` and `~/.config/phone`, and neither the installer nor the package writes there.
-
-- **Single apps.** Phone Suite replaces the packages `phone`, `messages`, `contacts` and `mobile-data`. pacman asks before it removes each of them. Answer `y`. If you only press Enter, nothing changes.
-- **Apps built into `~/.local`.** They would hide the new ones. The installer moves these programs, not their data, to `~/.local/state/phone-suite/replaced-<date>`.
-- **Open windows** run the old version until you close them. The installer names them.
+- **Standalone packages** — pacman asks before replacing `phone`, `messages`, `contacts` and `mobile-data`. Answer `y` to continue.
+- **Local builds** — the installer moves older programs that would take precedence into `~/.local/state/phone-suite/replaced-<date>`.
+- **Personal data** — the installer leaves `~/.local/share/contacts`, `~/.local/share/phone` and `~/.config/phone` in place.
 
 ### Manual installation
 
-Download `phone-suite-0.1.14-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.14` from the [release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.14). In the download folder, run
+Download the package and checksum list from the [ARM64 release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.15). In the download directory, verify the file before installing.
 
 ```sh
-grep -F '  phone-suite-0.1.14-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.14 | sha256sum -c - &&
-sudo pacman -U ./phone-suite-0.1.14-1-aarch64.pkg.tar.zst &&
-phone-suite-setup
+grep -F '  phone-suite-0.1.15-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.15 | sha256sum -c - &&
+  sudo pacman -U ./phone-suite-0.1.15-1-aarch64.pkg.tar.zst &&
+  phone-suite-setup --apps-only
 ```
 
-Use `phone-suite-setup --apps-only` to restore a missing bar widget without changing modem settings. Existing placements are preserved. `phone-suite-setup --cellular` reports an error if provisioning or the SIM is unavailable.
+Use `phone-suite-setup --apps-only` to restore a missing bar widget without changing modem settings. Existing placements are preserved. Use `phone-suite-setup --cellular` to request supported data and calling preferences and report an error if provisioning or the SIM is unavailable.
 
-### Desktop compatibility
+### Remove Phone Suite
 
-Phone Suite supplies separate QML components for the tested desktop. Pacman owns the additions. The original Control Center, lock screen, and user configuration files stay in place. An Omarchy A package update rechecks the three upstream files. If they change, the original desktop components take over. Mobile Data is missing from Control Center then, and only a mouse opens the panel from the top bar, until Phone Suite supports the new desktop. Setup requests a single in-process refresh only if needed on an unlocked desktop. A locked desktop can finish loading the changes after unlock.
-
-To uninstall the apps, run `sudo pacman -R phone-suite`. Start a new desktop session if the old UI is still in memory. Removing the suite leaves personal data and the separate modem service and its preferences in place. Turn off mobile data first if you no longer want it.
+Run `sudo pacman -R phone-suite`. Sign out and back in if the desktop still shows the old controls. Personal data, the separate modem service and its preferences stay in place. Turn off mobile data first if you no longer want it.
 
 ## What’s included
 
-- [Phone](https://github.com/BLTs-Ice/phone) shows the active VoLTE or Wi-Fi Calling transport when available. Its settings hold the ringtone and SIM security: PIN entry, enabling, changing and disabling the PIN, and PUK recovery. Only enter codes you know. Incorrect attempts can permanently block the SIM. At the ear a black cover keeps the cheek from pressing buttons, on a phone whose proximity sensor the kernel offers. Its agent handles calls, SMS and SIM insertion and removal notifications.
-- [Messages](https://github.com/BLTs-Ice/messages) shows SIM availability and sends texts through the Phone agent. Both apps lead to SIM security when the card is locked.
-- [Contacts](https://github.com/BLTs-Ice/contacts) previews and imports selected SIM contacts into the local address book. It also imports `.vcf` files from the home folder, Downloads, Documents and plugged-in disks. It skips duplicates and cancels stale previews when the SIM changes.
-- [Mobile Data](https://github.com/BLTs-Ice/mobile-data) shows signal strength and provides data, network and IMS controls. While the SIM is locked it leads to Phone.
+- [Phone](components/phone) handles calls, call history, ringtones, SIM security and [call recording](components/phone/README.md#recording). Get consent before recording. The [proximity feature](components/phone/README.md#at-the-ear) needs a kernel sensor and compatible desktop power service to turn off the display.
+- [Messages](components/messages) sends and receives SMS through the Phone agent and keeps saved conversations available offline.
+- [Contacts](components/contacts) imports vCards and, when supported, lets you preview and import selected SIM contacts. It skips duplicates and cancels stale previews when the SIM changes.
+- [Mobile Data](components/mobile-data) shows signal strength, data status, network limits, VoLTE and Wi-Fi Calling. When the SIM is locked, the panel can open SIM security in Phone. Only enter codes you know. Incorrect attempts can permanently block the SIM.
 
-Starting with 0.1.5, [Camera](https://github.com/BLTs-Ice/camera) ships separately. Upgrading the suite leaves independently installed apps alone.
+### Desktop controls
 
-The Intel iPhone 7 and 7 Plus need a [Cellular](https://github.com/BLTs-Ice/cellular) package with the XMM7360 profiles, a compatible kernel and the phone’s own ICE16 files and activation ticket. The service powers up the modem slot when setup starts it. The XMM7480 on A11 iPhones uses the same service. Calls, mobile data and SMS require a separate [modem provider](components/phone/docs/modems.md), a compatible kernel and a configured SIM. This bundle contains no carrier credentials, Apple firmware, calibration or personal data.
+Tap **Mobile Data** in Control Center to switch data on or off. Press and hold the tile to open the network and calling settings. Signal strength appears beside Wi-Fi in the top bar and on the lock screen. On a desktop with a mouse, click the signal bars to open the panel.
 
-When upgrading to `cellular-intel`, install Phone and Mobile Data together from this source revision. Earlier bundles used a board-specific socket and SMS directory. See the [profile migration notes](components/phone/docs/modems.md#intel-package-upgrades) before restarting the Phone agent.
+Control Center and the lock screen integrations are tested against [Omarchy A Edge](https://github.com/OrchardLinux/omarchy-a/tree/fd0d458d9308a3d75ebc3678f2f0b7887ce68611). If an update changes those desktop files, the original controls take over and the top bar popup remains available with a mouse. Setup keeps your layout and waits for the desktop to unlock before refreshing it.
 
 ## Preview
 
@@ -101,13 +116,43 @@ The top bar and Control Center adapt to the device profile and the provider's re
 
 <img src="components/messages/docs/sms-banner.png" width="332" alt="Incoming text message"> <img src="components/phone/docs/missed-banner.png" width="332" alt="Missed call">
 
-All previews use English demo data.
+All previews use demo data.
 
 ## Languages
 
 All four components follow Omarchy’s language setting and fall back to English. They include English, French, German, Italian, Portuguese, Russian, Spanish (Mexico) and Turkish. Browse the catalogs for [Phone](components/phone/src/i18n), [Contacts](components/contacts/src/i18n), [Messages](components/messages/src/i18n) and [Mobile Data](components/mobile-data/cellular/i18n).
 
+## Connect the modem
+
+If your provider already exposes the shared interface, setup uses it without starting a second service. The provider handles its own firmware, SIM, carrier access and call audio. A running Phone agent also detects a service that starts after login.
+
+### Intel phones
+
+Install a compatible kernel and [cellular-intel](https://github.com/BLTs-Ice/cellular). Use the [modem files](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#modem-files) and [activation ticket](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#activation-ticket) from that phone. Store the ticket once with `sudo cellular provision FILE`. Setup checks the device profile and provisioning files before it starts the Intel service. It never enters a PIN or PUK.
+
+- Intel iPhone 7 and 7 Plus require a provider with [XMM7360 profiles](https://github.com/BLTs-Ice/cellular/tree/b0c0dad23700acfa036ae239d88c9ff8c563212e/devices) and ICE16 files.
+- Intel iPhone 8, 8 Plus and X use XMM7480 profiles and ICE17 files. See [device support](#device-support) for audio limits.
+- For a locked SIM, open **Phone → Settings → SIM security**. After unlocking, rerun `phone-suite-setup --cellular` if you want setup to enable the supported preferences. A saved VoLTE or Wi-Fi Calling preference does not guarantee registration with your carrier.
+
+If you are moving from a board-specific service, review the [profile migration notes](components/phone/docs/modems.md#intel-package-upgrades). Image builders using this provider should include `cellular-intel aarch64` in the image package list.
+
+### Other providers
+
+A new board needs no entry in Phone Suite if its provider implements this interface.
+
+| Interface | Used for |
+| --- | --- |
+| [`/run/cellular/control.sock`](components/phone/docs/modems.md#command-and-event-protocol) | Phone subscribes with `events all` and handles calls and SMS for the desktop. |
+| [`/run/cellular/status.json`](components/mobile-data/README.md#provider-contract) | The panel reads hardware state, connection, preferences and capabilities. |
+| `/usr/bin/cellular` | Setup reads `status`. The panel and setup request data, network limits and IMS preferences. |
+
+Report `calls`, `sms`, `data`, `networks`, `volte` and `wifi_calling` in the `capabilities` object. Older services that omit `calls` and `sms` keep both features. An SMS-only service should explicitly disable the other features. SIM PIN controls and SIM contacts are separate capabilities.
+
+A kernel driver, a QMI device or a custom command-line tool alone needs an adapter to this interface. See the [modem setup guide](components/phone/docs/modems.md) and the [simulated provider](tests/edge/provider.py).
+
 ## Build from source
+
+Download the [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) or clone the repository. Both include the four components without submodules.
 
 Use a native Linux system with Python 3.11+, Git, CMake, a C++17 compiler, Make, pkg-config, D-Bus, Qt 6 Base, Declarative, SVG, Image Formats and an SQLite Qt driver. The optional D211 call audio helper uses ALSA, libpulse, libsystemd and webrtc-audio-processing-1. Recording calls also uses libsndfile. The panel tests use the Qt tools under `/usr/lib/qt6/bin` on Arch Linux.
 
@@ -121,8 +166,8 @@ Build the native package on an aarch64 Arch Linux host with `base-devel`. Run ma
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.1.14 && makepkg)
-python3 tests/check_device.py out/device-0.1.14/phone-suite-0.1.14-1-aarch64.pkg.tar.zst
+(cd out/device-0.1.15 && makepkg)
+python3 tests/check_device.py out/device-0.1.15/phone-suite-0.1.15-1-aarch64.pkg.tar.zst
 ```
 
 ### Optional image overlays for builders
@@ -130,7 +175,7 @@ python3 tests/check_device.py out/device-0.1.14/phone-suite-0.1.14-1-aarch64.pkg
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.14-$(uname -m).tar.gz out/mobile-data-0.1.14-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.15-$(uname -m).tar.gz out/mobile-data-0.1.15-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -170,22 +215,6 @@ phone aarch64
 
 Run `orchard build ../omarchy-a --platform apple-16k --packages ../packages`. The distribution checkout determines the channel. For an Edge image, use the Edge desktop package and matching repository inputs. The suite leaves kernel and channel selection to the distribution. Skip the combined overlay when building individual packages.
 
-## Connect the modem
-
-Any service that implements the shared interface can use the same package. Start the provider for the device first. Setup recognizes the shared socket even when the service has a different unit name. It leaves that provider in charge of its own firmware, SIM and audio.
-
-| Service interface | Used for |
-| --- | --- |
-| [`/run/cellular/control.sock`](components/phone/docs/modems.md#command-and-event-protocol) | Phone subscribes with `events all` and handles calls and SMS for the desktop. |
-| [`/run/cellular/status.json`](components/mobile-data/README.md#provider-contract) | The panel reads hardware state, connection, preferences and capabilities. |
-| `/usr/bin/cellular` | Setup reads `status`. The panel and setup use the commands for data, network selection and IMS advertised by the service. |
-
-Report `capabilities.calls`, `sms`, `data`, `networks`, `volte` and `wifi_calling` in the capability object. For example, an SMS-only service should set `calls`, `data`, `volte` and `wifi_calling` to `false`, `networks` to `[]` and `sms` to `true`. Older services that omit the calls and SMS flags keep both operations. SIM PIN controls and SIM contacts are separate features. A kernel driver or a custom command-line tool alone needs an adapter to this interface. See the [offline example service](tests/edge/provider.py) for sample messages.
-
-An iPhone with an Intel modem also needs a compatible kernel, the separate `cellular-intel` recipe, the device's own modem files and activation ticket, and a provisioned SIM. When using that provider, include `cellular-intel aarch64` in the image package list. The panel reads `/run/cellular/status.json` and invokes `/usr/bin/cellular`. Phone connects to `/run/cellular/control.sock` and shares the local contact book with Messages and Contacts.
-
-Follow the [modem setup guide](components/phone/docs/modems.md) before starting the Phone agent. The staging archives leave the modem service and user units disabled. The native installer runs setup automatically and can request a mobile data connection.
-
 ## Test an Edge image offline
 
 On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst` into a fresh directory. Use an image with the three apps and the panel. Pass the directory containing the extracted `usr/` and `etc/` to the test. The default test uses the packaged Intel client and checks SIM contact pagination. The `--external` test hides the Intel service and profiles and substitutes an independent client without SIM contact support.
@@ -196,9 +225,9 @@ tests/check-edge ../unpacked-root n61 --external
 tests/check-edge ../unpacked-root unlisted --external
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
-tests/check-installer ../unpacked-root out/device-0.1.14/phone-suite-0.1.14-1-aarch64.pkg.tar.zst
-tests/check-upgrade ../unpacked-root out/device-0.1.14/phone-suite-0.1.14-1-aarch64.pkg.tar.zst ../phone-suite-0.1.10-1-aarch64.pkg.tar.zst
-tests/check-update ../unpacked-root out/device-0.1.14/phone-suite-0.1.14-1-aarch64.pkg.tar.zst ../phone-suite-0.1.13-1-aarch64.pkg.tar.zst
+tests/check-installer ../unpacked-root out/device-0.1.15/phone-suite-0.1.15-1-aarch64.pkg.tar.zst
+tests/check-upgrade ../unpacked-root out/device-0.1.15/phone-suite-0.1.15-1-aarch64.pkg.tar.zst ../phone-suite-0.1.10-1-aarch64.pkg.tar.zst
+tests/check-update ../unpacked-root out/device-0.1.15/phone-suite-0.1.15-1-aarch64.pkg.tar.zst ../phone-suite-0.1.14-1-aarch64.pkg.tar.zst
 ```
 
 `check-update` updates from one package to the other the way Phone's settings do.
@@ -209,4 +238,4 @@ The optional second argument sets the simulated board. In external mode the agen
 
 ## Licenses
 
-Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/ac4d5bb8f896f656b20adf717e618c85e07993db) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.
+Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/fd0d458d9308a3d75ebc3678f2f0b7887ce68611) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.
