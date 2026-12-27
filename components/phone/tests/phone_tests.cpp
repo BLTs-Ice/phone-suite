@@ -1480,6 +1480,18 @@ private slots:
         QTRY_VERIFY(find("answerButton")->isVisible());
         QVERIFY(!find("recordToggle")->isVisible());
         shot("incoming");
+        // With automatic recording off, Record is there once it is answered.
+        emit client.callStateChanged(10, "incoming", "active", "+12025550101");
+        client.setVoice({10});
+        emit client.recordingChanged(R"({"available":true,"calls":[]})");
+        QTRY_VERIFY(find("recordToggle")->isVisible() && find("muteToggle")->isEnabled());
+        QVERIFY(!find("recordingStatus")->isVisible());
+        shot("answered");
+        tap("recordToggle");
+        QCOMPARE(client.asked.last(), 10);
+        emit client.recordingChanged(R"({"available":true,"calls":[{"id":10,"state":"recording","seconds":4}]})");
+        QTRY_VERIFY(find("recordingStatus")->isVisible());
+        shot("answered-recording");
         emit client.callStateChanged(10, "incoming", "ended", "+12025550101");
         QTRY_VERIFY_WITH_TIMEOUT(!backend.inCall(), 4000);
 

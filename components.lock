@@ -13,8 +13,8 @@
     },
     "phone": {
       "repository": "https://github.com/BLTs-Ice/phone",
-      "commit": "2db662fafc9dbee8d6f21ae237015dc80b9b3344",
-      "sha256": "0526847b98226161a06b29dba54a37d54a56d57fc0949c0b6026b5021085c775"
+      "commit": "d11f11551e392ff546a37cdd34665d6539a4f1c4",
+      "sha256": "d82b02e215d9df75e80ffe4b5339e998f4c8ee3e587d59093a5afa7caae7266b"
     },
     "mobile-data": {
       "repository": "https://github.com/BLTs-Ice/mobile-data",
