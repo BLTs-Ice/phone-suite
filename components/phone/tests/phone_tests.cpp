@@ -27,11 +27,13 @@
 #include "recordings.h"
 #include "ringtonepicker.h"
 #include "rowsmodel.h"
+#include "settingsfile.h"
 #include "simsecurity.h"
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include "theme.h"
 #include "translator.h"
+#include "updates.h"
 
 namespace {
 
@@ -138,7 +140,7 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
                     ++i;
                 const QString word = code.mid(start, i - start);
                 skipSpace();
-                if ((word != "qsTr" && word != "tr") || i >= code.size() || code[i] != '(')
+                if ((word != "qsTr" && word != "tr" && word != "QT_TR_NOOP") || i >= code.size() || code[i] != '(')
                     continue;
                 ++i;
                 skipSpace();
@@ -856,6 +858,8 @@ private slots:
         engine.rootContext()->setContextProperty("sim", &sim);
         Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);
+        Updates updates({"/none", "/none"});
+        engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -1116,6 +1120,8 @@ private slots:
         engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
         engine.rootContext()->setContextProperty("proximity", &proximity);
+        Updates updates({"/none", "/none"});
+        engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -1218,6 +1224,8 @@ private slots:
         engine.rootContext()->setContextProperty("sim", &sim);
         Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);
+        Updates updates({"/none", "/none"});
+        engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -1292,6 +1300,242 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
 
+    void updatesFromTheSettings() {
+        QTemporaryDir dir;
+        const auto preview = qEnvironmentVariable("PHONE_CALL_PREVIEWS");
+        if (!preview.isEmpty() && QFile::exists(preview + "/colors.toml"))
+            QVERIFY(QDir(dir.path()).mkdir("theme") && QFile::copy(preview + "/colors.toml", dir.path() + "/theme/colors.toml"));
+        QVERIFY(write(dir.path() + "/language", qEnvironmentVariable("PHONE_CALL_LANGUAGE", "en").toUtf8()));
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        const auto done = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+        Theme theme(dir.path());
+        CallStore store(makeStore(dir.path(), {}));
+        FakeClient client;
+        Backend backend(&store, &client);
+        const QString settings = dir.path() + "/settings.json";
+        Recordings recordings(&store, &client, &backend, settings, "/bin/true");
+        translator.followSettings(settings);
+
+        // An updater that says what the file "step" tells it to.
+        const Updates::Places places{dir.path() + "/updater", dir.path() + "/lock", dir.path() + "/known",
+                                     dir.path() + "/state", settings, dir.path() + "/told"};
+        QVERIFY(write(places.program, "#!/bin/bash\ncd \"${0%/*}\"; echo \"$1\" >> ran\n"
+                                      "if [[ $1 == check ]]; then [[ -e answer ]] || exit 3; cp answer known; exit; fi\n"
+                                      "for ((i = 0; i < 600; i++)); do read -r phase progress problem < step\n"
+                                      "echo \"{\\\"phase\\\":\\\"$phase\\\",\\\"progress\\\":$progress,\\\"problem\\\":\\\"$problem\\\",\\\"pid\\\":$$}\" > new; mv new state\n"
+                                      "[[ $phase != done && $phase != failed ]] || exit 0; sleep 0.05; done\n"));
+        QFile::setPermissions(places.program, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const auto step = [&](const QByteArray &text) { return write(dir.path() + "/step.new", text + "\n")
+            && ::rename(qPrintable(dir.path() + "/step.new"), qPrintable(dir.path() + "/step")) == 0; };
+        const auto finish = qScopeGuard([&] { step("failed 0 install"); }); // whatever happens, it ends
+        const auto ran = [&] {
+            QFile file(dir.path() + "/ran");
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts) : QStringList();
+        };
+        const auto answer = [&](const char *version, qint64 checked) {
+            return QJsonDocument(QJsonObject{{"version", version}, {"size", 3355443}, {"checked", checked},
+                {"news", QJsonObject{{"en", QJsonArray{"Update Phone Suite from Phone's settings", "Both sides of a call are equally loud"}},
+                                     {"tr", QJsonArray{"Phone Suite artık ayarlardan güncellenir", "Aramada iki taraf da aynı yükseklikte duyulur"}}}}}).toJson();
+        };
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+
+        // Phone built alone has nothing to update.
+        QVERIFY(!Updates(places).available());
+        QVERIFY(write(places.installed, R"({"version":"0.1.11"})"));
+        Updates updates(places);
+        QVERIFY(updates.available());
+        QVERIFY(!updates.automatic()); // asked of nobody unless the user wants it
+        updates.setLanguage(translator.language());
+        QSignalSpy restarts(&updates, &Updates::restartRequested);
+
+        QStringList warnings;
+        QQmlApplicationEngine engine;
+        connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        RingtonePicker ringtones(Ringtones(settings, dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        Proximity proximity(dir.path() + "/iio");
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("ringtones", &ringtones);
+        engine.rootContext()->setContextProperty("recordings", &recordings);
+        engine.rootContext()->setContextProperty("sim", &sim);
+        engine.rootContext()->setContextProperty("proximity", &proximity);
+        engine.rootContext()->setContextProperty("updates", &updates);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto tap = [&](const QString &name) {
+            QTRY_VERIFY2(find(name) && find(name)->isVisible() && find(name)->height() > 20, qPrintable(name));
+            QTest::qWait(30); // for the layout around it
+            QQuickItem *target = find(name);
+            QTest::mouseClick(window, Qt::LeftButton, {}, target->mapToScene(target->boundingRect().center()).toPoint());
+        };
+        const auto back = [&](const QString &name) {
+            QQuickItem *target = item(find(name), "settingsBack");
+            QVERIFY(target);
+            QTest::mouseClick(window, Qt::LeftButton, {}, target->mapToScene(target->boundingRect().center()).toPoint());
+            QTRY_VERIFY(!find(name));
+        };
+        const auto shot = [&](const QString &name) {
+            if (!preview.isEmpty()) {
+                QTest::qWait(250);
+                QVERIFY(window->grabWindow().save(preview + "/" + name + ".png"));
+            }
+        };
+
+        // The language changes under the finger, and back.
+        tap("settingsTab");
+        tap("languageRow");
+        QTRY_VERIFY(find("language-system") && find("language-system")->property("chosen").toBool());
+        shot("language");
+        tap("language-tr");
+        QTRY_VERIFY(find("language-tr")->property("chosen").toBool() && !find("language-system")->property("chosen").toBool());
+        QCOMPARE(translator.language(), QString("tr"));
+        shot("language-tr");
+        back("languagePage");
+        shot("settings-tr");
+        tap("languageRow");
+        tap("language-system");
+        QTRY_COMPARE(translator.choice(), QString());
+        back("languagePage");
+
+        // Opening the page looks. GitHub does not answer at first.
+        QTRY_VERIFY(find("updateRow") && find("updateRow")->isVisible());
+        QVERIFY(ran().isEmpty());
+        shot("update-settings");
+        tap("updateRow");
+        QTRY_COMPARE(updates.phase(), QString("failed"));
+        QCOMPARE(updates.problem(), QString("network"));
+        QCOMPARE(ran(), QStringList{"check"});
+        shot("update-network");
+        QVERIFY(write(dir.path() + "/answer", answer("0.1.11", now)));
+        tap("updateAction");
+        QTRY_COMPARE(updates.phase(), QString("latest"));
+        shot("update-latest");
+        tap("updateAutomatic");
+        QTRY_VERIFY(updates.automatic());
+        QCOMPARE(SettingsFile::read(settings).value("updates").toObject().value("automatic").toBool(), true);
+        QVERIFY(write(dir.path() + "/answer", answer("0.1.12", now)));
+        tap("updateAction");
+        QTRY_COMPARE(updates.phase(), QString("available"));
+        QCOMPARE(updates.news().size(), 2);
+        shot("update-available");
+
+        // The password was not given. The button then tries the same again.
+        QVERIFY(step("failed 0 password"));
+        tap("updateAction");
+        QTRY_COMPARE(updates.phase(), QString("failed"));
+        QCOMPARE(updates.problem(), QString("password"));
+        shot("update-password");
+        QVERIFY(step("downloading 62"));
+        tap("updateAction");
+        QTRY_COMPARE(updates.progress(), 0.62);
+        QCOMPARE(updates.phase(), QString("downloading"));
+        QCOMPARE(ran().filter("install").size(), 2);
+        QVERIFY(!find("updateAction")->isVisible());
+        shot("update-downloading");
+        // Another window finds the installation that is under way.
+        Updates second(places);
+        QTRY_COMPARE(second.phase(), QString("downloading"));
+        QVERIFY(step("installing 100"));
+        QTRY_COMPARE(updates.phase(), QString("installing"));
+        shot("update-installing");
+        QVERIFY(write(places.installed, R"({"version":"0.1.12"})"));
+        QVERIFY(step("done 100"));
+        QTRY_COMPARE(updates.phase(), QString("done"));
+        QTRY_COMPARE(second.phase(), QString("done"));
+        QCOMPARE(updates.installed(), QString("0.1.12"));
+        shot("update-done");
+        tap("updateAction");
+        QTRY_COMPARE(restarts.size(), 1);
+        // The restarted app starts afresh, whatever the last one left behind.
+        QCOMPARE(Updates(places).phase(), QString("latest"));
+        // An installation that died does not go on for ever.
+        QVERIFY(write(places.state, R"({"phase":"installing","progress":100,"pid":999999999})"));
+        QCOMPARE(Updates(places).phase(), QString("latest"));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    void ownLanguageComesBeforeOmarchys() {
+        QTemporaryDir dir;
+        const QString system = dir.path() + "/language", settings = dir.path() + "/phone/settings.json";
+        QVERIFY(write(system, "tr\n"));
+        QVERIFY(QDir(dir.path()).mkdir("phone") && write(settings, R"({"ringtone":"/x.ogg"})"));
+        Translator translator(system);
+        translator.followSettings(settings);
+        QCOMPARE(translator.choice(), QString());
+        QCOMPARE(translator.translate("Main", "Settings"), QString("Ayarlar"));
+        // The agent, which reads the same file, follows the window.
+        Translator agent(system);
+        agent.followSettings(settings);
+        translator.setChoice("de");
+        QCOMPARE(translator.language(), QString("de")); // at once
+        QTRY_COMPARE(agent.language(), QString("de"));
+        QCOMPARE(SettingsFile::read(settings).value("ringtone").toString(), QString("/x.ogg"));
+        // Omarchy's language no longer matters, but is known.
+        QVERIFY(write(system, "fr\n"));
+        QTRY_COMPARE(translator.systemLanguage(), QString("fr"));
+        QCOMPARE(translator.language(), QString("de"));
+        QCOMPARE(Translator(system).language(), QString("fr"));
+        translator.setChoice("");
+        QCOMPARE(translator.language(), QString("fr"));
+        QTRY_COMPARE(agent.language(), QString("fr"));
+        // What makes no sense is no choice.
+        QVERIFY(write(settings, R"({"language":"../../etc"})"));
+        QTRY_COMPARE(agent.choice(), QString());
+        QCOMPARE(agent.language(), QString("fr"));
+
+        // Each language is there under its own name.
+        const QVariantList languages = translator.languages();
+        QCOMPARE(languages.size(), 8);
+        QSet<QString> names;
+        for (const QVariant &language : languages)
+            names << language.toMap().value("name").toString();
+        QCOMPARE(names.size(), 8);
+        QVERIFY(names.contains("English") && names.contains("Türkçe") && !names.contains(""));
+        QCOMPARE(translator.nameOf("pt-BR"), QString("Português"));
+        QCOMPARE(translator.nameOf("da"), QString("English")); // which is what one gets
+    }
+
+    void newVersionsAreToldOnce() {
+        QTemporaryDir dir;
+        const Updates::Places places{dir.path() + "/updater", dir.path() + "/lock", dir.path() + "/known",
+                                     dir.path() + "/state", dir.path() + "/settings.json", dir.path() + "/told"};
+        QVERIFY(write(places.installed, R"({"version":"0.1.9"})"));
+        QVERIFY(write(places.program, "#!/bin/bash\ncd \"${0%/*}\"; echo \"$1\" >> ran\n"
+                                      "echo '{\"version\":\"0.1.10\",\"size\":1,\"checked\":'$(date +%s)',\"news\":{}}' > known\n"));
+        QFile::setPermissions(places.program, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        QStringList told;
+        const auto agent = [&] {
+            auto updates = std::make_unique<Updates>(places);
+            updates->tellWhenNew([&](const QString &version) { told << version; });
+            return updates;
+        };
+        {
+            const auto off = agent();
+            QTest::qWait(150);
+            QVERIFY(!QFile::exists(dir.path() + "/ran")); // GitHub is not asked
+        }
+        Updates(places).setAutomatic(true);
+        const auto first = agent();
+        QTRY_COMPARE(told, QStringList{"0.1.10"}); // which is newer than 0.1.9
+        const auto again = agent();
+        QTest::qWait(150);
+        QCOMPARE(told.size(), 1);
+        QFile ran(dir.path() + "/ran");
+        QVERIFY(ran.open(QIODevice::ReadOnly));
+        QCOMPARE(ran.readAll(), QByteArray("check\n")); // once a day
+    }
+
     void recordingsFromTheCallToThePlayer() {
         QTemporaryDir dir;
         const auto preview = qEnvironmentVariable("PHONE_CALL_PREVIEWS");
@@ -1355,6 +1599,8 @@ private slots:
         engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
         engine.rootContext()->setContextProperty("proximity", &proximity);
+        Updates updates({"/none", "/none"});
+        engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -1800,6 +2046,8 @@ private slots:
         engine.rootContext()->setContextProperty("sim", &sim);
         Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);
+        Updates updates({"/none", "/none"});
+        engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -1932,6 +2180,8 @@ private slots:
         engine.rootContext()->setContextProperty("sim", &sim);
         Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);
+        Updates updates({"/none", "/none"});
+        engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());

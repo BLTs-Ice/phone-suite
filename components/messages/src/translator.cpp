@@ -40,14 +40,23 @@ Translator::~Translator() {
         QCoreApplication::removeTranslator(this);
 }
 
+static bool isCode(const QString &code) {
+    static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
+    return valid.match(code).hasMatch();
+}
+
 // One registry code on the first line; anything else, or no file, is English.
 QString Translator::readLanguage(const QString &path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return "en";
     const QString code = QString::fromUtf8(file.readLine()).trimmed();
-    static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
-    return valid.match(code).hasMatch() ? code : "en";
+    return isCode(code) ? code : "en";
+}
+
+void Translator::followPhone(const QString &settings) {
+    m_phoneSettings = settings;
+    reload();
 }
 
 // CLDR cardinal plural categories for whole counts, for Omarchy's languages
@@ -121,15 +130,22 @@ void Translator::reload() {
     // omarchy-language replaces the file, which drops it from the watch, and a
     // first pick creates it, and maybe its directory; watch the nearest
     // existing directory too and re-arm every time.
-    QString directory = QFileInfo(m_languageFile).absolutePath();
-    while (!QFileInfo::exists(directory) && directory != "/")
-        directory = QFileInfo(directory).absolutePath();
-    m_watcher.addPath(directory);
-    if (QFileInfo::exists(m_languageFile))
-        m_watcher.addPath(m_languageFile);
+    for (const QString &path : {m_languageFile, m_phoneSettings}) {
+        if (path.isEmpty())
+            continue;
+        QString directory = QFileInfo(path).absolutePath();
+        while (!QFileInfo::exists(directory) && directory != "/")
+            directory = QFileInfo(directory).absolutePath();
+        m_watcher.addPath(directory);
+        if (QFileInfo::exists(path))
+            m_watcher.addPath(path);
+    }
 
     // Catalogs are compiled in, so only a different language needs a reload.
-    const QString language = readLanguage(m_languageFile);
+    QFile phone(m_phoneSettings);
+    const QString chosen = !m_phoneSettings.isEmpty() && phone.open(QIODevice::ReadOnly)
+        ? QJsonDocument::fromJson(phone.readAll()).object().value("language").toString() : QString();
+    const QString language = isCode(chosen) ? chosen : readLanguage(m_languageFile);
     if (language == this->language())
         return;
 

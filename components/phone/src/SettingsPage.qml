@@ -3,14 +3,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// What a person can set for calls: the ringtone, recording and the SIM's PIN. Each opens
-// on a page of its own.
+// What a person can set for calls: the ringtone, recording, the SIM's PIN, the
+// language and updates. Each opens on a page of its own.
 Item {
     id: page
 
     required property real unit
     required property bool selected
-    // "", "ringtone", "sounds", "recording", "people" or "sim".
+    // "", "ringtone", "sounds", "recording", "people", "sim", "language" or "update".
     property string view: ""
     readonly property bool typing: people.item?.typing ?? false
     enabled: selected
@@ -22,6 +22,8 @@ Item {
         view = name
         if (name === "sim")
             sim.open()
+        else if (name === "update")
+            updates.open()
     }
     function back() { open(view === "sounds" ? "ringtone" : view === "people" ? "recording" : "") }
 
@@ -89,6 +91,29 @@ Item {
             chevron: enabled
             onClicked: page.open("sim")
         }
+        SettingsRow {
+            objectName: "languageRow"
+            Layout.fillWidth: true
+            unit: page.unit
+            glyph: "\u{F05CA}" // md-translate
+            title: qsTr("Language")
+            detail: translator.choice ? translator.nameOf(translator.choice) : qsTr("Same as Omarchy A")
+            chevron: true
+            onClicked: page.open("language")
+        }
+        SettingsRow {
+            objectName: "updateRow"
+            Layout.fillWidth: true
+            visible: updates.available
+            unit: page.unit
+            glyph: "\u{F06B0}" // md-update
+            title: qsTr("Update")
+            detail: updates.phase === "available" ? qsTr("Version %1 is available").arg(updates.newest)
+                    : updates.phase === "downloading" || updates.phase === "installing" ? qsTr("Installing…")
+                    : "Phone Suite " + updates.installed
+            chevron: true
+            onClicked: page.open("update")
+        }
         Item { Layout.fillHeight: true }
     }
 
@@ -112,6 +137,22 @@ Item {
                 page.open("ringtone")
                 ringtones.add(path)
             }
+        }
+    }
+    Loader {
+        anchors.fill: parent
+        active: page.view === "language"
+        sourceComponent: LanguagePage {
+            unit: page.unit
+            onBack: page.back()
+        }
+    }
+    Loader {
+        anchors.fill: parent
+        active: page.view === "update"
+        sourceComponent: UpdatePage {
+            unit: page.unit
+            onBack: page.back()
         }
     }
     Loader {

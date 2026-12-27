@@ -36,6 +36,7 @@
 #include "store.h"
 #include "theme.h"
 #include "translator.h"
+#include "updates.h"
 
 namespace {
 
@@ -43,6 +44,7 @@ namespace {
 // has no display, so Qt draws (nothing) offscreen.
 int runAgent(QGuiApplication &app) {
     Translator translator;
+    translator.followSettings(SettingsFile::path());
     app.installTranslator(&translator);
 
     const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/phone";
@@ -83,6 +85,11 @@ int runAgent(QGuiApplication &app) {
         return 1;
     }
     agent.start();
+    Updates updates;
+    updates.tellWhenNew([&notifier](const QString &version) {
+        notifier.show("update", Notifier::Update, Updates::tr("Phone Suite %1 is available").arg(version),
+                      Updates::tr("Install it in Phone: Settings, then Update."));
+    });
     qInfo("phone-agent: started");
     return app.exec();
 }
@@ -111,6 +118,7 @@ int main(int argc, char *argv[]) {
     // Installed before anything is translated, and every qsTr() binding is
     // re-evaluated when the Omarchy language changes.
     Translator translator;
+    translator.followSettings(SettingsFile::path());
     app.installTranslator(&translator);
 
     // One window: a second start shows the first.
@@ -142,6 +150,14 @@ int main(int argc, char *argv[]) {
     if (!endpoints)
         qWarning("phone: %s", qPrintable(error));
     SimSecurity sim(endpoints ? endpoints->control : QString(), endpoints ? endpoints->status : QString());
+    Updates updates;
+    updates.setLanguage(translator.language());
+    QObject::connect(&translator, &Translator::changed, &updates, [&] { updates.setLanguage(translator.language()); });
+    // The new program takes this one's place once its name on the bus is free.
+    QObject::connect(&updates, &Updates::restartRequested, &app, [] {
+        QProcess::startDetached("/bin/sh", {"-c", "sleep 1; exec phone"});
+        QCoreApplication::quit();
+    });
     Proximity proximity;
     EarScreen earScreen(&proximity);
 
@@ -154,6 +170,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("recordings", &recordings);
     engine.rootContext()->setContextProperty("sim", &sim);
     engine.rootContext()->setContextProperty("proximity", &proximity);
+    engine.rootContext()->setContextProperty("updates", &updates);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

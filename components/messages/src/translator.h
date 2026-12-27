@@ -8,7 +8,8 @@
 #include <QTimer>
 #include <QTranslator>
 
-// Follows the language picked under Omarchy's Setup > Region > Language. Catalogs are
+// Follows the language picked in Phone's settings or, without one there, under
+// Omarchy's Setup > Region > Language. Catalogs are
 // flat JSON objects from English source text to translation, one per Omarchy
 // language code (i18n/da.json, i18n/pt-BR.json), so QML keeps plain
 // qsTr("Save") and C++ keeps tr("Save"). A counted string,
@@ -22,6 +23,9 @@ public:
     explicit Translator(const QString &languageFile = {}, const QString &catalogDirectory = ":/i18n",
                         QObject *parent = nullptr);
     ~Translator() override;
+
+    // Phone's settings.json. Its language comes before Omarchy's.
+    void followPhone(const QString &settings);
 
     QString language() const;
     bool isEmpty() const override;
@@ -40,6 +44,7 @@ private:
 
     QString m_languageFile;
     QString m_catalogDirectory;
+    QString m_phoneSettings;
     // A translation, and the language whose catalog it came from, so a
     // counted string falling back to English takes English plural rules.
     struct Entry {

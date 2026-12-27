@@ -619,6 +619,24 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    void phonesLanguageComesBeforeOmarchys() {
+        QTemporaryDir dir;
+        const QString system = dir.path() + "/language", settings = dir.path() + "/phone/settings.json";
+        QVERIFY(write(system, "fr"));
+        Translator translator(system);
+        translator.followPhone(settings); // Phone was never opened
+        QCOMPARE(translator.language(), QString("fr"));
+        QVERIFY(QDir(dir.path()).mkdir("phone") && write(settings, R"({"language":"tr"})"));
+        QTRY_COMPARE(translator.language(), QString("tr"));
+        QVERIFY(translator.translate("Main", "Quit") != "Quit");
+        QVERIFY(write(settings, R"({"language":"../x"})"));
+        QTRY_COMPARE(translator.language(), QString("fr"));
+        QVERIFY(write(settings, R"({"language":"de"})"));
+        QTRY_COMPARE(translator.language(), QString("de"));
+        QVERIFY(write(settings, R"({"language":""})")); // the same as Omarchy
+        QTRY_COMPARE(translator.language(), QString("fr"));
+    }
+
     void bundledLanguagesFollowSettings() {
         const QMap<QString, QString> titles{
             {"de", "Kontakte"}, {"en", "Contacts"}, {"es-MX", "Contactos"}, {"fr", "Contacts"},

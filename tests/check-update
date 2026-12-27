@@ -1,0 +1,109 @@
+#!/bin/bash
+# Update an installed Phone Suite with its own programs and the real pacman.
+# GitHub, the password dialog and the modem are played by this file.
+set -eEu -o pipefail
+if [[ ${0##*/} == check-update ]]; then
+  [[ $# == 3 ]] || { echo 'Usage: tests/check-update ROOT NEW_PACKAGE INSTALLED_PACKAGE' >&2; exit 2; }
+  suite=$(cd "$(dirname "$0")/.." && pwd)
+  root=$(realpath -e -- "$1") new=$(realpath -e -- "$2") old=$(realpath -e -- "$3")
+  [[ ! -L "$root/usr" && ! "$root/usr" -ef /usr && ! "$root/etc" -ef /etc ]]
+  fakes=(); for name in curl pkexec runuser systemctl systemd-inhibit phone-suite-setup; do fakes+=(--ro-bind "$0" "/probe/bin/$name"); done
+  exec timeout -k 3 55 bwrap --unshare-all --new-session --die-with-parent --clearenv \
+    --overlay-src "$root/usr" --tmp-overlay /usr --overlay-src "$root/etc" --tmp-overlay /etc \
+    --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib \
+    --dev /dev --proc /proc --size 134217728 --tmpfs /tmp --tmpfs /run --tmpfs /var --dir /home/tablet \
+    --tmpfs /usr/share/libalpm/hooks --setenv LANG C.UTF-8 --setenv PATH /usr/bin:/bin \
+    --setenv HOME /home/tablet --setenv XDG_RUNTIME_DIR /tmp/rt \
+    --ro-bind "$old" /probe/old --ro-bind "$new" /probe/new --ro-bind "$0" /probe/test "${fakes[@]}" \
+    --ro-bind "$suite/packaging/device" /probe/device --chdir /home/tablet /usr/bin/bash /probe/test
+fi
+
+test -f /probe/new && test ! -e /run/systemd
+case "${0##*/}" in
+  curl)
+    url=${*: -1}
+    [[ $* == *"--proto =https --proto-redir =https"* && $url == https://github.com/BLTs-Ice/phone-suite/releases/* ]]
+    echo "$url" >>/tmp/asked
+    [[ ! -e /tmp/offline ]] || exit 6
+    case $url in
+      */latest/download/update.json) cat /tmp/update.json ;;
+      *.pkg.tar.zst) cat /tmp/served ;;
+      *) exit 22 ;;
+    esac
+    exit ;;
+  pkexec)
+    [[ $* == /usr/lib/phone-suite/install-update ]] || exit 127
+    [[ ! -e /tmp/no-password ]] || exit 126
+    exec unshare --user --map-root-user /probe/run/install-update ;;
+  # The namespace has one user.
+  runuser) [[ "$1 $2 $3" == "-u nobody --" ]]; shift 3; exec "$@" ;;
+  systemctl) exit 0 ;;
+  systemd-inhibit) while [[ $1 == --* ]]; do shift; done; echo awake >>/tmp/awake; exec "$@" ;;
+  phone-suite-setup) echo "setup $*" >>/tmp/setup; exit ;;
+esac
+
+trap 'echo "Failed at line $LINENO" >&2; cat /tmp/rt/*.json /tmp/log >&2 2>/dev/null' ERR
+mkdir -p -m 700 /tmp/rt
+mkdir -p /var/lib/pacman/local /var/log /var/cache/pacman/pkg /var/tmp /run/cellular /probe/run 2>/dev/null || mkdir -p /tmp/run
+echo 9 >/var/lib/pacman/local/ALPM_DB_VERSION
+printf '[options]\nArchitecture = auto\nSigLevel = Optional\n' >/etc/pacman.conf
+for package in /probe/old /probe/new; do bsdtar -tf $package; done | grep '^usr/.*[^/]$' | sort -u | sed 's|^|/|' | xargs -d '\n' rm -f --
+for package in /probe/old /probe/new; do bsdtar -xOf $package .PKGINFO | sed -n 's/^depend = \([a-z0-9@._+-]*\).*/\1/p'; done | sort -u | while read -r name; do
+  mkdir "/var/lib/pacman/local/$name-99-1"
+  printf '%%NAME%%\n%s\n\n%%VERSION%%\n99-1\n\n%%ARCH%%\nany\n\n' "$name" >"/var/lib/pacman/local/$name-99-1/desc"
+  printf '%%FILES%%\n\n' >"/var/lib/pacman/local/$name-99-1/files"
+done
+unshare --user --map-root-user pacman -U --noconfirm /probe/old >/tmp/log 2>&1
+have=$(pacman -Q phone-suite) want=$(pacman -Qp /probe/new)
+[[ $have != "$want" ]]
+version=${want#* } version=${version%-*}
+
+# The programs find the players of this file before the real ones.
+for name in phone-suite-update install-update; do
+  sed -e 's|^export PATH=/usr/bin:/bin|export PATH=/probe/bin:/usr/bin:/bin|' -e 's|/usr/bin/phone-suite-setup|/probe/bin/phone-suite-setup|' \
+    "/probe/device/$name" >"/probe/run/$name"
+  chmod +x "/probe/run/$name"
+done
+update() { /probe/run/phone-suite-update "$@" 2>>/tmp/log; }
+serve() { # VERSION SHA256
+  jq -nc --arg v "$1" --arg s "$2" --argjson n "$(stat -Lc %s /probe/new)" '{version: $v, sha256: $s, size: $n, news: {en: ["New"], tr: ["Yeni"]}}' >/tmp/update.json
+}
+refused() { # PROBLEM
+  if update install; then echo "Installed in spite of $1" >&2; false; fi
+  [[ $(jq -r '.phase + " " + .problem' /tmp/rt/phone-suite-update.json) == "failed $1" ]]
+  [[ $(pacman -Q phone-suite) == "$have" && -z $(ls -A /var/tmp) && ! -e /tmp/setup ]]
+}
+sha=$(sha256sum /probe/new | cut -c1-64); cp /probe/new /tmp/served
+# What a release says about itself is what the programs expect.
+cp /probe/new "/tmp/phone-suite-$version-1-aarch64.pkg.tar.zst"
+/probe/device/make-update "/tmp/phone-suite-$version-1-aarch64.pkg.tar.zst" >/tmp/release.json
+[[ $(jq -r '.version + " " + .sha256' /tmp/release.json) == "$version $sha" ]]
+[[ $(jq -r '.news | [.[] | length] | unique | length' /tmp/release.json) == 1 && $(jq '.news | length' /tmp/release.json) == 8 ]]
+known=.local/state/phone-suite/update.json
+
+# Looking changes nothing and keeps what was known when there is no answer.
+serve "$version" "$sha"
+update check
+[[ $(jq -r '.version + .news.tr[0]' $known) == "${version}Yeni" && $(jq 'has("sha256")' $known) == false ]]
+cp $known /tmp/known
+touch /tmp/offline; code=0; update check || code=$?; [[ $code == 3 ]]; refused network; rm /tmp/offline
+echo '<html>' >/tmp/update.json; code=0; update check || code=$?; [[ $code == 4 ]]; refused check
+cmp $known /tmp/known
+
+serve "$version" "$(printf 0 | sha256sum | cut -c1-64)"; refused check
+serve "$version" "$sha"; head -c 100000 /probe/new >/tmp/served; refused check; cp /probe/new /tmp/served
+serve 99.0.0 "$sha"; refused check                  # another package than was announced
+serve 0.0.1 "$sha"; refused current                 # never an older one
+serve '1.0.0/../../x' "$sha"; refused check
+cp /tmp/release.json /tmp/update.json
+touch /tmp/no-password; refused password; rm /tmp/no-password
+echo '{"call":"active"}' >/run/cellular/status.json; refused call; rm /run/cellular/status.json
+touch /var/lib/pacman/db.lck; refused busy; rm /var/lib/pacman/db.lck
+
+# And then it works, with the phone kept awake and the modem left alone.
+update install
+[[ $(jq -r .phase /tmp/rt/phone-suite-update.json) == done && $(pacman -Q phone-suite) == "$want" ]]
+[[ $(cat /tmp/setup) == 'setup --apps-only' && -s /tmp/awake && -z $(ls -A /var/tmp) ]]
+pacman -Qkq phone-suite
+rm /tmp/setup; have=$want; refused current
+echo "Updated to $want. Ten broken updates changed nothing."

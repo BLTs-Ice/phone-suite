@@ -7,8 +7,10 @@
 #include <QReadWriteLock>
 #include <QTimer>
 #include <QTranslator>
+#include <QVariantList>
 
-// Follows the language picked under Omarchy's Setup > Region > Language. Catalogs are
+// Follows the language picked under Omarchy's Setup > Region > Language, unless
+// the user picked one for this app in its settings. Catalogs are
 // flat JSON objects from English source text to translation, one per Omarchy
 // language code (i18n/da.json, i18n/pt-BR.json), so QML keeps plain
 // qsTr("Save") and C++ keeps tr("Save"). A counted string,
@@ -17,11 +19,25 @@
 class Translator : public QTranslator {
     Q_OBJECT
     Q_PROPERTY(QString language READ language NOTIFY changed)
+    // The language picked in the app's settings. Empty: Omarchy's.
+    Q_PROPERTY(QString choice READ choice WRITE setChoice NOTIFY choiceChanged)
+    Q_PROPERTY(QString systemLanguage READ systemLanguage NOTIFY systemLanguageChanged)
+    // The languages there are: [{code, name}], each named in itself.
+    Q_PROPERTY(QVariantList languages READ languages CONSTANT)
 
 public:
     explicit Translator(const QString &languageFile = {}, const QString &catalogDirectory = ":/i18n",
                         QObject *parent = nullptr);
     ~Translator() override;
+
+    // The settings file that holds the user's choice. Without one there is none.
+    void followSettings(const QString &path);
+    QString choice() const { return m_choice; }
+    void setChoice(const QString &code);
+    QString systemLanguage() const { return m_systemLanguage; }
+    QVariantList languages() const;
+    // What a language is called in itself, or in the one that stands in for it.
+    Q_INVOKABLE QString nameOf(const QString &code) const;
 
     QString language() const;
     bool isEmpty() const override;
@@ -34,12 +50,15 @@ public:
 
 signals:
     void changed();
+    void choiceChanged();
+    void systemLanguageChanged();
 
 private:
     void reload();
 
     QString m_languageFile;
     QString m_catalogDirectory;
+    QString m_settings, m_choice, m_systemLanguage;
     // A translation, and the language whose catalog it came from, so a
     // counted string falling back to English takes English plural rules.
     struct Entry {

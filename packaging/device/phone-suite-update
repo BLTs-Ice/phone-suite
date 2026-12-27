@@ -1,0 +1,94 @@
+#!/bin/bash
+# Look for a newer Phone Suite and install it. Phone's settings run this, and it
+# works in a terminal, too. Run it as the desktop user.
+set -euo pipefail
+export PATH=/usr/bin:/bin
+umask 077
+
+latest=https://github.com/BLTs-Ice/phone-suite/releases/latest/download/update.json
+known=${XDG_STATE_HOME:-$HOME/.local/state}/phone-suite/update.json
+state=${XDG_RUNTIME_DIR:-/run/user/$EUID}/phone-suite-update.json
+
+usage() {
+  echo 'Usage: phone-suite-update [check | install]'
+  echo 'check asks GitHub for the newest version, install installs it. Without either it does both.'
+}
+
+installed() {
+  local line
+  line=$(pacman -Q phone-suite 2>/dev/null) || return 1
+  line=${line#* }
+  echo "${line%-*}"
+}
+
+put() { # FILE: whole or not at all
+  mkdir -p "$(dirname "$1")"
+  cat >"$1.new" && mv -- "$1.new" "$1"
+}
+
+# 3: GitHub can't be reached. 4: the answer makes no sense.
+check() {
+  local answer
+  answer=$(curl -q --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 12 --max-time 30 \
+    --max-filesize 65536 "$latest") || return 3
+  answer=$(jq -ce --argjson now "$(date +%s)" '
+    select((.version | test("^[0-9]+([.][0-9]+){2,3}$")) and (.size | type == "number") and (.news | type == "object"))
+    | {checked: $now, version, size, news}' <<<"$answer" 2>/dev/null) || return 4
+  put "$known" <<<"$answer"
+}
+
+tell() { # PHASE PROGRESS PROBLEM
+  jq -nc --arg phase "$1" --argjson progress "${2:-0}" --arg problem "${3:-}" --argjson pid $$ \
+    '{phase: $phase, progress: $progress, problem: $problem, pid: $pid}' | put "$state"
+  [[ ! -t 1 ]] || echo "$1 ${2:-} ${3:-}"
+}
+
+install_newest() {
+  local word value problem=
+  exec 9>"$state.lock"
+  flock -n 9 || return 0 # one is at work
+  if [[ $(jq -r '.call // "idle"' /run/cellular/status.json 2>/dev/null || echo idle) != idle ]]; then
+    tell failed 0 call
+    return 1
+  fi
+  tell downloading 0
+  while read -r word value; do
+    case $word in
+      downloading) tell downloading "$value" ;;
+      installing) tell installing 100 ;;
+      failed) problem=$value ;;
+      installed) problem=none ;;
+    esac
+  done < <(pkexec /usr/lib/phone-suite/install-update 9>&- || echo "ended $?")
+  if [[ $problem != none ]]; then
+    # Without a word the password was not given.
+    tell failed 0 "${problem:-password}"
+    return 1
+  fi
+  # The modem and what the user turned off stay as they are.
+  /usr/bin/phone-suite-setup --apps-only >/dev/null 2>&1 9>&- || :
+  tell done 100
+}
+
+main() {
+  [[ $EUID != 0 && $# -le 1 ]] || { usage >&2; exit 2; }
+  case ${1:-} in
+    -h|--help) usage ;;
+    check) check ;;
+    install) install_newest ;;
+    '')
+      check || { echo 'GitHub did not answer. Try again later.' >&2; exit 3; }
+      local have newest
+      have=$(installed) newest=$(jq -r .version "$known")
+      if [[ $(vercmp "$newest" "$have") -le 0 ]]; then
+        echo "Phone Suite $have is up to date."
+      else
+        echo "Phone Suite $newest is available. You have $have."
+        install_newest
+      fi ;;
+    *) usage >&2; exit 2 ;;
+  esac
+}
+
+main "$@"
+exit

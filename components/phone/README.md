@@ -62,6 +62,10 @@ The optional `RadioState()` and `RadioChanged` session bus messages carry only t
 
 **Settings → Ringtone** has eleven tones that the app computes itself, and takes your own MP3, OGG, OPUS, FLAC or WAV files up to 40 MB. The app lists the sound files in your home directory, Downloads, Music, Documents and on a plugged-in disk. A tap chooses a tone and plays it once. Your files are copied to `~/.local/share/phone/ringtones`, and the choice is in `~/.config/phone/settings.json`. If a file cannot be played when a call comes in, the Classic tone rings.
 
+**Settings → Language** follows Omarchy unless you choose one of the eight languages for Phone, Messages and Contacts. It changes at once, in the notifications, too.
+
+**Settings → Update** is there when Phone came with [Phone Suite](https://github.com/BLTs-Ice/phone-suite). Opening the page asks GitHub for the newest version, at most once an hour. **Update** downloads and installs it after you enter your password. The installation goes on if you close the app. **Tell me about new versions** is off by default. If it is on, the agent asks GitHub once a day and shows one notification per version.
+
 ## Call audio
 
 The cellular service carries the sound of calls itself since the version that has `/usr/lib/cellular/out/voice/cellular-voice`. The user unit of the `phone-voice` helper does not start then, and a running helper ends when it reconnects to such a service. Only an older service needs it for calls over 2G and 3G. The optional helper uses the D211 duplex PCM, ALSA and the PipeWire Pulse server. It checks both the current event and the active call ID before connecting the microphone. It releases audio and the sleep inhibitor when a call is held, disconnected or ended. The IMS service supplies a separate media worker.
@@ -130,9 +134,9 @@ Use a temporary home and an isolated session bus for demos. The examples use the
 
 ## Language and appearance
 
-Phone includes eight languages. Choose [English](src/i18n/en.json), [French](src/i18n/fr.json), [German](src/i18n/de.json), [Italian](src/i18n/it.json), [Portuguese](src/i18n/pt.json), [Russian](src/i18n/ru.json), [Spanish (Mexico)](src/i18n/es-MX.json) or [Turkish](src/i18n/tr.json) in Omarchy. The app follows `~/.config/omarchy/language` and falls back to English.
+Phone includes eight languages. Choose [English](src/i18n/en.json), [French](src/i18n/fr.json), [German](src/i18n/de.json), [Italian](src/i18n/it.json), [Portuguese](src/i18n/pt.json), [Russian](src/i18n/ru.json), [Spanish (Mexico)](src/i18n/es-MX.json) or [Turkish](src/i18n/tr.json) in Omarchy or in **Settings → Language**. Without a choice of its own the app follows `~/.config/omarchy/language`. It falls back to English.
 
-To add a language, place the translated JSON in [src/i18n](src/i18n) and register it in [resources.qrc](src/resources.qrc). Preserve placeholders and plural categories. Run the catalog tests before submitting a change.
+To add a language, place the translated JSON in [src/i18n](src/i18n) and register it in [resources.qrc](src/resources.qrc). The entry `English` holds the name of the language in itself, for the list in the settings. Preserve placeholders and plural categories. Run the catalog tests before submitting a change.
 
 All three apps honor `PHONE_COUNTRY_CODE`. A Turkish system locale or the value `90` enables Turkish national number formatting. In other regions national numbers pass through as dialled. An explicit international prefix is preserved. Use the same setting for the agent and all three apps.
 

@@ -59,6 +59,9 @@ def check(package, image=None):
         "usr/lib/phone-suite/select-shell": "select-shell",
         "usr/lib/phone-suite/imports/controlcenter": "controlcenter.qmldir",
         "usr/lib/phone-suite/imports/status": "status.qmldir",
+        "usr/bin/phone-suite-update": "phone-suite-update",
+        "usr/lib/phone-suite/install-update": "install-update",
+        "usr/share/polkit-1/actions/org.omarchy.phone-suite.policy": "org.omarchy.phone-suite.policy",
     }.items():
         assert files[installed] == (device / source).read_bytes(), installed
     expected = "".join(f"{checksum}  {name}\n" for name, checksum in
@@ -72,7 +75,7 @@ def check(package, image=None):
     assert files["usr/share/licenses/phone-suite/components.lock"] == lock
     programs = {"contacts", "phone", "phone-voice", "phone-recording", "messages"}
     assert {p for p in files if p.startswith("usr/bin/")} == {
-        "usr/bin/" + name for name in programs | {"phone-suite-setup"}}
+        "usr/bin/" + name for name in programs | {"phone-suite-setup", "phone-suite-update"}}
     for name in programs:
         elf = files["usr/bin/" + name]
         assert elf.startswith(b"\x7fELF\x02\x01") and elf[18:20] == b"\xb7\x00", name

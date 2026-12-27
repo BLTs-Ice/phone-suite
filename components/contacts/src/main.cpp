@@ -10,6 +10,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 
@@ -53,8 +54,9 @@ int main(int argc, char *argv[]) {
     QQuickStyle::setStyle("Material");
 
     // Installed before anything is translated, and every qsTr() binding is
-    // re-evaluated when the Omarchy language changes.
+    // re-evaluated when the language changes.
     Translator translator;
+    translator.followPhone(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/phone/settings.json");
     app.installTranslator(&translator);
 
     Theme theme;
