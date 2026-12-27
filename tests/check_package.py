@@ -89,7 +89,7 @@ with tarfile.open(sys.argv[1]) as archive:
             for lang in locales - {"en"}:
                 assert f"Name[{lang.split('-')[0]}]=" in text, (name, lang)
         if name.startswith("usr/bin/"):
-            assert path.name in {*dbus.values(), "phone-voice"}, name
+            assert path.name in {*dbus.values(), "phone-voice", "phone-recording"}, name
             assert entry.mode & 0o111 and data.startswith(b"\x7fELF"), name
         if name.endswith("/Devices.js"):
             assert b"apple,d211" in data and b"apple,n71" in data

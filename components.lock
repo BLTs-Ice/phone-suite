@@ -1,5 +1,5 @@
 {
-  "version": "0.1.10.4",
+  "version": "0.1.11",
   "components": {
     "contacts": {
       "repository": "https://github.com/BLTs-Ice/contacts",
