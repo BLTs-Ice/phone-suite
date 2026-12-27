@@ -2,7 +2,35 @@
 
 Phone, Messages, Contacts and the Mobile Data panel in one package for **ARM64 Omarchy A**.
 
-[Install](#install-or-update-on-a-phone) · [Update from Phone](#update) · [Device support](#device-support) · [Preview](#preview) · [Changelog](CHANGELOG.md)
+[Features](#supported-features) · [Device support](#device-support) · [Install](#install-or-update-on-a-phone) · [Update from Phone](#update) · [Preview](#preview) · [Changelog](CHANGELOG.md)
+
+## Supported features
+
+### [Phone](components/phone)
+
+| Feature | What you can do |
+| --- | --- |
+| Voice calls | Dial a number or a contact, answer or decline incoming calls, end a call and see recent and missed calls. Phone supports one call at a time. |
+| VoLTE and Wi-Fi Calling | Make and receive calls over LTE or Wi-Fi. The call screen shows the active connection when the provider reports it. Switching between the two during a call depends on the provider and carrier. |
+| In-call controls | Mute the microphone, switch between the earpiece and speaker, and send keypad tones (DTMF). The speaker path supports echo cancellation with compatible audio hardware. |
+| [Call recording](components/phone/README.md#recording) | Tap **Record** during a call or use **Settings → Call recording** for all calls, selected contacts or exceptions. Automatic recording is off by default. |
+| Playback | Open **Recents → Recordings** or a contact’s card. Skip ten seconds, play at 1.5× or 2×, save a copy to Downloads or delete a recording. |
+| Ringtones and alerts | Choose a built-in ringtone or import an audio file. Receive incoming and missed call notifications. |
+| SIM security | Unlock with a PIN or PUK, change the PIN and turn PIN protection on or off when the provider supports it. Never guess a PUK. |
+| [Proximity sensor](components/phone/README.md#at-the-ear) | Block accidental touches at your ear. Turning the display off also requires desktop power support. |
+| Settings | Choose the language for Phone, Contacts and Messages, and [update the whole suite](#update) from Phone. |
+
+Recording needs compatible PipeWire or PulseAudio call streams. Files are stored locally in Opus format. **Get consent before recording.** Phone does not announce recording to the other person.
+
+### Messages, Contacts and Mobile Data
+
+| Component | Features |
+| --- | --- |
+| [Messages](components/messages) | Send and receive SMS, search conversations by contact, retry failed messages and see delivery reports when available. The composer estimates the number of SMS parts for GSM and Unicode text. |
+| [Contacts](components/contacts) | Search by name, company or number. Edit contact cards, add photos, import vCards and preview selected SIM contacts. Open calls, messages and recordings from a contact’s card. |
+| [Mobile Data](components/mobile-data) | View signal and connection status, toggle data, choose a 2G, 3G or 4G limit and set VoLTE and Wi-Fi Calling independently. Open SIM security in Phone when a SIM is locked. |
+
+SIM contact import requires provider support. It skips duplicates and discards an open preview if the SIM changes. Mobile Data shows only the controls reported by the service and allowed by the device profile.
 
 ## Device support
 
@@ -23,7 +51,7 @@ Local contacts, saved messages and call history work offline. Calls, SMS, mobile
 | Device | What to expect |
 | --- | --- |
 | iPhone 7 Plus, Intel (D111) | Same XMM7360 provider family as D101. Setup and app integration passed in simulation. Physical testing is still needed. |
-| iPhone 8, Intel (D201) | The XMM7480 profile includes data, voice and IMS. Hardware verification is pending. |
+| iPhone 8, Intel (D201) | The XMM7480 profile includes data, voice and IMS. The app passed a simulated provider test. Physical testing is still needed. |
 | iPhone X, Intel (D221) | An XMM7480 profile exists. Data and SMS need hardware tests. Calls require kernel audio support that the current port lacks. |
 | iPhone 6 (N61), Qualcomm iPhone 7 (D10) and other ARM64 devices | Bring a compatible provider for the modem. We exercised N61 and D10 identifiers with simulated services. The Intel profiles apply only to Intel modems. |
 
@@ -87,14 +115,7 @@ Use `phone-suite-setup --apps-only` to restore a missing bar widget without chan
 
 Run `sudo pacman -R phone-suite`. Sign out and back in if the desktop still shows the old controls. Personal data, the separate modem service and its preferences stay in place. Turn off mobile data first if you no longer want it.
 
-## What’s included
-
-- [Phone](components/phone) handles calls, call history, ringtones, SIM security and [call recording](components/phone/README.md#recording). Get consent before recording. The [proximity feature](components/phone/README.md#at-the-ear) needs a kernel sensor and compatible desktop power service to turn off the display.
-- [Messages](components/messages) sends and receives SMS through the Phone agent and keeps saved conversations available offline.
-- [Contacts](components/contacts) imports vCards and, when supported, lets you preview and import selected SIM contacts. It skips duplicates and cancels stale previews when the SIM changes.
-- [Mobile Data](components/mobile-data) shows signal strength, data status, network limits, VoLTE and Wi-Fi Calling. When the SIM is locked, the panel can open SIM security in Phone. Only enter codes you know. Incorrect attempts can permanently block the SIM.
-
-### Desktop controls
+## Desktop controls
 
 Tap **Mobile Data** in Control Center to switch data on or off. Press and hold the tile to open the network and calling settings. Signal strength appears beside Wi-Fi in the top bar and on the lock screen. On a desktop with a mouse, click the signal bars to open the panel.
 
