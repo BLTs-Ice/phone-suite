@@ -170,6 +170,99 @@ private slots:
         }
     }
 
+    // Syllables of a third of a second with short breaks over steady noise,
+    // then a silent room.
+    void everyMicrophoneIsAsLoudAsACall() {
+        struct { const char *name; double voice, noise; } mics[] = {
+            {"iPhone 8 Plus", 260, 1.5}, {"laptop", 3000, 12}, {"noisy headset", 9000, 80}, {"too loud", 25000, 40}};
+        for (const int hz : {8000, 16000, 24000}) {
+            for (const auto &mic : mics) {
+                Voice::Loudness loudness(hz);
+                std::minstd_rand random(4);
+                double most = 0., spoken = 0., hiss = 0., start = 0.;
+                int words = 0, breaks = 0;
+                for (int i = 0; i < hz * 12; ++i) {
+                    const double t = double(i) / hz;
+                    const bool word = t > 1 && t < 8 && std::fmod(t, .5) < .33;
+                    const double noise = mic.noise * (int(random() % 2001) - 1000) / 1000.;
+                    // The device gives zeros before it starts.
+                    const double out = t < .1 ? loudness(0.) : loudness(noise + (word ? mic.voice * std::sin(2*M_PI*600*t) : 0.));
+                    most = std::max(most, std::abs(out));
+                    if (t < 1)
+                        start = std::max(start, std::abs(out));
+                    if (word && t > 2)
+                        spoken += out * out, ++words;
+                    if (t > 11)
+                        hiss += out * out, ++breaks;
+                }
+                spoken = std::sqrt(spoken / words);
+                hiss = std::sqrt(hiss / breaks);
+                qInfo("%d Hz %s: voice %.0f of %.0f, start %.0f, silent room %.0f", hz, mic.name, spoken, mic.voice / std::sqrt(2.), start, hiss);
+                QVERIFY(spoken > 6000 && most <= 12500);
+                QVERIFY(start <= std::max(110., 2.6 * mic.noise));
+                QVERIFY(hiss < std::max(70., 1.6 * mic.noise));
+            }
+        }
+    }
+
+    void aKnockOnThePhoneDoesNotHideTheVoice() {
+        Voice::Loudness loudness(16000);
+        double after = 0.;
+        for (int i = 0; i < 16000 * 8; ++i) {
+            const double t = i / 16000.;
+            const bool knock = t > 3 && t < 3.005;
+            const double out = loudness(knock ? 9000. : std::fmod(t, .5) < .33 ? 260 * std::sin(2*M_PI*600*t) : std::sin(i * 2.1));
+            if (t > 7)
+                after = std::max(after, std::abs(out));
+        }
+        qInfo("4 s after a knock: %.0f", after);
+        QVERIFY(after > 3500);
+    }
+
+    // The user speaks, turns the speaker on and listens. What the quiet
+    // microphone hears of the speaker must not be lifted like the voice.
+    void aQuietMicrophoneDoesNotReturnTheSpeaker() {
+        for (const int hz : {8000, 16000, 24000}) {
+            Voice::Mode mode;
+            Voice::CallPath path(hz, mode);
+            const int n = hz / 100;
+            std::vector<double> history(6 * n);
+            std::vector<int16_t> mic(n);
+            std::minstd_rand random(99);
+            double echo = 0., voice = 0.;
+            for (int frame = 0; frame < 1000; ++frame) {
+                const bool user = frame < 200 || frame >= 700, far = !user && frame % 60 < 45;
+                if (frame == 200) {
+                    path.change({false, true});
+                    path.setDelay(60);
+                }
+                for (int j = 0; j < n; ++j) {
+                    const int index = frame * n + j;
+                    int16_t pair[2];
+                    path.listen(far ? int(random() % 1801) - 900 : 0);
+                    path.render(pair);
+                    double heard = (mode.speaker ? history[index % history.size()] / 60. : 0.) + (int(random() % 3) - 1);
+                    history[index % history.size()] = pair[0];
+                    if (user && frame % 50 < 33)
+                        heard += 260 * std::sin(2*M_PI*index*600./hz);
+                    mic[j] = int16_t(std::lround(heard));
+                }
+                path.record(mic.data(), n);
+                for (int j = 0; j < n; ++j) {
+                    const double sample = path.speech.pop();
+                    if (frame >= 400 && !user)
+                        echo += sample * sample;
+                    if (frame >= 800)
+                        voice += sample * sample;
+                }
+            }
+            echo = std::sqrt(echo / (300 * n));
+            voice = std::sqrt(voice / (200 * n));
+            qInfo("quiet microphone, speaker, %d Hz: echo %.0f, voice %.0f", hz, echo, voice);
+            QVERIFY(voice > 3000 && echo < voice / 10);
+        }
+    }
+
     void speakerRejectsDelayedEchoAndKeepsNearSpeech() {
         for (const int hz : {8000, 16000, 24000}) {
             Voice::Mode mode{false, true};

@@ -42,14 +42,15 @@ class ResidualEcho {
     double gain = 1., target = 1.;
     const double attack, release;
 
-    float correlation() const {
+    // Below `quietest` there is nothing to hear.
+    float correlation(double quietest) const {
         const float *s = reference.data() + head;
         double micPower = 0., farPower = 0.;
         for (int i = 0; i < window; ++i) {
             micPower += residual[i] * residual[i];
             farPower += s[i] * s[i];
         }
-        if (micPower < 20 * 20 * window)
+        if (micPower < quietest * quietest * window)
             return 0.f;
         double best = 0.;
         for (int offset = 0; offset <= history - window; ++offset) {
@@ -82,7 +83,8 @@ public:
 
     // One processed, normalized 10 ms microphone block. At the three supported
     // rates exactly 40 downsampled values replace the older half of the window.
-    void analyze(const float *mic, size_t n) {
+    // `lift` is the gain that the microphone gets afterwards.
+    void analyze(const float *mic, size_t n, double lift = 2.5) {
         if (!n || n != size_t(near.stride * block)) {
             suppression = 0.f;
             target = 1.;
@@ -96,13 +98,16 @@ public:
         }
         // Release on independent speech or a stalled render stream. A short
         // decay bridges brief gaps in waveform similarity on distorted peaks.
-        const float match = stale < 3 ? correlation() : 0.f;
+        const float match = stale < 3 ? correlation(std::clamp(50. / lift, 1., 20.)) : 0.f;
         stale = std::min(3, stale + 1);
         const float t = std::clamp((match - .46f) / .24f, 0.f, 1.f);
         suppression = std::max(suppression * (match > .39f ? .72f : .25f),
                                t * t * (3.f - 2.f * t));
         target = std::exp(-4. * suppression);
     }
+
+    // The far end is what the microphone hears now.
+    bool heard() const { return suppression > .1f; }
 
     // After the mic level controller, so it can't amplify the echo again.
     int16_t apply(int16_t sample) {

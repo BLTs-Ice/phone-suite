@@ -1,5 +1,5 @@
 {
-  "version": "0.1.10.3",
+  "version": "0.1.10.4",
   "components": {
     "contacts": {
       "repository": "https://github.com/BLTs-Ice/contacts",
@@ -13,8 +13,8 @@
     },
     "phone": {
       "repository": "https://github.com/BLTs-Ice/phone",
-      "commit": "d11f11551e392ff546a37cdd34665d6539a4f1c4",
-      "sha256": "d82b02e215d9df75e80ffe4b5339e998f4c8ee3e587d59093a5afa7caae7266b"
+      "commit": "1133effbe634cf3049498efd08b8c42386d20726",
+      "sha256": "9552479b73edfbeadfd8b76b20c220aa3a9aff59a38fa8a6806480896684c981"
     },
     "mobile-data": {
       "repository": "https://github.com/BLTs-Ice/mobile-data",

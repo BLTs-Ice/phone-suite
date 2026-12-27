@@ -1,6 +1,8 @@
 #include "callpath.h"
 #include "residualecho.h"
 
+#include <algorithm>
+#include <numeric>
 #include <vector>
 #include <modules/audio_processing/include/audio_processing.h>
 
@@ -16,15 +18,17 @@ Level loudspeaker(int rate) {
 // and the codec need not agree on buffer sizes. WebRTC wants exactly 10 ms.
 // The float interface also covers the modem's 24 kHz wire clock.
 struct CallPath::Echo {
+    // The canceller leaves much more echo of a quiet microphone.
+    float lift;
     rtc::scoped_refptr<webrtc::AudioProcessing> apm{webrtc::AudioProcessingBuilder().Create()};
     webrtc::StreamConfig config;
     std::vector<float> far, near;
     ResidualEcho residual;
     size_t in = 0, out = 0;
-    int delay = 60;
+    int delay = 60, farAgo = 0;
 
-    explicit Echo(int rate)
-        : config(rate, 1), far(config.num_frames()), near(config.num_frames()), residual(rate) {
+    Echo(int rate, double gain)
+        : lift(float(std::clamp(gain / 5., 1., 8.))), config(rate, 1), far(config.num_frames()), near(config.num_frames()), residual(rate) {
         webrtc::AudioProcessing::Config options;
         options.echo_canceller.enabled = true;
         apm->ApplyConfig(options);
@@ -32,6 +36,7 @@ struct CallPath::Echo {
 
     void reference(int16_t sample) {
         residual.render(sample);
+        farAgo = std::abs(int(sample)) > 1500 ? 0 : farAgo + 1;
         far[out++] = sample / 32768.f;
         if (out == config.num_frames()) {
             float *channel = far.data();
@@ -40,16 +45,30 @@ struct CallPath::Echo {
         }
     }
 
+    double power() const { return std::inner_product(near.begin(), near.end(), near.begin(), 0.); }
+
     void microphone(int16_t sample, CallPath &path) {
         near[in++] = sample / 32768.f;
         if (in == config.num_frames()) {
             float *channel = near.data();
+            const auto [low, high] = std::minmax_element(near.begin(), near.end());
+            if (std::max(-*low, *high) * lift > 1.f && lift > 1.f) {
+                // The speaker is louder than that. Start again without.
+                lift = 1.f;
+                apm->Initialize();
+            }
+            for (float &value : near)
+                value *= lift;
+            const double before = power();
             apm->set_stream_delay_ms(delay);
             if (apm->ProcessStream(&channel, config, config, &channel) != 0)
                 std::fill_n(channel, in, 0.f);
-            residual.analyze(channel, in);
+            residual.analyze(channel, in, path.toNetwork.lift() / lift);
+            // The user's voice passes the canceller nearly whole. While the far
+            // end speaks, and until the room is quiet, nothing is sure.
+            const bool echo = farAgo < config.sample_rate_hz() * 3 / 10 || residual.heard() || power() < .25 * before;
             for (size_t i = 0; i < in; ++i)
-                path.speech.push(residual.apply(path.toNetwork(path.rumble(near[i] * 32768.))));
+                path.speech.push(residual.apply(path.toNetwork(path.rumble(near[i] / lift * 32768.), echo)));
             in = 0;
         }
     }
@@ -57,9 +76,9 @@ struct CallPath::Echo {
 
 CallPath::CallPath(int hz, Mode &initial)
     : rate(hz), mode(initial), receiver(hz), lineNoise(hz), rumble(100, hz),
-      toEar(8., 9000., hz), toNetwork(2.5, 12500., hz), toSpeaker(loudspeaker(hz)) {
+      toEar(8., 9000., hz), toSpeaker(loudspeaker(hz)), toNetwork(hz) {
     if (speaker() && !muted())
-        echo = std::make_unique<Echo>(rate);
+        echo = std::make_unique<Echo>(rate, toNetwork.lift());
 }
 
 CallPath::~CallPath() = default;
@@ -68,7 +87,6 @@ void CallPath::resetInput() {
     speech.clear();
     primed = false;
     rumble = HighPass(100, rate);
-    toNetwork = Level(2.5, 12500., rate);
     if (echo)
         echo->in = 0;
 }
@@ -87,7 +105,7 @@ void CallPath::change(Mode next) {
     mode = next;
     echo.reset();
     if (speaker() && !muted())
-        echo = std::make_unique<Echo>(rate);
+        echo = std::make_unique<Echo>(rate, toNetwork.lift());
 }
 
 void CallPath::setDelay(int ms) {

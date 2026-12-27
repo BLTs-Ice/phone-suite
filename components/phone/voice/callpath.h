@@ -1,5 +1,6 @@
 #pragma once
 
+#include "loudness.h"
 #include "signalpath.h"
 
 #include <memory>
@@ -38,7 +39,8 @@ private:
     Receiver receiver;
     LineNoise lineNoise;
     HighPass rumble;
-    Level toEar, toNetwork, toSpeaker;
+    Level toEar, toSpeaker;
+    Loudness toNetwork;
     double speakerMix = 0.;
     std::unique_ptr<Echo> echo;
 };

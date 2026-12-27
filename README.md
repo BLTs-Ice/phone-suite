@@ -32,10 +32,10 @@ Version 0.1.8 was tested on an iPhone 8 Plus with Omarchy A Edge `ac4d5bb` and t
 
 ### Test version with call recording
 
-**0.1.10.3 is a test version.** It adds call recording to Phone and was not tried in a real call when it was published. It is made for Omarchy A Edge `fd0d458` of 27 December 2026. On another version the Mobile Data tile in Control Center can be missing. This command installs it or updates 0.1.10 to it.
+**0.1.10.4 is a test version.** It adds call recording to Phone and has been tried in only a few real calls, on an iPhone 8 Plus. It is made for Omarchy A Edge `fd0d458` of 27 December 2026. On another version the Mobile Data tile in Control Center can be missing. This command installs it or updates 0.1.10 to it.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/v0.1.10.3/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/v0.1.10.4/install.sh | bash
 ```
 
 [How recording works](components/phone/README.md#recording). **In many places, recording a call without the consent of the other side is a crime.**
@@ -115,8 +115,8 @@ Build the native package on an aarch64 Arch Linux host with `base-devel`. Run ma
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.1.10.3 && makepkg)
-python3 tests/check_device.py out/device-0.1.10.3/phone-suite-0.1.10.3-1-aarch64.pkg.tar.zst
+(cd out/device-0.1.10.4 && makepkg)
+python3 tests/check_device.py out/device-0.1.10.4/phone-suite-0.1.10.4-1-aarch64.pkg.tar.zst
 ```
 
 ### Optional image overlays for builders
@@ -124,7 +124,7 @@ python3 tests/check_device.py out/device-0.1.10.3/phone-suite-0.1.10.3-1-aarch64
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.10.3-$(uname -m).tar.gz out/mobile-data-0.1.10.3-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.10.4-$(uname -m).tar.gz out/mobile-data-0.1.10.4-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -178,8 +178,8 @@ On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst
 tests/check-edge ../unpacked-root
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
-tests/check-installer ../unpacked-root out/device-0.1.10.3/phone-suite-0.1.10.3-1-aarch64.pkg.tar.zst
-tests/check-upgrade ../unpacked-root out/device-0.1.10.3/phone-suite-0.1.10.3-1-aarch64.pkg.tar.zst ../phone-suite-0.1.10-1-aarch64.pkg.tar.zst
+tests/check-installer ../unpacked-root out/device-0.1.10.4/phone-suite-0.1.10.4-1-aarch64.pkg.tar.zst
+tests/check-upgrade ../unpacked-root out/device-0.1.10.4/phone-suite-0.1.10.4-1-aarch64.pkg.tar.zst ../phone-suite-0.1.10-1-aarch64.pkg.tar.zst
 ```
 
 The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It exercises the Mobile Data popup, Control Center, lock screen indicator, paginated SIM contact reads, a simulated SIM swap and a masked unlock. A local test socket checks command order and rejects duplicate requests. The setup test uses the image's plugin registry with an in-memory bar layout and substitutes for sudo and systemctl. It checks two provider formats, locked cards, active calls and repeated setup. The installer test simulates downloads and privileged commands. It rejects truncated or corrupt archives and older versions.
