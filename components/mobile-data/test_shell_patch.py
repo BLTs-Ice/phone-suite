@@ -147,7 +147,15 @@ class DeviceTest(unittest.TestCase):
             self.assertEqual(profile["command"], "/usr/bin/cellular")
             self.assertEqual(profile["status"], "/run/cellular/status.json")
             self.assertEqual(profile["legacy_status"], "/run/d211-cellular/status.json")
+        for board in ["d101", "d111"]:
+            profile = index["apple," + board]
+            self.assertEqual(profile["sim_socket"], "/run/cellular/control.sock")
+            self.assertEqual(profile["command"], "/usr/bin/cellular")
+            self.assertEqual(profile["status"], "/run/cellular/status.json")
+            self.assertNotIn("legacy_status", profile)
+            self.assertNotIn("legacy_ims", profile)
         for board in ["n61", "n71", "n71m", "d21", "n841"]:
+            self.assertNotIn("sim_socket", index["apple," + board])
             self.assertEqual(index["apple," + board]["status"], "/run/cellular/status.json")
             self.assertIsNone(index["apple," + board]["networks"])
             self.assertNotIn("legacy_status", index["apple," + board])

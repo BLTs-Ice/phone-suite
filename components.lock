@@ -18,8 +18,8 @@
     },
     "mobile-data": {
       "repository": "https://github.com/BLTs-Ice/mobile-data",
-      "commit": "853ebe0228fbdba4ac961c2fafcae96c8b7b81c4",
-      "sha256": "ab19d39929d218f9360336529666153dde411ea49b285d2848303922e39d1508"
+      "commit": "4773506a517bc899ec9b2444451645385693fe49",
+      "sha256": "3111eb1fbb43dc9112bdadcdfc905a9e446612c5f1ba7b170678dd9484525ded"
     }
   },
   "omarchy_a": {

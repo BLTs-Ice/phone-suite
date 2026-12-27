@@ -73,7 +73,7 @@ To uninstall the apps, run `sudo pacman -R phone-suite`. Start a new desktop ses
 
 Starting with 0.1.5, [Camera](https://github.com/BLTs-Ice/camera) ships separately. Upgrading the suite leaves independently installed apps alone.
 
-For an Intel XMM7480 on an A11 iPhone, see [Cellular](https://github.com/BLTs-Ice/cellular) for the experimental driver and modem service. Calls, mobile data and SMS require a separate [modem provider](components/phone/docs/modems.md), a compatible kernel and a configured SIM. This bundle contains no carrier credentials, Apple firmware, calibration or personal data.
+The Intel iPhone 7 and 7 Plus need a [Cellular](https://github.com/BLTs-Ice/cellular) package with the XMM7360 profiles, a compatible kernel and the phone’s own ICE16 files and activation ticket. The service powers up the modem slot when setup starts it. The XMM7480 on A11 iPhones uses the same service. Calls, mobile data and SMS require a separate [modem provider](components/phone/docs/modems.md), a compatible kernel and a configured SIM. This bundle contains no carrier credentials, Apple firmware, calibration or personal data.
 
 When upgrading to `cellular-intel`, install Phone and Mobile Data together from this source revision. Earlier bundles used a board-specific socket and SMS directory. See the [profile migration notes](components/phone/docs/modems.md#intel-package-upgrades) before restarting the Phone agent.
 

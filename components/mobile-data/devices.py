@@ -22,7 +22,9 @@ def import_boards(orchard):
         if path.is_file():
             continue
         provider = "external"
-        if code in ("d201", "d211", "d221"):
+        if code in ("d101", "d111"):
+            provider = "xmm7360"
+        elif code in ("d201", "d211", "d221"):
             provider = "xmm7480"
         elif board.get("features", {}).get("cellular") == "none":
             provider = "none"
