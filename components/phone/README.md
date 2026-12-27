@@ -86,7 +86,8 @@ During a call on the earpiece Phone reads the proximity sensor ten times a secon
 A recorded call has a play button in Recents. **Recordings** at the top lists them all, and a contact's card lists those with that person. The player skips by ten seconds, plays at 1.5 and 2 times the speed at the same pitch, copies a recording to Downloads and deletes it. It stops when a call comes in.
 
 - **What is in it.** `phone-recording` takes the other side from the call's own playback stream, so no other app is heard. It takes your side only while the call has the microphone open, so nothing is recorded while you are muted. A held call pauses the recording.
-- **Where it is.** Each recording is a mono Opus file in `~/.local/share/phone/recordings`, roughly 10 to 15 MB an hour, readable only by you. It is named by its time, not by the number. The call log knows whose call it was. Recordings stay until you delete them.
+- **Where it is.** Each recording is an Opus file in `~/.local/share/phone/recordings`, roughly 10 to 20 MB an hour, readable only by you. It is named by its time, not by the number. The call log knows whose call it was. Recordings stay until you delete them.
+- **Left and right.** The other side is on the left channel and you are on the right, as in a call center. In headphones each has an ear. The phone's own speaker plays both together.
 - **While it runs.** The agent keeps the phone awake until the file is complete. The recording ends with a notification when less than 500 MB is free. If the recorder is killed, what it had written until then stays.
 - **What it needs.** libpulse and libsndfile, and a call whose sound goes through PipeWire or PulseAudio in streams called `Phone call` and `Phone microphone`. A build without them has no recording.
 

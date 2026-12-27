@@ -6,7 +6,7 @@
 namespace Recording {
 namespace {
 
-// How far the mix stays behind, so that both sides have arrived.
+// How far the file stays behind, so that both sides have arrived.
 constexpr int64_t Behind = Rate * 3 / 10;
 // A muted microphone is noticed a moment late. What came in by then goes too.
 constexpr int64_t MuteMargin = Rate / 5;
@@ -280,11 +280,11 @@ void Capture::readNear() {
     m_nearTrack.add(position(), samples.data(), samples.size());
 }
 
-std::vector<int16_t> Capture::mixed(bool all) {
+std::vector<Frame> Capture::take(bool all) {
     const int64_t until = position() - (all ? 0 : Behind);
-    std::vector<int16_t> samples;
+    std::vector<Frame> frames;
     for (; m_taken < until; ++m_taken)
-        samples.push_back(int16_t(std::clamp(m_farTrack.take() + m_nearTrack.take(), -32768, 32767)));
-    return samples;
+        frames.push_back({m_farTrack.take(), m_nearTrack.take()});
+    return frames;
 }
 } // namespace Recording

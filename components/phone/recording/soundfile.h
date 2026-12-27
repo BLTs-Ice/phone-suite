@@ -1,5 +1,7 @@
 #pragma once
 
+#include "frame.h"
+
 #include <cstdint>
 #include <sndfile.h>
 #include <string>
@@ -7,7 +9,8 @@
 
 namespace Recording {
 
-// A recording being written: mono Opus in an Ogg file, about 13 MB an hour.
+// A recording being written: Opus in an Ogg file, with each side of the call in
+// a channel of its own.
 // The file is complete up to the last second or so at any time, so what was
 // recorded survives a crash.
 class Writer {
@@ -15,7 +18,7 @@ public:
     ~Writer() { close(); }
     // Never overwrites a file. Only the user can read the new one.
     bool open(const std::string &path);
-    bool write(const std::vector<int16_t> &samples);
+    bool write(const std::vector<Frame> &frames);
     bool close();
     double seconds() const;
 

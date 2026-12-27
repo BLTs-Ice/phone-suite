@@ -192,7 +192,7 @@
   "Records when the call is answered": "Registrerà alla risposta",
   "Speed %1": "Velocità %1",
   "Starting to record…": "Avvio della registrazione…",
-  "Stop recording": "Interrompi la registrazione",
+  "Stop recording": "Ferma registrazione",
   "Storage is almost full.": "Lo spazio è quasi esaurito.",
   "Storage is almost full. The recording is saved up to here.": "Lo spazio è quasi esaurito. La registrazione è salvata fino a qui.",
   "The recording could not be copied.": "Impossibile copiare la registrazione.",
@@ -207,6 +207,5 @@
     "many": "%Ln di persone",
     "other": "%Ln persone"
   },
-  "Stop": "Interrompi",
   "Don't record": "Non registrare"
 }

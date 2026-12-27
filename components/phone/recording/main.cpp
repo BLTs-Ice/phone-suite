@@ -75,7 +75,7 @@ int record(const std::string &path) {
             announced = true;
             std::puts("recording");
         }
-        if (!file.write(capture.mixed())) {
+        if (!file.write(capture.take())) {
             reason = "file";
             break;
         }
@@ -88,7 +88,7 @@ int record(const std::string &path) {
         if (line == "pause" || line == "resume")
             capture.pause(line == "pause");
     }
-    file.write(capture.mixed(true));
+    file.write(capture.take(true));
     const double seconds = file.seconds();
     const bool closed = file.close();
     if (!capture.heard() || !closed) {

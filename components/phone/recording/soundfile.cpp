@@ -13,7 +13,7 @@ bool Writer::open(const std::string &path) {
         return false;
     SF_INFO info{};
     info.samplerate = Rate;
-    info.channels = 1;
+    info.channels = 2;
     info.format = SF_FORMAT_OGG | SF_FORMAT_OPUS;
     m_file = sf_open_fd(descriptor, SFM_WRITE, &info, SF_TRUE);
     if (!m_file) {
@@ -21,17 +21,19 @@ bool Writer::open(const std::string &path) {
         return false;
     }
     // libsndfile maps 0 to 256 and 1 to 6 kbit/s for each channel.
-    double compression = 1. - (28. - 6.) / (256. - 6.);
+    // 20 is plenty for a voice at 16 kHz, and the sides stay apart.
+    double compression = 1. - (20. - 6.) / (256. - 6.);
     sf_command(m_file, SFC_SET_COMPRESSION_LEVEL, &compression, sizeof compression);
     return true;
 }
 
-bool Writer::write(const std::vector<int16_t> &samples) {
-    if (samples.empty())
+bool Writer::write(const std::vector<Frame> &frames) {
+    if (frames.empty())
         return true;
-    if (!m_file || sf_write_short(m_file, samples.data(), sf_count_t(samples.size())) != sf_count_t(samples.size()))
+    const auto count = sf_count_t(frames.size());
+    if (!m_file || sf_writef_short(m_file, frames.data()->data(), count) != count)
         return false;
-    m_written += int64_t(samples.size());
+    m_written += count;
     return true;
 }
 

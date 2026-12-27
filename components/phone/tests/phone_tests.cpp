@@ -1475,6 +1475,13 @@ private slots:
         QCOMPARE(client.asked, QList<int>({9, -9}));
         emit client.callStateChanged(9, "outgoing", "ended", "+12025550101");
         QTRY_VERIFY_WITH_TIMEOUT(!backend.inCall(), 4000);
+        // A call that comes in is answered first.
+        emit client.callStateChanged(10, "incoming", "incoming", "+12025550101");
+        QTRY_VERIFY(find("answerButton")->isVisible());
+        QVERIFY(!find("recordToggle")->isVisible());
+        shot("incoming");
+        emit client.callStateChanged(10, "incoming", "ended", "+12025550101");
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.inCall(), 4000);
 
         // Deleting asks first. The agent deletes, and its signal ends the page.
         QCOMPARE(recordings.view(), QString("player"));

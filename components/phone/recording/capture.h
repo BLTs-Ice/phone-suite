@@ -1,6 +1,7 @@
 #pragma once
 
 #include "callpath.h"
+#include "frame.h"
 
 #include <chrono>
 #include <cstdint>
@@ -42,8 +43,8 @@ public:
     bool start();
     // Waits up to this long for sound. False once the sound server is gone.
     bool service(int waitMs);
-    // Both sides mixed, up to a moment ago; everything there is with `all`.
-    std::vector<int16_t> mixed(bool all = false);
+    // Both sides, up to a moment ago; everything there is with `all`.
+    std::vector<Frame> take(bool all = false);
     void pause(bool on);
     bool heard() const { return m_heard; }
 

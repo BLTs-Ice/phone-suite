@@ -33,7 +33,8 @@ wireplumber --profile=policy >"$t/wireplumber.log" 2>&1 & pids+=("$!")
 pipewire-pulse >"$t/pulse.log" 2>&1 & pids+=("$!")
 await "$t/run/pulse/native"
 pactl load-module module-null-sink sink_name=alsa_output.platform-sound.HiFi__Speaker__sink \
-    rate=48000 channels=2 channel_map=front-left,front-right >/dev/null
+    rate=48000 channels=2 channel_map=front-left,front-right \
+    sink_properties=device.form_factor=internal >/dev/null
 pactl load-module module-null-sink sink_name=synthetic_input rate=48000 channels=1 channel_map=mono >/dev/null
 pactl load-module module-remap-source master=synthetic_input.monitor \
     source_name=alsa_input.platform-sound.HiFi__Mic__source channels=1 master_channel_map=mono channel_map=mono >/dev/null

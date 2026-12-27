@@ -9,7 +9,9 @@
 
 namespace Recording {
 
-// Plays one recording on the default output.
+// Plays one recording on the default output. In headphones each side of the call
+// has an ear. A speaker plays both together: on a phone the left channel can be
+// the speaker and the right one the earpiece.
 class Player {
 public:
     Player();
@@ -28,18 +30,21 @@ public:
     bool atEnd() const;
 
 private:
-    int16_t sample(int64_t index);
+    Frame frame(int64_t index);
     bool connect();
+    // Asks what the sound comes out of.
+    void look();
 
     SNDFILE *m_file = nullptr;
     int64_t m_frames = 0;
     int m_rate = 16000, m_channels = 1;
     // A stretch of the file around the place that plays.
-    std::vector<int16_t> m_block;
+    std::vector<Frame> m_block;
     int64_t m_blockStart = 0;
     Stretch m_stretch;
     double m_speed = 1.;
     bool m_paused = false;
+    bool m_changed = true, m_known = false, m_apart = false;
 
     pa_mainloop *m_loop = nullptr;
     pa_context *m_context = nullptr;

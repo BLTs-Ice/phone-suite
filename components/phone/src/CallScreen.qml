@@ -50,11 +50,14 @@ Rectangle {
         required property string controlName
         property string description: title
         property color selectedColor: theme.foreground
+        // A label with room for two lines keeps it, so nothing moves when the text changes.
+        property int lines: 1
         required property bool selected
         signal tapped()
 
         Layout.preferredWidth: Math.min(112 * screen.unit, (screen.width - 12) / (recordings.available ? 4 : 3))
         Layout.fillHeight: false
+        Layout.alignment: Qt.AlignTop
         spacing: (screen.tight ? 3 : 7) * screen.unit
         GlyphButton {
             id: control
@@ -77,9 +80,12 @@ Rectangle {
         Label {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            fontSizeMode: Text.HorizontalFit
+            Layout.preferredHeight: cell.lines > 1 ? Math.round(33 * screen.unit) : implicitHeight
+            fontSizeMode: cell.lines > 1 ? Text.Fit : Text.HorizontalFit
+            wrapMode: cell.lines > 1 ? Text.WordWrap : Text.NoWrap
+            maximumLineCount: cell.lines
             minimumPixelSize: Math.round(9 * screen.unit)
-            elide: Text.ElideRight
+            elide: cell.lines > 1 ? Text.ElideNone : Text.ElideRight
             text: cell.title
             opacity: cell.enabled ? 1 : 0.5
             font.pixelSize: Math.round(13 * screen.unit)
@@ -245,7 +251,8 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
             Layout.fillHeight: false
             Layout.fillWidth: false
-            Layout.bottomMargin: (screen.tight ? 7 : screen.compact ? 16 : 28) * screen.unit
+            // The second line of the Record button is part of the space below.
+            Layout.bottomMargin: (screen.tight ? 7 : (screen.compact ? 16 : 28) - (screen.recordable ? 16 : 0)) * screen.unit
             visible: screen.active || screen.recordable
             spacing: 0
             CallAction {
@@ -282,8 +289,8 @@ Rectangle {
                 selected: recordings.callState !== ""
                 selectedColor: screen.red
                 icon: selected ? "\u{F04DB}" : "\u{F044A}" // md-stop, md-record
-                title: recordings.callState === "armed" ? qsTr("Don't record") : selected ? qsTr("Stop") : qsTr("Record")
-                description: recordings.callState === "armed" || !selected ? title : qsTr("Stop recording")
+                title: recordings.callState === "armed" ? qsTr("Don't record") : selected ? qsTr("Stop recording") : qsTr("Record")
+                lines: screen.tight ? 1 : 2
                 onTapped: screen.record()
             }
         }

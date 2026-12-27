@@ -1,5 +1,7 @@
 #pragma once
 
+#include "frame.h"
+
 #include <cstdint>
 #include <functional>
 #include <vector>
@@ -7,17 +9,17 @@
 namespace Recording {
 
 // Plays sound faster at the same pitch: overlapping pieces of it are joined
-// where their waves fit best (WSOLA).
+// where their waves fit best (WSOLA). Both channels are joined at the same place.
 class Stretch {
 public:
-    // Gives the sample at a position, and 0 outside the sound.
-    using Source = std::function<int16_t(int64_t)>;
+    // Gives the sound at a position, and silence outside of it.
+    using Source = std::function<Frame(int64_t)>;
     Stretch(int rate, Source source);
 
     void seek(int64_t position);
     void setSpeed(double speed) { m_speed = speed; }
-    // The next piece, always the same number of samples.
-    std::vector<int16_t> next();
+    // The next piece, always of the same length.
+    std::vector<Frame> next();
     // The position in the sound that the next piece starts at.
     int64_t position() const { return int64_t(m_position); }
 

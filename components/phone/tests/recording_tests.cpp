@@ -12,6 +12,7 @@
 #include <QLocalSocket>
 #include <QPointer>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTest>
 #include <cmath>
 #include <memory>
@@ -59,18 +60,27 @@ double level(const std::vector<int16_t> &sound, int hz, double from, double to) 
     return end > begin ? 2 * std::hypot(real, imaginary) / double(end - begin) : 0.;
 }
 
-std::vector<int16_t> soundOf(const QString &path) {
+// One channel of a file: 0 is the left, 1 the right.
+std::vector<int16_t> soundOf(const QString &path, int channel) {
     SF_INFO info{};
     SNDFILE *file = sf_open(path.toUtf8().constData(), SFM_READ, &info);
     if (!file)
         return {};
     // Opus files play at 48 kHz, whatever went in.
-    std::vector<int16_t> all(size_t(info.frames)), sound;
-    all.resize(size_t(sf_read_short(file, all.data(), info.frames)));
+    const auto channels = size_t(info.channels);
+    std::vector<int16_t> all(size_t(info.frames) * channels), sound;
+    all.resize(size_t(sf_readf_short(file, all.data(), info.frames)) * channels);
     sf_close(file);
-    for (size_t i = 0; i < all.size(); i += size_t(info.samplerate / 16000))
+    for (size_t i = size_t(channel); i < all.size(); i += size_t(info.samplerate / 16000) * channels)
         sound.push_back(all[i]);
     return sound;
+}
+
+QByteArray pactl(const QStringList &arguments) {
+    QProcess process;
+    process.start("pactl", arguments);
+    process.waitForFinished(3000);
+    return process.readAllStandardOutput().trimmed();
 }
 } // namespace
 
@@ -85,10 +95,12 @@ class RecordingTests : public QObject {
     qint64 m_heard = 0;
     bool m_ended = false;
 
-    void writeTone(const QString &path, int seconds) {
-        std::vector<int16_t> samples(size_t(seconds * 16000));
+    // Each side has a tone of its own.
+    void writeTone(const QString &path, int seconds, bool bothSides = true) {
+        std::vector<Recording::Frame> samples(size_t(seconds * 16000));
         for (size_t i = 0; i < samples.size(); ++i)
-            samples[i] = int16_t(8000 * std::sin(2 * M_PI * double(i) * Far / 16000));
+            samples[i] = {int16_t(8000 * std::sin(2 * M_PI * double(i) * Far / 16000)),
+                          int16_t(bothSides ? 8000 * std::sin(2 * M_PI * double(i) * Near / 16000) : 0.)};
         Recording::Writer writer;
         QVERIFY(writer.open(path.toStdString()) && writer.write(samples) && writer.close());
     }
@@ -153,12 +165,14 @@ private slots:
         talk(3500);
         const QByteArray said = end(recorder);
         QVERIFY2(said.startsWith("recording\nsaved 3."), said.constData());
-        const auto sound = soundOf(file("both.opus"));
-        qInfo("%.2f s, far %.0f, near %.0f, music %.0f, %lld bytes", sound.size() / 16000., level(sound, Far, 1, 3),
-              level(sound, Near, 1, 3), level(sound, Music, 1, 3), QFile(file("both.opus")).size());
-        QVERIFY(level(sound, Far, 1, 3) > 2000);
-        QVERIFY(level(sound, Near, 1, 3) > 2000);
-        QVERIFY(level(sound, Music, 1, 3) < 60);
+        // The other side is on the left and the user on the right.
+        const auto left = soundOf(file("both.opus"), 0), right = soundOf(file("both.opus"), 1);
+        qInfo("%.2f s, left: far %.0f, near %.0f, music %.0f; right: far %.0f, near %.0f, music %.0f; %lld bytes", left.size() / 16000.,
+              level(left, Far, 1, 3), level(left, Near, 1, 3), level(left, Music, 1, 3), level(right, Far, 1, 3),
+              level(right, Near, 1, 3), level(right, Music, 1, 3), QFile(file("both.opus")).size());
+        QVERIFY(level(left, Far, 1, 3) > 2000 && level(right, Far, 1, 3) < 60);
+        QVERIFY(level(right, Near, 1, 3) > 2000 && level(left, Near, 1, 3) < 60);
+        QVERIFY(level(left, Music, 1, 3) < 60 && level(right, Music, 1, 3) < 60);
         QCOMPARE(QFile::permissions(file("both.opus")) & 0x0077, QFile::Permissions());
     }
 
@@ -174,12 +188,12 @@ private slots:
         talk(2500);
         const QByteArray said = end(recorder);
         QVERIFY2(said.contains("saved"), said.constData());
-        const auto sound = soundOf(file("muted.opus"));
-        qInfo("near before %.0f, after %.0f, far after %.0f", level(sound, Near, .8, 1.6), level(sound, Near, 2.2, 4),
-              level(sound, Far, 3, 4));
-        QVERIFY(level(sound, Near, .8, 1.6) > 2000);
-        QVERIFY(level(sound, Near, 2.2, 4) < 60);
-        QVERIFY(level(sound, Far, 3, 4) > 2000);
+        const auto far = soundOf(file("muted.opus"), 0), near = soundOf(file("muted.opus"), 1);
+        qInfo("near before %.0f, after %.0f, far after %.0f", level(near, Near, .8, 1.6), level(near, Near, 2.2, 4),
+              level(far, Far, 3, 4));
+        QVERIFY(level(near, Near, .8, 1.6) > 2000);
+        QVERIFY(level(near, Near, 2.2, 4) < 60);
+        QVERIFY(level(far, Far, 3, 4) > 2000);
     }
 
     void aCallThatMovesToAnotherNetworkGoesOn() {
@@ -192,12 +206,12 @@ private slots:
         talk(2200);
         const QByteArray said = end(recorder);
         QVERIFY2(said.contains("saved 4."), said.constData());
-        const auto sound = soundOf(file("moved.opus"));
-        qInfo("far %.0f, gap %.0f, far %.0f", level(sound, Far, .7, 1.3), level(sound, Far, 1.8, 2.2), level(sound, Far, 3.2, 4.2));
-        QVERIFY(level(sound, Far, .7, 1.3) > 2000);
-        QVERIFY(level(sound, Far, 1.8, 2.2) < 60);
-        QVERIFY(level(sound, Far, 3.2, 4.2) > 2000);
-        QVERIFY(level(sound, Near, 3.2, 4.2) > 2000);
+        const auto far = soundOf(file("moved.opus"), 0), near = soundOf(file("moved.opus"), 1);
+        qInfo("far %.0f, gap %.0f, far %.0f", level(far, Far, .7, 1.3), level(far, Far, 1.8, 2.2), level(far, Far, 3.2, 4.2));
+        QVERIFY(level(far, Far, .7, 1.3) > 2000);
+        QVERIFY(level(far, Far, 1.8, 2.2) < 60);
+        QVERIFY(level(far, Far, 3.2, 4.2) > 2000);
+        QVERIFY(level(near, Near, 3.2, 4.2) > 2000);
     }
 
     void withoutACallThereIsNoFile() {
@@ -221,7 +235,7 @@ private slots:
         const double seconds = Recording::lengthOf(file("held.opus").toStdString());
         qInfo("%.2f s", seconds);
         QVERIFY2(seconds > 2.7 && seconds < 3.4, said.constData());
-        QVERIFY(level(soundOf(file("held.opus")), Far, 2.2, 2.9) > 2000);
+        QVERIFY(level(soundOf(file("held.opus"), 0), Far, 2.2, 2.9) > 2000);
     }
 
     // PHONE_TEST_LONG is its length in seconds.
@@ -243,10 +257,10 @@ private slots:
         const QByteArray said = end(recorder);
         QVERIFY2(said.startsWith("recording\nsaved "), said.constData());
         const double length = Recording::lengthOf(file("long.opus").toStdString());
-        const auto sound = soundOf(file("long.opus"));
+        const auto far = soundOf(file("long.opus"), 0), near = soundOf(file("long.opus"), 1);
         qInfo("%.2f s of %.2f s, %.1f MB an hour, %.1f%% of a core, %d MB of memory, near the end far %.0f, near %.0f", length, lasted,
               QFile(file("long.opus")).size() / length * 3600 / 1e6, busy / lasted * 100, pages * 4 / 1024,
-              level(sound, Far, length - 3, length - 2), level(sound, Near, length - 3, length - 2));
+              level(far, Far, length - 3, length - 2), level(near, Near, length - 3, length - 2));
         QVERIFY(std::abs(length - lasted) < .5);
     }
 
@@ -264,7 +278,7 @@ private slots:
     void playsFasterAtTheSamePitch() {
         m_call.reset();
         const QString path = file("tone.opus");
-        writeTone(path, 6);
+        writeTone(path, 6, false);
         QProcess listener;
         listener.start("parec", {"-d", "alsa_output.platform-sound.HiFi__Speaker__sink.monitor", "--channels=1",
                                  "--rate=16000", "--format=s16le", "--latency-msec=40", "--raw"});
@@ -296,6 +310,54 @@ private slots:
         QVERIFY(level(heard, Far, .5, 1) > 2000);
         QVERIFY(level(heard, Far, end - 1.6, end - .6) > 2000);
         QVERIFY(level(heard, 2 * Far, end - 1.6, end - .6) < 200);
+    }
+
+    // On a phone the left channel can be the speaker and the right one the earpiece.
+    void headphonesGetASideForEachEar() {
+        m_call.reset();
+        const QString path = file("sides.opus");
+        writeTone(path, 5);
+        const QByteArray speaker = "alsa_output.platform-sound.HiFi__Speaker__sink", module = pactl({"load-module", "module-null-sink",
+            "sink_name=headphones", "rate=48000", "channels=2", "sink_properties=device.form_factor=headphone"});
+        QVERIFY(!module.isEmpty());
+        const auto unload = qScopeGuard([&] {
+            pactl({"set-default-sink", speaker});
+            pactl({"unload-module", module});
+        });
+        pactl({"set-default-sink", speaker});
+        QProcess listeners[2];
+        for (int i : {0, 1}) {
+            listeners[i].start("parec", {"-d", QString(i ? "headphones" : speaker) + ".monitor", "--channels=2", "--rate=16000",
+                                         "--format=s16le", "--latency-msec=40", "--raw"});
+            QVERIFY(listeners[i].waitForStarted(2000));
+        }
+        QProcess player;
+        player.start(PHONE_RECORDING, {"play", path});
+        QVERIFY(player.waitForStarted(2000));
+        QTest::qWait(1700);
+        // Headphones connected while it plays.
+        pactl({"set-default-sink", "headphones"});
+        QTest::qWait(1700);
+        std::vector<int16_t> heard[2][2];
+        for (int i : {0, 1}) {
+            listeners[i].kill();
+            listeners[i].waitForFinished(1000);
+            const QByteArray raw = listeners[i].readAllStandardOutput();
+            const auto *samples = reinterpret_cast<const int16_t *>(raw.constData());
+            for (qsizetype at = 0; at < raw.size() / 2; ++at)
+                heard[i][at % 2].push_back(samples[at]);
+        }
+        player.kill();
+        player.waitForFinished(1000);
+        const double end = heard[1][0].size() / 16000.;
+        for (int side : {0, 1})
+            qInfo("%s: speaker %.0f and %.0f, headphones %.0f and %.0f", side ? "right" : "left", level(heard[0][side], Far, .7, 1.4),
+                  level(heard[0][side], Near, .7, 1.4), level(heard[1][side], Far, end - .8, end - .1), level(heard[1][side], Near, end - .8, end - .1));
+        for (int side : {0, 1}) {
+            QVERIFY(level(heard[0][side], Far, .7, 1.4) > 2000 && level(heard[0][side], Near, .7, 1.4) > 2000);
+            QVERIFY(level(heard[1][side], side ? Near : Far, end - .8, end - .1) > 2000);
+            QVERIFY(level(heard[1][side], side ? Far : Near, end - .8, end - .1) < 60);
+        }
     }
 
     void playerSeeksPausesAndPlaysAgain() {
@@ -381,11 +443,12 @@ private slots:
         QTRY_COMPARE(count(), 1);
         const QDir directory(qEnvironmentVariable("XDG_DATA_HOME") + "/phone/recordings");
         QCOMPARE(directory.entryList(QDir::Files).size(), 1);
-        const auto sound = soundOf(directory.filePath(directory.entryList(QDir::Files)[0]));
-        const double seconds = sound.size() / 16000.;
-        qInfo("%.1f s, far %.0f, near %.0f", seconds, level(sound, Far, .5, 1.5), level(sound, Near, .5, 1.5));
+        const QString path = directory.filePath(directory.entryList(QDir::Files)[0]);
+        const auto far = soundOf(path, 0), near = soundOf(path, 1);
+        const double seconds = far.size() / 16000.;
+        qInfo("%.1f s, far %.0f, near %.0f", seconds, level(far, Far, .5, 1.5), level(near, Near, .5, 1.5));
         QVERIFY(seconds > 2 && seconds < 3.2);
-        QVERIFY(level(sound, Far, .5, 1.5) > 2000 && level(sound, Near, .5, 1.5) > 2000);
+        QVERIFY(level(far, Far, .5, 1.5) > 2000 && level(near, Near, .5, 1.5) > 2000);
 
         // An agent that dies leaves a recording that the next one completes.
         say("active");
