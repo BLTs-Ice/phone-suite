@@ -1,5 +1,6 @@
 """Simulate the local status file and control socket inside the test namespace."""
 import json
+import os
 from pathlib import Path
 import socket
 
@@ -103,6 +104,9 @@ def main():
                          "calls": True, "sms": True, "data": True,
                          "sim_pin": True, "sim_contacts": True},
     }
+    external = os.environ.get("SUITE_TEST_EXTERNAL") == "1"
+    if external:
+        status["capabilities"]["sim_contacts"] = False
     publish(status)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
         server.bind(str(BASE / "control.sock"))
@@ -116,7 +120,8 @@ def main():
                      {"event": "ready"}]
             subscriber.sendall(b"ok\n" + b"".join(json.dumps(event).encode() + b"\n" for event in first))
             (BASE / "subscribed").touch()
-            phonebook(server)
+            if not external:
+                phonebook(server)
             calls_and_messages(server, subscriber, status)
             for expected in (b"data on", b"data off", b"max 3g", b"max 4g", b"ims volte on", b"ims wifi on"):
                 stream, _ = server.accept()

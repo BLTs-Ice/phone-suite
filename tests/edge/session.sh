@@ -34,15 +34,48 @@ render() {
   test -s "/tmp/$2.png"
 }
 
+agent_call() {
+  local method="$1"
+  shift
+  dbus-send --session --print-reply --reply-timeout=4000 --dest=org.omarchy.Phone \
+    /org/omarchy/Phone "org.omarchy.Phone.$method" "$@"
+}
+
 for app in contacts messages phone; do render "$app" "$app"; done
 echo "All three apps opened in a clean profile"
+if [[ ${SUITE_TEST_EXTERNAL:-} == 1 ]]; then
+  # The session is already running when the provider is installed or enabled.
+  /usr/bin/phone agent &
+  agent=$!
+  for ((i=0; i<60; ++i)); do
+    if agent_call RadioState >/dev/null 2>&1; then break; fi
+    sleep 0.05
+  done
+  agent_call RadioState >/dev/null
+  test ! -e /run/cellular
+  if agent_call Dial string:+12025550165 >/dev/null 2>&1 ||
+     agent_call SendSms string:+12025550165 string:offline >/dev/null 2>&1; then
+    echo "The offline agent accepted an outgoing request" >&2
+    exit 1
+  fi
+fi
 python3 -I -B /probe/cases/provider.py &
 provider=$!
 wait_for_file /run/cellular/control.sock
-/usr/bin/phone agent &
-agent=$!
+if [[ ${SUITE_TEST_EXTERNAL:-} != 1 ]]; then
+  /usr/bin/phone agent &
+  agent=$!
+fi
 wait_for_file /run/cellular/subscribed
-cellular sim contacts list | python3 -I -B -c '
+if [[ ${SUITE_TEST_EXTERNAL:-} == 1 ]]; then
+  test ! -e /usr/lib/cellular/cellulard
+  test ! -e /usr/lib/cellular/devices
+  test ! -e /usr/lib/systemd/system/cellular.service
+  cmp /usr/bin/cellular /probe/cases/external-client
+  cellular status | jq -e '.hardware == true and .capabilities.sim_contacts == false' >/dev/null
+  echo "Running agent discovered the external service without Intel software or a restart"
+else
+  cellular sim contacts list | python3 -I -B -c '
 import json, sys
 line = sys.stdin.read()
 assert line.startswith("ok ")
@@ -51,6 +84,7 @@ assert data["used"] == 2 and data["free"] == 15 and data["scanned"] == data["tot
 assert [row["name"] for row in data["contacts"]] == ["Işık", "Öykü"]
 assert data["contacts"][1]["emails"] == ["demo1@example.org"]
 print("SIM phonebook pagination through the Rust client OK")'
+fi
 for app in phone messages; do
   render "$app" "$app-ready"
   if cmp -s "/tmp/$app-ready.png" "/tmp/$app.png"; then
@@ -75,12 +109,6 @@ done
 
 # The server above owns the only control socket in this private /run.
 test -f /run/cellular/subscribed && test -S /run/cellular/control.sock
-agent_call() {
-  local method="$1"
-  shift
-  dbus-send --session --print-reply --reply-timeout=4000 --dest=org.omarchy.Phone \
-    /org/omarchy/Phone "org.omarchy.Phone.$method" "$@"
-}
 agent_call Dial string:+12025550165 >/dev/null
 for ((i=0; i<60; ++i)); do
   if agent_call RadioState | grep -Fq '"bearer":"volte"'; then break; fi

@@ -40,7 +40,7 @@ jobs:
                 tests/check-{edge,setup,installer,upgrade,update} tests/edge/{session.sh,test-service}; do
               bash -n "$script"
             done
-            python3 -m py_compile tests/edge/{provider,check-radio}.py
+            python3 -m py_compile tests/edge/{provider,check-radio}.py tests/edge/external-client
             python3 tests/check_recipes.py
             ./suite panel fixture
             ./suite package fixture -j 2

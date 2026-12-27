@@ -92,10 +92,16 @@ with tarfile.open(sys.argv[1]) as archive:
             assert path.name in {*dbus.values(), "phone-voice", "phone-recording"}, name
             assert entry.mode & 0o111 and data.startswith(b"\x7fELF"), name
         if name.endswith("/Devices.js"):
-            assert b"apple,d211" in data and b"apple,n71" in data
-            d211 = data.split(b'"apple,d211": {', 1)[1].split(b"}", 1)[0]
-            assert b'"/run/cellular/status.json"' in d211 and b'"/usr/bin/cellular"' in d211
-            assert b'"/run/cellular/control.sock"' in d211
+            boards = json.loads(data.split(b"var boards = ", 1)[1].split(b"\n\n", 1)[0])
+            external = json.loads(data.split(b"var external = ", 1)[1].split(b"\n\n", 1)[0])
+            assert external == json.loads((source / "mobile-data/providers/external.json").read_bytes())
+            assert b"return external" in data and "sim_socket" not in external
+            for board in ("apple,n61", "apple,n71", "apple,unlisted"):
+                assert boards.get(board, external) == external
+            for profile in (external, boards["apple,d211"]):
+                assert profile["status"] == "/run/cellular/status.json"
+                assert profile["command"] == "/usr/bin/cellular"
+            assert boards["apple,d211"]["sim_socket"] == "/run/cellular/control.sock"
     assert not required - paths, required - paths
     layouts = {shared[key] for key in layout_paths}
     assert len(layouts) == 1

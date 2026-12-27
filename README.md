@@ -188,12 +188,12 @@ Follow the [modem setup guide](components/phone/docs/modems.md) before starting 
 
 ## Test an Edge image offline
 
-On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst` into a fresh directory. Use an image with the three apps, the panel and the Intel client. Pass the directory containing the extracted `usr/` and `etc/` to the test.
+On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst` into a fresh directory. Use an image with the three apps and the panel. Pass the directory containing the extracted `usr/` and `etc/` to the test. The default test uses the packaged Intel client and checks SIM contact pagination. The `--external` test hides the Intel service and profiles and substitutes an independent client without SIM contact support.
 
 ```sh
 tests/check-edge ../unpacked-root
-tests/check-edge ../unpacked-root n61
-tests/check-edge ../unpacked-root unlisted
+tests/check-edge ../unpacked-root n61 --external
+tests/check-edge ../unpacked-root unlisted --external
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
 tests/check-installer ../unpacked-root out/device-0.1.14/phone-suite-0.1.14-1-aarch64.pkg.tar.zst
@@ -205,7 +205,7 @@ tests/check-update ../unpacked-root out/device-0.1.14/phone-suite-0.1.14-1-aarch
 
 The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It exercises the Mobile Data popup, Control Center, lock screen indicator, paginated SIM contact reads, a simulated SIM swap and a masked unlock. A local test socket checks command order and rejects duplicate requests. The setup test uses the image's plugin registry with an in-memory bar layout and substitutes for sudo and systemctl. It checks two provider formats, locked cards, active calls and repeated setup. The installer test simulates downloads and privileged commands. It rejects truncated or corrupt archives and older versions.
 
-The optional second argument sets the simulated board. The test dials and ends a synthetic call, stores an outgoing and an incoming SMS, and switches data, network limits, VoLTE and Wi-Fi Calling against a private socket. It has no access to host devices or network interfaces. A hardware test is still needed for SIM registration, network traffic, calls, SMS and audio.
+The optional second argument sets the simulated board. In external mode the agent starts first and rejects calls and messages while offline. The same process then discovers the provider. The test dials and ends a synthetic call, stores an outgoing and an incoming SMS, and switches data, network limits, VoLTE and Wi-Fi Calling against a private socket. It has no access to host devices or network interfaces. A hardware test is still needed for SIM registration, network traffic, calls, SMS and audio.
 
 ## Licenses
 

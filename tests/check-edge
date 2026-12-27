@@ -1,7 +1,10 @@
 #!/bin/bash
 # Test an unpacked, locally built aarch64 root without exposing any host session.
 set -euo pipefail
-[[ $# == 1 || $# == 2 ]] || { echo "Usage: tests/check-edge UNPACKED_ROOT [BOARD]" >&2; exit 2; }
+[[ $# == 1 || $# == 2 || ( $# == 3 && $3 == --external ) ]] || {
+  echo "Usage: tests/check-edge UNPACKED_ROOT [BOARD [--external]]" >&2
+  exit 2
+}
 board=${2:-d211}
 [[ $board =~ ^[a-z0-9-]+$ ]] || exit 2
 root=$(realpath -e -- "$1")
@@ -12,7 +15,18 @@ for dir in usr etc; do
     exit 1
   }
 done
-test -x "$root/usr/bin/cellular"
+if [[ ${3:-} == --external ]]; then
+  # A disposable upper layer also works on images with no cellular package.
+  # Hide the vendor's daemon, device profiles and unit, and use a different
+  # client. No real services run inside this namespace.
+  programs=(--overlay-src "$root/usr" --tmp-overlay /usr
+            --tmpfs /usr/lib/cellular --tmpfs /usr/lib/systemd/system
+            --ro-bind "$suite/tests/edge/external-client" /usr/bin/cellular
+            --setenv SUITE_TEST_EXTERNAL 1)
+else
+  test -x "$root/usr/bin/cellular"
+  programs=(--ro-bind "$root/usr" /usr)
+fi
 test -f "$root/usr/share/omarchy/shell/plugins/panels/cellular/Status.qml"
 imports=()
 if [[ -L $root/var/lib/phone-suite-shell ]]; then
@@ -22,7 +36,7 @@ fi
 # The only writable paths are in the private mount namespace. Never use
 # the system bus, compositor, network interfaces or a user's files.
 timeout -k 5 100 bwrap --unshare-all --new-session --die-with-parent --clearenv \
-  --ro-bind "$root/usr" /usr --ro-bind "$root/etc" /etc \
+  "${programs[@]}" --ro-bind "$root/etc" /etc \
   "${imports[@]}" \
   --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib \
   --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --dir /home/tablet \

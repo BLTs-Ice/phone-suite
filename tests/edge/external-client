@@ -1,0 +1,24 @@
+#!/usr/bin/python3 -I
+"""A minimal alternative provider's client, for tests/check-edge only."""
+from pathlib import Path
+import socket
+import sys
+
+if not Path("/probe/isolated").is_file() or Path("/run/systemd").exists():
+    sys.exit("Run through tests/check-edge")
+
+base = Path("/run/cellular")
+if sys.argv[1:] == ["status"]:
+    print((base / "status.json").read_text())
+    sys.exit(0)
+
+command = " ".join(sys.argv[1:])
+if command not in ("data on", "data off", "max 3g", "max 4g", "ims volte on", "ims wifi on"):
+    sys.exit("Unexpected panel command")
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+    client.settimeout(4)
+    client.connect(str(base / "control.sock"))
+    client.sendall((command + "\n").encode())
+    with client.makefile("rb") as reply:
+        if reply.readline(32) != b"ok\n":
+            sys.exit("Missing acknowledgement")
