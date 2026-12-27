@@ -1,10 +1,10 @@
 {
-  "en": ["Bold letters are whole again on the iPhone 8 Plus", "The update page says it when it only could not look"],
-  "de": ["Fette Buchstaben sind auf dem iPhone 8 Plus wieder vollständig", "Die Update-Seite sagt, wenn nur die Suche nicht möglich war"],
-  "es-MX": ["Las letras en negrita se ven completas en el iPhone 8 Plus", "La página de actualización avisa si solo falló la búsqueda"],
-  "fr": ["Les lettres en gras sont de nouveau entières sur l'iPhone 8 Plus", "La page de mise à jour précise si seule la recherche a échoué"],
-  "it": ["Le lettere in grassetto sono di nuovo intere su iPhone 8 Plus", "La pagina di aggiornamento dice se è fallita solo la ricerca"],
-  "pt": ["As letras a negrito estão de novo inteiras no iPhone 8 Plus", "A página de atualização diz quando só a procura falhou"],
-  "ru": ["Жирные буквы на iPhone 8 Plus снова целые", "Страница обновления сообщает, если не удалась только проверка"],
-  "tr": ["Kalın harfler iPhone 8 Plus'ta artık kesik görünmüyor", "Güncelleme ekranı yalnızca denetim başarısızsa bunu söylüyor"]
+  "en": ["Setup now lets the cellular service power up the modem on Intel iPhone 7 and 7 Plus models.", "On these phones, Mobile Data opens SIM settings when the SIM is locked.", "These changes require cellular-intel with XMM7360 support."],
+  "de": ["Auf dem iPhone 7 und 7 Plus mit Intel-Modem kann der Mobilfunkdienst das Modem bei der Einrichtung einschalten.", "Ist die SIM-Karte gesperrt, lässt sich die SIM-Sicherheit auf diesen Geräten über „Mobile Daten“ öffnen.", "Dafür wird cellular-intel mit XMM7360-Unterstützung benötigt."],
+  "es-MX": ["En los iPhone 7 y 7 Plus con módem Intel, el servicio celular puede encender el módem durante la configuración.", "En estos modelos, Datos móviles abre los ajustes de la SIM cuando está bloqueada.", "Estos cambios requieren cellular-intel con soporte para XMM7360."],
+  "fr": ["Sur les iPhone 7 et 7 Plus avec modem Intel, le service cellulaire peut allumer le modem pendant la configuration.", "Sur ces modèles, Données mobiles ouvre les réglages de la carte SIM si elle est verrouillée.", "Ces changements nécessitent une version de cellular-intel compatible avec le XMM7360."],
+  "it": ["Su iPhone 7 e 7 Plus con modem Intel, il servizio cellulare può accendere il modem durante la configurazione.", "Su questi modelli, Dati mobili apre le impostazioni della SIM quando la scheda è bloccata.", "Queste modifiche richiedono una versione di cellular-intel compatibile con XMM7360."],
+  "pt": ["No iPhone 7 e 7 Plus com modem Intel, o serviço móvel pode ligar o modem durante a configuração.", "Nestes modelos, a opção Dados móveis abre as definições do SIM quando o cartão está bloqueado.", "Estas alterações requerem uma versão do cellular-intel compatível com o XMM7360."],
+  "ru": ["На iPhone 7 и 7 Plus с модемом Intel служба сотовой связи теперь может включить модем при настройке.", "Если SIM-карта заблокирована, на этих моделях из панели мобильных данных можно открыть настройки SIM-карты.", "Для этих изменений нужен пакет cellular-intel с поддержкой XMM7360."],
+  "tr": ["Intel modemli iPhone 7 ve 7 Plus’ta hücresel servis artık kurulum sırasında kapalı modemi açabiliyor.", "Bu modellerde SIM kilitliyse Mobil Veri panelinden SIM ayarlarına geçebilirsiniz.", "Bu iki özellik için XMM7360 destekli cellular-intel paketi gerekiyor."]
 }
