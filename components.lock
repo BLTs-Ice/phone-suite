@@ -1,5 +1,5 @@
 {
-  "version": "0.1.10",
+  "version": "0.1.10.3",
   "components": {
     "contacts": {
       "repository": "https://github.com/BLTs-Ice/contacts",
@@ -24,11 +24,11 @@
   },
   "omarchy_a": {
     "repository": "https://github.com/OrchardLinux/omarchy-a",
-    "commit": "ac4d5bb8f896f656b20adf717e618c85e07993db",
+    "commit": "fd0d458d9308a3d75ebc3678f2f0b7887ce68611",
     "files": {
       "config/omarchy/shell.json": "7749a342a88b36d9d69d31c4584ace1eaccc73f54c7dc1a179969c65dbab896f",
       "shell/plugins/status/StatusCluster.qml": "de4d720208fa79a5651848d6599a17103382c604e31e4488165a14cf8d66e1ce",
-      "shell/controlcenter/ControlCenter.qml": "1a08a49df939dcf438626f075f880466494ac5cfb7d3ddeedb55decd543cb4d1",
+      "shell/controlcenter/ControlCenter.qml": "a12dc352ee1f96941fe26929e82320d79307c430fa4f7b1a9429f0048de409e2",
       "shell/controlcenter/ControlCenterModules.qml": "2bfaee1b6dc41551cf23c55d6fb48c6b487f52a19d733cedc0027afd31eca905"
     }
   }

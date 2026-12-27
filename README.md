@@ -30,6 +30,16 @@ Setup finds the modem and its files for providers from [d7d9fb9](https://github.
 
 Version 0.1.8 was tested on an iPhone 8 Plus with Omarchy A Edge `ac4d5bb` and the [Intel provider at 8873ba6](https://github.com/BLTs-Ice/cellular/tree/8873ba67f05cde1b6c10b25eda4718de273d76e4): a 2G call, ringtones and settings. SMS, calls over VoLTE and Wi-Fi and the Mobile Data panel were tested with `a7f40b9`, the version before it. The sources follow the provider's [app interface](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#writing-a-phone-app). Providers from [8989e14](https://github.com/BLTs-Ice/cellular/tree/8989e14bace1788db8744005a2ebe4390fc13520) on work too, tested against a simulated modem only. The Control Center tile needs a desktop whose files this version knows. SIM controls and contact import depend on provider support. Local contacts work offline.
 
+### Test version with call recording
+
+**0.1.10.3 is a test version.** It adds call recording to Phone and was not tried in a real call when it was published. It is made for Omarchy A Edge `fd0d458` of 27 December 2026. On another version the Mobile Data tile in Control Center can be missing. This command installs it or updates 0.1.10 to it.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/v0.1.10.3/install.sh | bash
+```
+
+[How recording works](components/phone/README.md#recording). **In many places, recording a call without the consent of the other side is a crime.**
+
 ### Update
 
 Run the same command again. The installer looks for an older version first and updates it, or installs Phone Suite if there is none. **Contacts, messages, call history, your own ringtones and settings are kept.** They are in your home directory, in `~/.local/share/contacts`, `~/.local/share/phone` and `~/.config/phone`, and neither the installer nor the package writes there.
@@ -98,15 +108,15 @@ Use a native Linux system with Python 3.11+, Git, CMake, a C++17 compiler, Make,
 ```sh
 ./suite verify
 git clone https://github.com/OrchardLinux/omarchy-a.git ../omarchy-a
-git -C ../omarchy-a checkout --detach ac4d5bb8f896f656b20adf717e618c85e07993db
+git -C ../omarchy-a checkout --detach fd0d458d9308a3d75ebc3678f2f0b7887ce68611
 ```
 
 Build the native package on an aarch64 Arch Linux host with `base-devel`. Run makepkg as an ordinary user.
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.1.10 && makepkg)
-python3 tests/check_device.py out/device-0.1.10/phone-suite-0.1.10-1-aarch64.pkg.tar.zst
+(cd out/device-0.1.10.3 && makepkg)
+python3 tests/check_device.py out/device-0.1.10.3/phone-suite-0.1.10.3-1-aarch64.pkg.tar.zst
 ```
 
 ### Optional image overlays for builders
@@ -114,7 +124,7 @@ python3 tests/check_device.py out/device-0.1.10/phone-suite-0.1.10-1-aarch64.pkg
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.10-$(uname -m).tar.gz out/mobile-data-0.1.10-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.10.3-$(uname -m).tar.gz out/mobile-data-0.1.10.3-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -168,8 +178,8 @@ On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst
 tests/check-edge ../unpacked-root
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
-tests/check-installer ../unpacked-root out/device-0.1.10/phone-suite-0.1.10-1-aarch64.pkg.tar.zst
-tests/check-upgrade ../unpacked-root out/device-0.1.10/phone-suite-0.1.10-1-aarch64.pkg.tar.zst ../phone-suite-0.1.9-1-aarch64.pkg.tar.zst
+tests/check-installer ../unpacked-root out/device-0.1.10.3/phone-suite-0.1.10.3-1-aarch64.pkg.tar.zst
+tests/check-upgrade ../unpacked-root out/device-0.1.10.3/phone-suite-0.1.10.3-1-aarch64.pkg.tar.zst ../phone-suite-0.1.10-1-aarch64.pkg.tar.zst
 ```
 
 The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It exercises the Mobile Data popup, Control Center, lock screen indicator, paginated SIM contact reads, a simulated SIM swap and a masked unlock. A local test socket checks command order and rejects duplicate requests. The setup test uses the image's plugin registry with an in-memory bar layout and substitutes for sudo and systemctl. It checks two provider formats, locked cards, active calls and repeated setup. The installer test simulates downloads and privileged commands. It rejects truncated or corrupt archives and older versions.

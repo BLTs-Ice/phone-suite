@@ -18,7 +18,13 @@ disable() {
 
 compatible() (
   cd /usr/share/omarchy || return 1
-  sha256sum --quiet --strict -c "$lib/stock.sha256" >/dev/null 2>&1 || return 1
+  # Omarchy A's build can add QtQuick's version to the import lines. The rest
+  # of each file has to be the one this version knows.
+  local sum file
+  while read -r sum file; do
+    [[ $(sed -E 's/^(import QtQuick) [0-9.]+( as .*)?$/\1\2/' -- "$file" 2>/dev/null | sha256sum) == "$sum  -" ]] ||
+      return 1
+  done <"$lib/stock.sha256" || return 1
   # An explicit qmldir must keep every public type in each directory.
   local files=(shell/controlcenter/*.qml shell/plugins/status/*.qml)
   [[ ${#files[@]} == 7 && -f shell/plugins/status/RotationLock.qml &&
