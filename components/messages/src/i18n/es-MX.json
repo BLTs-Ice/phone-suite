@@ -3,6 +3,8 @@
   "Enter the PUK in Phone settings": "Ingresa el PUK en la configuración de Teléfono",
   "No SIM card": "Sin tarjeta SIM",
   "SIM blocked. Contact your carrier.": "SIM bloqueada. Contacta a tu operador.",
+  "This service does not support calls": "Este servicio no admite llamadas",
+  "This service does not support SMS": "Este servicio no admite SMS",
   "SIM is not ready": "La SIM no está lista",
   "%Ln SMS": {
     "one": "%Ln SMS",

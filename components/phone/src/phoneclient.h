@@ -14,7 +14,7 @@ class PhoneClient : public QObject {
 public:
     using Done = std::function<void(bool ok, const QString &error)>;
     using QObject::QObject;
-    RadioStatus radio;
+    RadioStatus radio{RadioStatus::Calls};
     enum class Control { Mute, Speaker };
     struct Voice {
         int id = -1;

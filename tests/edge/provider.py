@@ -39,6 +39,37 @@ def phonebook(server):
             respond(stream, {"total": 17, "contacts": [row], **counts})
 
 
+def calls_and_messages(server, subscriber, status):
+    # The real session agent talks only to this synthetic provider.
+    def command(expected, result=None):
+        stream, _ = server.accept()
+        with stream:
+            assert request(stream) == b"json " + expected, expected
+            stream.sendall(json.dumps({"ok": True, "result": result}).encode() + b"\n")
+
+    def event(kind, **values):
+        subscriber.sendall(json.dumps({"event": kind, **values}).encode() + b"\n")
+
+    number = "+12025550165"
+    command(b"dial +12025550165")
+    status.update(call="active", call_id=17, ims_call="volte")
+    publish(status)
+    event("call", number=number, direction="outgoing", id=17, state="active", bearer="volte")
+    command(b"hang-up 17")
+    status.update(call="idle", call_id=None, ims_call="")
+    publish(status)
+    event("call", number=number, direction="outgoing", id=17, state="ended")
+    command(b"sms-send +12025550165 aGVsbG8=", {"reference": [7]})
+    event("sms", record="42.json")
+    command(b"sms-read 42.json", {
+        "kind": "sms", "time": 1796979545,
+        "sms": {"sender": number, "text": "received", "alphabet": "gsm7", "part": None,
+                "time": "2026-12-11T10:00:00+03:00"},
+    })
+    command(b"sms-ack 42.json")
+    (BASE / "messages-checked").touch()
+
+
 def swap_and_unlock(server, subscriber, status):
     # All codes, tokens, and contacts in this isolated namespace are fixtures.
     subscriber.sendall(b'{"event":"sim","kind":"edge-out"}\n'
@@ -67,7 +98,9 @@ def main():
         "hardware": True, "modem": True, "modem_state": "ready", "registered": True, "call": "idle",
         "data": False, "data_wanted": False, "max": "4g", "rat": "4G", "bars": 3,
         "sim_lock": "ready", "sim_pin_enabled": True,
-        "capabilities": {"networks": ["2g", "3g", "4g"], "volte": False, "wifi_calling": False,
+        "ims_supported": True, "ims_volte": False, "ims_wifi": False,
+        "capabilities": {"networks": ["2g", "3g", "4g"], "volte": True, "wifi_calling": True,
+                         "calls": True, "sms": True, "data": True,
                          "sim_pin": True, "sim_contacts": True},
     }
     publish(status)
@@ -84,13 +117,16 @@ def main():
             subscriber.sendall(b"ok\n" + b"".join(json.dumps(event).encode() + b"\n" for event in first))
             (BASE / "subscribed").touch()
             phonebook(server)
-            for expected in (b"data on", b"data off", b"max 3g", b"max 4g"):
+            calls_and_messages(server, subscriber, status)
+            for expected in (b"data on", b"data off", b"max 3g", b"max 4g", b"ims volte on", b"ims wifi on"):
                 stream, _ = server.accept()
                 with stream:
                     actual = request(stream)
                     assert actual == expected, expected
                     if actual.startswith(b"data"):
                         status["data"] = status["data_wanted"] = actual.endswith(b"on")
+                    elif actual.startswith(b"ims"):
+                        status["ims_" + actual.split()[1].decode()] = True
                     else:
                         status["max"] = actual.split()[1].decode()
                     publish(status)

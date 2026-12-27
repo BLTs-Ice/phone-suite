@@ -189,6 +189,8 @@ private slots:
     void recordsAreReadOverTheSocket();
     void quickSwapAsksForTheCard();
     void statusEventsCarryModemAndBearer();
+    void providerCanLimitCallsAndMessagesSeparately();
+    void disabledSmsStopsQueuedMessages();
     void bearerOutlastsASecondCall();
     void errorsAreExplained();
     void messageWithoutAnAnswerIsNotRepeated();
@@ -896,6 +898,56 @@ void AgentTests::quickSwapAsksForTheCard() {
     r->service->results["sim"] = QJsonObject{{"state", "ready"}};
     QTRY_VERIFY(r->agent->RadioState().contains("\"sim\":\"ready\""));
     QCOMPARE(r->notifier.shown.last().summary, "SIM card inserted");
+}
+
+void AgentTests::providerCanLimitCallsAndMessagesSeparately() {
+    auto r = currentRig();
+    started(*r);
+    QTRY_VERIFY(r->agent->RadioState().contains("\"sim\":\"ready\""));
+    auto announce = [&](const QJsonObject &features) {
+        const QJsonObject status{{"modem_state", "ready"}, {"capabilities", features}};
+        r->service->emitEvent({{"event","status"},{"status",status}});
+    };
+    auto supports = [&](const char *name) {
+        const auto radio = QJsonDocument::fromJson(r->agent->RadioState().toUtf8()).object();
+        return radio["capabilities"].toObject()[name].toBool();
+    };
+    QVERIFY(supports("calls") && supports("sms")); // old service
+    announce({{"calls", false}, {"sms", false}, {"private", "not for D-Bus"}});
+    QTRY_VERIFY(!supports("calls") && !supports("sms"));
+    QVERIFY(!r->agent->RadioState().contains("private"));
+    r->agent->Dial(Number);
+    QCOMPARE(r->agent->SendSms(Number, "Do not send"), 0);
+    QVERIFY(!r->agent->RetrySms(123));
+    QCOMPARE(r->store->count("messages"), 0);
+    announce({{"calls", "true"}, {"sms", true}});
+    QTRY_VERIFY(!supports("calls") && supports("sms"));
+    r->agent->Dial(Number);
+    QVERIFY(r->agent->SendSms(Number, "hello") > 0);
+    QTRY_COMPARE(r->service->commands, QStringList{"sms-send " + Number + " aGVsbG8="});
+    announce({{"calls", true}, {"sms", false}});
+    QTRY_VERIFY(supports("calls") && !supports("sms"));
+    QCOMPARE(r->agent->SendSms(Number, "Do not send"), 0);
+    r->agent->Dial(Number);
+    QTRY_COMPARE(r->service->commands.size(), 2);
+    QCOMPARE(r->service->commands.last(), "dial " + Number);
+}
+
+void AgentTests::disabledSmsStopsQueuedMessages() {
+    auto r = currentRig();
+    started(*r);
+    const auto sent = r->agent->SendSms(Number, "first");
+    const auto queued = r->agent->SendSms(Number, "second");
+    QVERIFY(sent > 0 && queued > sent);
+    // The first command has already left. Remove SMS before it can reply.
+    emit r->link->statusEvent({{"modem_state", "ready"}, {"capabilities", QJsonObject{{"sms", false}}}});
+    QCOMPARE(r->store->messageStatus(queued), QString("failed"));
+    QTRY_COMPARE(r->store->messageStatus(sent), QString("sent"));
+    emit r->link->statusEvent({{"modem_state", "ready"}, {"capabilities", QJsonObject{{"sms", true}}}});
+    const auto next = r->agent->SendSms(Number, "third");
+    QTRY_COMPARE(r->store->messageStatus(next), QString("sent"));
+    QCOMPARE(r->store->messageStatus(queued), QString("failed"));
+    QCOMPARE(r->service->commands.size(), 2);
 }
 
 void AgentTests::statusEventsCarryModemAndBearer() {

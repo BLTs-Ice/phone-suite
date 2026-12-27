@@ -88,4 +88,19 @@ if __name__ == "__main__":
         exercise(server, dict(DEFAULTS, ims_supported=False), [b"data on"], "VoLTE: unavailable")
         limited = dict(CAPS, networks=["2g", "3g"])
         exercise(server, dict(DEFAULTS, capabilities=limited), [b"data on", b"ims wifi on"], "VoLTE: unavailable")
+        # A different package already owns the socket. Its unit has another
+        # name and neither device has a local Intel provisioning profile.
+        Path("/tmp/external-provider").touch()
+        actions = Path("/tmp/service-actions")
+        before = len(actions.read_text())
+        for board in (b"apple,n61", b"apple,unlisted"):
+            Path("/sys/firmware/devicetree/base/compatible").write_bytes(board + b"\0")
+            exercise(server, DEFAULTS.copy(), wanted, "VoLTE: registered")
+            voice = dict(DEFAULTS, capabilities=dict(CAPS, data=False, volte=False))
+            exercise(server, voice.copy(), [b"ims wifi on"], "Mobile data: unavailable")
+            del voice["data_wanted"]
+            exercise(server, voice, [b"ims wifi on"], "Wi-Fi Calling: enabled")
+            exercise(server, dict(DEFAULTS, capabilities={"data": False}), [], "Mobile data: unavailable")
+        assert "sudo " not in actions.read_text()[before:]
+        print("An independent service on iPhone 6 and an unlisted board needed no Intel setup.")
         print("Radio setup passed for all provider versions, cold start, dead modem, repeat setup, SIM locks, calls and limited IMS.")

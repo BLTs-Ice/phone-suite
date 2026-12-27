@@ -3,6 +3,8 @@
   "Enter the PUK in Phone settings": "PUK kodunu Telefon ayarlarından gir",
   "No SIM card": "SIM kart yok",
   "SIM blocked. Contact your carrier.": "SIM bloke oldu. Operatörünle iletişime geç.",
+  "This service does not support calls": "Bu servis aramayı desteklemiyor",
+  "This service does not support SMS": "Bu servis SMS’i desteklemiyor",
   "SIM is not ready": "SIM henüz hazır değil",
   "%Ln SMS": {
     "one": "%Ln SMS",

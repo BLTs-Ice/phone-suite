@@ -42,6 +42,7 @@
   "imsLteWait": "4G üzerinden kayıt bekleniyor",
   "imsStandby": "Wi‑Fi öncelikli",
   "noService": "Hizmet çalışmıyor",
+  "noData": "Mobil veri kullanılamıyor",
   "noModem": "Bu açılışta modem yok",
   "modemOff": "Kapalı · modem başlatılmadı",
   "searching": "Şebeke aranıyor",

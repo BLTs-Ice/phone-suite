@@ -3,6 +3,8 @@
   "Enter the PUK in Phone settings": "Введите PUK-код в настройках Телефона",
   "No SIM card": "Нет SIM-карты",
   "SIM blocked. Contact your carrier.": "SIM заблокирована. Обратитесь к оператору.",
+  "This service does not support calls": "Эта служба не поддерживает звонки",
+  "This service does not support SMS": "Эта служба не поддерживает SMS",
   "SIM is not ready": "SIM не готова",
   "%Ln SMS": {
     "one": "%Ln СМС",

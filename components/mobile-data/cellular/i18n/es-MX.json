@@ -42,6 +42,7 @@
   "imsLteWait": "Esperando el registro en 4G",
   "imsStandby": "Se prefiere Wi‑Fi",
   "noService": "Servicio inactivo",
+  "noData": "Datos móviles no disponibles",
   "noModem": "Inicio sin módem",
   "modemOff": "Desactivado · módem sin iniciar",
   "searching": "Buscando red",

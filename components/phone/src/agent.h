@@ -112,6 +112,7 @@ private:
     void setSim(const QString &state, bool baseline = false);
     void clearOutbox();
     bool simUnavailable() const;
+    void applyCapabilities(const QJsonObject &capabilities);
     QString unavailable() const;
     void setModem(const QString &state);
     void checkCard();
@@ -145,6 +146,7 @@ private:
     RecordRule m_recordRule;
     QString m_spool;
     QString m_statusPath, m_sim, m_modem, m_bearer;
+    bool m_callsSupported = true, m_smsSupported = true;
     int m_bearerId = -1;
     enum Presence { Unset, Empty, Present };
     Presence m_presence = Unset;

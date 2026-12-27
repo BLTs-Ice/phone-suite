@@ -380,6 +380,16 @@ private slots:
         FakeClient client;
         Backend backend(&store, &client);
         backend.open("Parcel");
+        client.radio.receive(R"({"sim":"ready","capabilities":{"calls":true,"sms":false}})");
+        QVERIFY(client.radio.blocked());
+        QCOMPARE(client.radio.warning(), "This service does not support SMS");
+        QVERIFY(!backend.send("Draft"));
+        QVERIFY(!backend.sendTo("+12025550102","Draft"));
+        backend.retry(8);
+        QVERIFY(client.retried.isEmpty() && client.sent.isEmpty());
+        QCOMPARE(backend.peer(),QString("Parcel"));
+        client.radio.receive(R"({"sim":"ready","capabilities":{"calls":false,"sms":true}})");
+        QVERIFY(!client.radio.blocked() && client.radio.warning().isEmpty());
         client.radio.receive(R"({"sim":"puk"})");
         QVERIFY(client.radio.canUnlock());
         QVERIFY(!backend.send("Draft"));

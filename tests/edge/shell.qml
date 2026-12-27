@@ -78,7 +78,7 @@ ShellRoot {
                 return
             }
             // The panel has closed and Phone has opened its own page.
-            if (root.step === 5) {
+            if (root.step === 7) {
                 if (state.simState || !state.registered || !state.canChange) return
                 console.log("Mobile Data integration OK,", root.standalone ? "standalone bar popup" : "image bar",
                             root.integrated ? "with Control Center and lock indicator" : "with stock shell",
@@ -97,8 +97,8 @@ ShellRoot {
             const popup = root.standalone ? Array.from(panel.children).find(c => c.loadedContent) : null
             const content = root.standalone ? (popup ? popup.loadedContent : null) : view.item
             if (!content || !panel.opened) return
-            if (root.step === 4) {
-                if (state.maximumTechnology !== "4g" || state.simState !== "pin" ||
+            if (root.step === 6) {
+                if (!state.volteOn || !state.wifiCallingOn || state.maximumTechnology !== "4g" || state.simState !== "pin" ||
                     !state.simControls || state.registered || state.canChange || state.canSetRadio) return
                 const action = root.findItem(content, "simSecurity")
                 if (!action || !action.enabled || !action.visible || !state.simInPhone) return
@@ -115,7 +115,7 @@ ShellRoot {
             if (root.integrated !== hasSignal || root.integrated !== !!tile) return
             if (root.integrated && (tile.page !== "mobile.data" || tile.title !== "Mobil Veri")) return
             if (root.step === 0 && state.canChange && !state.requested && !state.connected) {
-                console.log("Ready D211", state.t("title"), state.maximumTechnology, state.bars)
+                console.log("Ready", Quickshell.env("SUITE_TEST_BOARD"), state.t("title"), state.maximumTechnology, state.bars)
                 if (!root.integrated) {
                     panel.cursor = 0
                     content.activateRequested(0)
@@ -144,6 +144,14 @@ ShellRoot {
             } else if (root.step === 3 && state.maximumTechnology === "3g" && state.canChange) {
                 console.log("3G accepted")
                 content.moveRequested(1, 0)
+                content.activateRequested(0)
+                root.step++
+            } else if (root.step === 4 && state.maximumTechnology === "4g" && state.canSetIms("volte")) {
+                panel.cursor = panel.volteIndex
+                content.activateRequested(0)
+                root.step++
+            } else if (root.step === 5 && state.volteOn && state.canSetIms("wifi")) {
+                panel.cursor = panel.wifiIndex
                 content.activateRequested(0)
                 root.step++
             }

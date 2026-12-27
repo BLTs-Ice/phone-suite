@@ -453,6 +453,13 @@ private slots:
         CallStore store(dir.path() + "/none.sqlite");
         FakeClient client;
         Backend backend(&store, &client);
+        client.radio.receive(R"({"sim":"ready","capabilities":{"calls":false,"sms":true}})");
+        QVERIFY(client.radio.blocked());
+        QCOMPARE(client.radio.warning(), "This service does not support calls");
+        QVERIFY(!backend.call("+12025550102"));
+        QVERIFY(client.dialled.isEmpty());
+        client.radio.receive(R"({"sim":"ready","capabilities":{"calls":true,"sms":false}})");
+        QVERIFY(!client.radio.blocked() && client.radio.warning().isEmpty());
         client.radio.receive(R"({"sim":"pin"})");
         QVERIFY(client.radio.canUnlock());
         QVERIFY(!backend.call("+12025550102"));

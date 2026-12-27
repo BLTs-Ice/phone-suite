@@ -42,6 +42,7 @@
   "imsLteWait": "Waiting for 4G registration",
   "imsStandby": "Wi‑Fi preferred",
   "noService": "Service not running",
+  "noData": "Mobile data unavailable",
   "noModem": "No modem on this boot",
   "modemOff": "Off · modem not started",
   "searching": "Searching for network",

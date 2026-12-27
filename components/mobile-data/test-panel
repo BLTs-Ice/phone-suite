@@ -183,6 +183,7 @@ Rectangle {
             mouseMove(page.item, 1, 1)
             Commons.I18n.language = "en"
             Quickshell.board = "apple,d211"
+            Quickshell.phone = ""
             Quickshell.unit = ""
             Quickshell.oldState = ""
             setState({})
@@ -623,17 +624,77 @@ Rectangle {
             compare(Quickshell.sent,["/usr/bin/cellular ims volte on"])
             setState({ims_volte:true})
         }
-        function test_unknown() {
-            Quickshell.board = "apple,n71m"
-            setState({})
-            verify(!wifi.visible && !volte.visible)
-            compare(panel.lastIndex,0)
-            verify(!findChild(page.item,"network4g"))
-            Quickshell.board = "apple,unlisted"
-            setState({capabilities:{networks:["4g"],volte:true,wifi_calling:true}})
-            verify(!wifi.visible && !volte.visible)
+        function test_external_data() {
+            return ["apple,n61", "apple,n71m", "apple,d10", "apple,n841", "apple,j71t", "apple,unlisted", ""]
+                .map(name => ({tag:name || "no device tree", board:name}))
+        }
+        function test_external(row) {
+            Quickshell.board = row.board
+            Quickshell.state = ""
+            verify(!status.hardware && !status.canChange)
+            Quickshell.state = '{"hardware":true,"data_wanted":true}'
+            verify(!status.hardware && !status.canChange)
+            setState({hardware:false,capabilities:{networks:["4g"],volte:true,wifi_calling:true}})
+            verify(!status.hardware && !wifi.visible && !volte.visible)
+            status.toggleData()
+            compare(Quickshell.sent, [])
+            // A service may arrive after the desktop. It never supplies paths.
+            const caps = {networks:["2g","3g","4g"],volte:true,wifi_calling:true,sim_pin:true}
+            setState({capabilities:caps,command:"/tmp/radio",sim_socket:"/tmp/pin",
+                      ims_wifi:false,ims_volte:false,sim_lock:"ready"})
+            verify(status.hardware && wifi.visible && volte.visible)
+            verify(findChild(page.item,"network4g"))
+            compare(status.profile.command, "/usr/bin/cellular")
+            compare(status.profile.sim_socket, undefined)
+            status.toggleIms("volte")
+            setState({capabilities:caps,ims_volte:true,ims_wifi:false,sim_lock:"ready"})
+            status.toggleIms("wifi")
+            compare(Quickshell.sent, ["/usr/bin/cellular ims volte on","/usr/bin/cellular ims wifi on"])
+            setState({capabilities:caps,sim_lock:"pin",data:false,data_wanted:false})
+            verify(!status.simControls)
+            Quickshell.phone = "[Desktop Entry]\\nExec=phone %u\\n[Desktop Action Sim]\\nExec=phone --sim\\n"
+            const button = findChild(page.item,"simSecurity")
+            verify(button.visible && button.enabled && status.simInPhone)
+            verify(waitForRendering(button))
+            mouseClick(button)
+            compare(Quickshell.sent[2], "phone --sim")
+            verify(!findChild(page.item,"simPinPage"))
+            Quickshell.phone = ""
+            Quickshell.state = ""
+            verify(!status.hardware && !status.canChange && !wifi.visible && !volte.visible)
+        }
+        function test_voiceWithoutData() {
+            Quickshell.board = "apple,n61"
+            setState({capabilities:{data:false,networks:[],wifi_calling:true},ims_wifi:false})
+            verify(!status.canChange && wifi.visible)
+            verify(!findChild(page.item,"mobileData").visible)
+            status.toggleData()
+            compare(panel.wifiIndex,0)
             panel.cursor = 0
             page.item.activateRequested(0)
+            compare(Quickshell.sent, ["/usr/bin/cellular ims wifi on"])
+        }
+        function test_statusOnly() {
+            Quickshell.board = "apple,unlisted"
+            for (const data of [false, "true", null]) {
+                setState({capabilities:{data:data, calls:false, sms:false}})
+                verify(status.hardware && status.registered && !status.dataSupported && !status.connected)
+                compare(panel.lastIndex,-1)
+                page.item.tabRequested(1)
+                page.item.moveRequested(0,1)
+                page.item.activateRequested(0)
+                status.toggleData()
+                compare(panel.cursor,-1)
+                compare(Quickshell.sent,[])
+            }
+        }
+        function test_unknown_without_service() {
+            Quickshell.board = "apple,unlisted"
+            for (const text of ["", "{", "[]", '{"hardware":true}', '{"hardware":true,"modem":true,"capabilities":[]}']) {
+                Quickshell.state = text
+                verify(!status.hardware && !wifi.visible && !volte.visible)
+                status.toggleData()
+            }
             compare(Quickshell.sent.length,0)
         }
         function test_capability_changes() {

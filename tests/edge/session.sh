@@ -73,6 +73,34 @@ for app in Contacts Phone Messages; do
   echo "$app reused its D-Bus window"
 done
 
+# The server above owns the only control socket in this private /run.
+test -f /run/cellular/subscribed && test -S /run/cellular/control.sock
+agent_call() {
+  local method="$1"
+  shift
+  dbus-send --session --print-reply --reply-timeout=4000 --dest=org.omarchy.Phone \
+    /org/omarchy/Phone "org.omarchy.Phone.$method" "$@"
+}
+agent_call Dial string:+12025550165 >/dev/null
+for ((i=0; i<60; ++i)); do
+  if agent_call RadioState | grep -Fq '"bearer":"volte"'; then break; fi
+  sleep 0.05
+done
+agent_call RadioState | grep -Fq '"bearer":"volte"'
+agent_call HangUp int32:17 >/dev/null
+agent_call SendSms string:+12025550165 string:hello >/dev/null
+wait_for_file /run/cellular/messages-checked
+python3 -I -B - <<'PY'
+from pathlib import Path
+import sqlite3
+database = Path.home() / ".local/share/phone/phone.sqlite"
+with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+    assert db.execute("select direction, body, status from messages order by id").fetchall() == [
+        ("out", "hello", "sent"), ("in", "received", "received")]
+    assert db.execute("select count(*) from calls").fetchone()[0] == 1
+print("Call control, bearer and SMS in both directions passed with the simulated provider")
+PY
+
 # Start the image's own compositor on a headless output with no autostart.
 : >"$HOME/.config/labwc/autostart"
 : >"$HOME/.config/labwc/shutdown"
@@ -111,4 +139,4 @@ kill -TERM "$agent" "$wm"
 wait "$agent" || [[ $? == 143 ]]
 wait "$wm" || [[ $? == 143 ]]
 wait "$provider"
-echo "Edge integration passed with a simulated D211 modem"
+echo "Edge integration passed on simulated $SUITE_TEST_BOARD"

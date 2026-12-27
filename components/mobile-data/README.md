@@ -58,7 +58,9 @@ This integration targets Omarchy A Edge `ac4d5bb8f896`. It preserves the Night L
 
 ## Device trees and providers
 
-The panel matches the first recognized compatible string in Linux's `/sys/firmware/devicetree/base/compatible`. Each [board directory](devices) has its own `modem.json`. Several boards can share a [provider](providers). An empty compatible list is a placeholder until the board has an actual Linux device tree. Unknown boards expose no controls.
+The current source looks for a compatible [external provider](providers/external.json) even on an unlisted board, a device without a device tree or a tablet with no built-in modem. A provider can appear after login. Without a valid hardware report the controls stay hidden. Adding a new model needs no panel change when its service uses the shared interface.
+
+Linux's `/sys/firmware/devicetree/base/compatible` selects any special paths or limits from the [board descriptions](devices). Several boards can share a [provider](providers). A `none` entry describes the absence of a built-in modem and still allows an external provider.
 
 * The Intel [iPhone 7](devices/d101/modem.json) and [7 Plus](devices/d111/modem.json) use the [XMM7360 profile](providers/xmm7360.json). It uses the Cellular control socket for SIM security and follows the network and calling capabilities reported by the service.
 * [D211](devices/d211/modem.json), D201 and D221 share an [XMM7480 profile](providers/xmm7480.json). The panel reads `/run/cellular/status.json` and calls `/usr/bin/cellular`. It can read the original D211 status path and older `ims_supported` flag until the new `cellular.service` is installed. The iPhone 8 Plus is the hardware development target. D201 and D221 still need testing on hardware.
@@ -77,6 +79,7 @@ Publish a small, atomically replaced UTF-8 JSON file. The [external profile](pro
   "data": true, "data_wanted": true, "rat": "3G", "max": "3g",
   "bars": 3, "signal": 74, "call": "idle",
   "capabilities": {
+    "calls": false, "sms": false, "data": true,
     "networks": ["2g", "3g"],
     "volte": false,
     "wifi_calling": false
@@ -84,6 +87,9 @@ Publish a small, atomically replaced UTF-8 JSON file. The [external profile](pro
 }
 ```
 
+* Report `hardware` and `modem` as booleans and `capabilities` as an object. Only the legacy Intel profile can omit the capability object. Expose the same status through `cellular status` for setup.
+* Set `capabilities.data` to `false` to keep the signal indicator without a data switch. Older services can report `data_wanted` or `data` without the flag. Setup changes the data preference only if `data_wanted` is a boolean.
+* Phone and Messages use `capabilities.calls` and `capabilities.sms` for outgoing calls and messages. Also supply them in the [Phone status event](https://github.com/BLTs-Ice/phone/blob/main/docs/modems.md). These features work independently of data.
 * `capabilities.networks` lists selectable limits. The current connection (`rat`) and the selected limit (`max`) never determine what the radio supports. Each button requires agreement between the board and provider.
 * `capabilities.volte` also requires 4G. Wi-Fi Calling can be available on its own. An explicit `ims_supported: false` disables both. `ims_volte` and `ims_wifi` describe saved preferences. `ims` and `ims_call` use `volte`, `wificalling` or an empty string.
 * Commands are `data on|off`, `max 2g|3g|4g`, `ims volte on|off` and `ims wifi on|off`. State changes are acknowledged by the next status update. During a call or a provider transition, conflicting controls are unavailable. Providers must enforce their own access and capability checks.
@@ -92,7 +98,7 @@ Publish a small, atomically replaced UTF-8 JSON file. The [external profile](pro
 
 ### SIM security
 
-With Phone installed, SIM security is in **Phone → Settings → SIM security**. The panel shows a button to it while the card is locked. The rest of this section applies without Phone.
+With Phone installed, SIM security is in **Phone → Settings → SIM security**. The panel shows a button to it while the card is locked and `capabilities.sim_pin` is true. External providers use Phone for PIN entry. The panel never accepts a socket or command path from a status file. The rest of this section applies to profiles with a built-in SIM socket when Phone is absent.
 
 Open **Mobile Data → SIM security**. A locked card offers PIN entry or PUK recovery. A ready card offers the applicable enable, disable and change actions. The provider must report the lock state, remaining attempts and a single-use token. PINs are 4–8 digits. Unblocking requires the operator's eight-digit PUK and two matching entries of a new PIN. **Never guess a PUK.** Check with the carrier if the remaining attempts are low.
 

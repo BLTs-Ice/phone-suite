@@ -86,11 +86,12 @@ Agent::Agent(Store *store, Modem *link, Notifier *notifier, Ringer *ringer, cons
 
 void Agent::connectedChanged(bool connected) {
     if (connected) {
+        const auto state = snapshot();
+        applyCapabilities(state["capabilities"].toObject());
         // Everything else arrives as events, up to ready().
         if (m_link->complete())
             return;
         settle();
-        const auto state = snapshot();
         const bool supported = state["capabilities"].toObject()["sim_pin"].toBool();
         setSim(supported && state["modem"].toBool() ? state["sim_lock"].toString() : QString(), true);
         setModem(state["modem_state"].toString());
@@ -143,8 +144,10 @@ QJsonObject Agent::snapshot() const {
 
 QString Agent::RadioState() const {
     // Expose no subscriber data, PIN counters, tokens or network addresses.
-    return QString::fromUtf8(QJsonDocument(QJsonObject{{"sim", m_sim}, {"modem", m_modem}, {"call", m_bearerId},
-                                                      {"bearer", m_bearer}}).toJson(QJsonDocument::Compact));
+    const QJsonObject features{{"calls", m_callsSupported}, {"sms", m_smsSupported}};
+    const QJsonObject radio{{"sim", m_sim}, {"modem", m_modem}, {"call", m_bearerId},
+                            {"bearer", m_bearer}, {"capabilities", features}};
+    return QString::fromUtf8(QJsonDocument(radio).toJson(QJsonDocument::Compact));
 }
 
 bool Agent::simUnavailable() const {
@@ -240,7 +243,23 @@ void Agent::setModem(const QString &state) {
     emit RadioChanged(RadioState());
 }
 
+void Agent::applyCapabilities(const QJsonObject &caps) {
+    // Services predating these flags support both operations. Only a
+    // boolean true enables a feature when a provider declares it.
+    const bool calls = !caps.contains("calls") || caps["calls"].toBool();
+    const bool sms = !caps.contains("sms") || caps["sms"].toBool();
+    if (m_callsSupported == calls && m_smsSupported == sms)
+        return;
+    m_callsSupported = calls;
+    m_smsSupported = sms;
+    if (!sms)
+        clearOutbox();
+    emit RadioChanged(RadioState());
+}
+
 void Agent::applyStatus(const QJsonObject &status) {
+    if (status["capabilities"].isObject())
+        applyCapabilities(status["capabilities"].toObject());
     setModem(status["modem_state"].toString());
     const int id = status["call_id"].toInt(-1);
     if (!m_calls.contains(id))
@@ -361,9 +380,9 @@ bool Agent::store(const QString &name, const QJsonObject &record) {
 }
 
 qlonglong Agent::SendSms(const QString &number, const QString &text) {
-    if (!m_link->connected() || simUnavailable()) {
+    if (!m_smsSupported || !m_link->connected() || simUnavailable()) {
         if (calledFromDBus())
-            sendErrorReply(QDBusError::Failed, unavailable());
+            sendErrorReply(QDBusError::Failed, m_smsSupported ? unavailable() : RadioStatus::unsupported(RadioStatus::Sms));
         return 0;
     }
     const QString peer = PhoneNumber::normalize(number);
@@ -385,9 +404,9 @@ qlonglong Agent::SendSms(const QString &number, const QString &text) {
 }
 
 bool Agent::RetrySms(qlonglong id) {
-    if (!m_link->connected() || simUnavailable()) {
+    if (!m_smsSupported || !m_link->connected() || simUnavailable()) {
         if (calledFromDBus())
-            sendErrorReply(QDBusError::Failed, unavailable());
+            sendErrorReply(QDBusError::Failed, m_smsSupported ? unavailable() : RadioStatus::unsupported(RadioStatus::Sms));
         return false;
     }
     QString peer, text;
@@ -412,7 +431,7 @@ void Agent::MarkRead(const QString &peer) {
 
 void Agent::sendNext() {
     // One message at a time: the service sends each part and waits for the network.
-    if (m_sending || m_outbox.isEmpty() || !m_link->connected() || simUnavailable())
+    if (m_sending || m_outbox.isEmpty() || !m_smsSupported || !m_link->connected() || simUnavailable())
         return;
     m_sending = true;
     const Outgoing message = m_outbox.dequeue();
@@ -593,9 +612,9 @@ QString Agent::forward(const ModemRequest &operation) {
 }
 
 QString Agent::Dial(const QString &number) {
-    if (!m_link->connected() || simUnavailable()) {
+    if (!m_callsSupported || !m_link->connected() || simUnavailable()) {
         if (calledFromDBus())
-            sendErrorReply(QDBusError::Failed, unavailable());
+            sendErrorReply(QDBusError::Failed, m_callsSupported ? unavailable() : RadioStatus::unsupported(RadioStatus::Calls));
         return {};
     }
     if (!m_calls.isEmpty() || !m_dialGuard.hasExpired()) {

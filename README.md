@@ -2,6 +2,12 @@
 
 Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.14) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
 
+## Which phones can use it?
+
+The device package targets **ARM64 Omarchy A**. Contacts, saved conversations and call history work offline. Live features depend on a running [modem service](#connect-the-modem), its audio support and your carrier.
+
+The current source accepts a compatible service even on a model added after the suite was built. For example, an iPhone 6 port can supply calls, SMS, data, VoLTE and Wi-Fi Calling without a new Phone Suite build. Each feature can be enabled separately. We tested that interface with a simulated iPhone 6 and a made-up board. Our physical test device is an Intel iPhone 8 Plus. The published 0.1.14 package predates the automatic fallback for unlisted boards.
+
 ## Install or update on a phone
 
 In a terminal on an **ARM64 Omarchy A** phone, run this as your desktop user. It installs Contacts, Messages, Phone and Mobile Data in one pacman transaction. **On a provisioned phone the default setup turns on mobile data, VoLTE and Wi-Fi Calling where supported. Your carrier may charge for data, including roaming.** The installer places no calls and sends no SMS.
@@ -16,7 +22,7 @@ To leave the modem and its preferences untouched, use this command instead.
 curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/main/install.sh | bash -s -- --apps-only
 ```
 
-The [installer](install.sh) checks the pinned SHA-256 digest, package name and version before asking pacman to install it. Enter your password only at the local sudo prompt. It then enables the Phone agent and, on devices with a baseband sound path, the call audio helper. Running it again checks the installed version and repeats setup. Use `--apps-only` to preserve settings you turned off.
+The [installer](install.sh) checks the pinned SHA-256 digest, package name and version before asking pacman to install it. Enter your password only at the local sudo prompt. Setup enables the Phone agent and, on the D211 with a baseband sound path, the legacy call audio helper. Running it again checks the installed version and repeats setup. Use `--apps-only` to preserve settings you turned off.
 
 - **Top bar** — The signal bars beside Wi-Fi appear once the modem is running. The network label appears while mobile data is connected. Omarchy A ignores taps of a finger on its status icons. With a mouse, click the bars for the Mobile Data panel.
 - **Control Center** — Swipe down from the upper right. Tap Mobile Data to turn data on or off. Hold it for network mode, VoLTE and Wi-Fi Calling. In landscape the three connection buttons share a row.
@@ -166,6 +172,16 @@ Run `orchard build ../omarchy-a --platform apple-16k --packages ../packages`. Th
 
 ## Connect the modem
 
+Any service that implements the shared interface can use the same package. Start the provider for the device first. Setup recognizes the shared socket even when the service has a different unit name. It leaves that provider in charge of its own firmware, SIM and audio.
+
+| Service interface | Used for |
+| --- | --- |
+| [`/run/cellular/control.sock`](components/phone/docs/modems.md#command-and-event-protocol) | Phone subscribes with `events all` and handles calls and SMS for the desktop. |
+| [`/run/cellular/status.json`](components/mobile-data/README.md#provider-contract) | The panel reads hardware state, connection, preferences and capabilities. |
+| `/usr/bin/cellular` | Setup reads `status`. The panel and setup use the commands for data, network selection and IMS advertised by the service. |
+
+Report `capabilities.calls`, `sms`, `data`, `networks`, `volte` and `wifi_calling` in the capability object. For example, an SMS-only service should set `calls`, `data`, `volte` and `wifi_calling` to `false`, `networks` to `[]` and `sms` to `true`. Older services that omit the calls and SMS flags keep both operations. SIM PIN controls and SIM contacts are separate features. A kernel driver or a custom command-line tool alone needs an adapter to this interface. See the [offline example service](tests/edge/provider.py) for sample messages.
+
 An iPhone with an Intel modem also needs a compatible kernel, the separate `cellular-intel` recipe, the device's own modem files and activation ticket, and a provisioned SIM. When using that provider, include `cellular-intel aarch64` in the image package list. The panel reads `/run/cellular/status.json` and invokes `/usr/bin/cellular`. Phone connects to `/run/cellular/control.sock` and shares the local contact book with Messages and Contacts.
 
 Follow the [modem setup guide](components/phone/docs/modems.md) before starting the Phone agent. The staging archives leave the modem service and user units disabled. The native installer runs setup automatically and can request a mobile data connection.
@@ -176,6 +192,8 @@ On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst
 
 ```sh
 tests/check-edge ../unpacked-root
+tests/check-edge ../unpacked-root n61
+tests/check-edge ../unpacked-root unlisted
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
 tests/check-installer ../unpacked-root out/device-0.1.14/phone-suite-0.1.14-1-aarch64.pkg.tar.zst
@@ -187,7 +205,7 @@ tests/check-update ../unpacked-root out/device-0.1.14/phone-suite-0.1.14-1-aarch
 
 The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It exercises the Mobile Data popup, Control Center, lock screen indicator, paginated SIM contact reads, a simulated SIM swap and a masked unlock. A local test socket checks command order and rejects duplicate requests. The setup test uses the image's plugin registry with an in-memory bar layout and substitutes for sudo and systemctl. It checks two provider formats, locked cards, active calls and repeated setup. The installer test simulates downloads and privileged commands. It rejects truncated or corrupt archives and older versions.
 
-The test has no access to host devices or network interfaces. A hardware test is still needed for SIM registration, network traffic, calls, SMS and audio.
+The optional second argument sets the simulated board. The test dials and ends a synthetic call, stores an outgoing and an incoming SMS, and switches data, network limits, VoLTE and Wi-Fi Calling against a private socket. It has no access to host devices or network interfaces. A hardware test is still needed for SIM registration, network traffic, calls, SMS and audio.
 
 ## Licenses
 

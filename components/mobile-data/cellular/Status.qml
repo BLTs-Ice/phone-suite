@@ -27,7 +27,7 @@ Item {
     id: legacyFile
     path: unit.path && !unit.text ? root.profile.legacy_status : ""
   }
-  // Retry a missed atomic replacement. A board without a port needs no timer.
+  // Retry missed atomic replacements, including a service started after login.
   Timer {
     interval: 5000
     running: file.path !== ""
@@ -45,8 +45,12 @@ Item {
       return data && typeof data === "object" && !Array.isArray(data) ? data : {}
     } catch (e) { return {} }
   }
-  readonly property bool service: typeof s.hardware === "boolean"
-  readonly property bool hardware: s.hardware === true
+  // Only the original Intel service predates capability reports.
+  readonly property bool hasCaps: !!s.capabilities && typeof s.capabilities === "object" && !Array.isArray(s.capabilities)
+  readonly property bool legacy: profile.legacy_ims === true && s.capabilities === undefined
+  readonly property bool service: typeof s.hardware === "boolean" &&
+    (legacy || (typeof s.modem === "boolean" && hasCaps))
+  readonly property bool hardware: service && s.hardware === true
   // How the modem is doing. A service that does not tell leaves this empty.
   readonly property string modemState:
     ["off", "starting", "ready", "silent", "restarting", "dead"].includes(s.modem_state) ? s.modem_state : ""
@@ -55,8 +59,9 @@ Item {
   readonly property bool modemFailed: hardware && ["silent", "restarting", "dead"].includes(modemState)
   // Only the trusted board description can select an executable. A provider
   // may narrow a board's capabilities or supply them for an external modem.
-  readonly property var caps: s.capabilities && typeof s.capabilities === "object" ? s.capabilities : ({})
-  readonly property bool legacy: profile.legacy_ims === true && s.capabilities === undefined
+  readonly property var caps: hasCaps ? s.capabilities : ({})
+  readonly property bool dataSupported: hardware && (caps.data === true ||
+    (caps.data === undefined && (typeof s.data_wanted === "boolean" || typeof s.data === "boolean" || legacy)))
   readonly property string modeKey: {
     if (!hardware) return ""
     const supported = legacy ? profile.networks : caps.networks
@@ -73,7 +78,7 @@ Item {
   readonly property bool wifiCallingSupported: supportsVoice("wifi_calling")
   // Credentials are handled only in the user-opened SIM page. A provider
   // cannot select a socket by writing a path to its status file.
-  readonly property bool simControls: modem && caps.sim_pin === true && !!profile.sim_socket &&
+  readonly property bool simControls: modem && caps.sim_pin === true && (simInPhone || !!profile.sim_socket) &&
     (s.sim_lock === "pin" || s.sim_lock === "puk" ||
      (s.sim_lock === "ready" && typeof s.sim_pin_enabled === "boolean"))
   // Phone has a page for the PIN in its settings, and its launcher says so.
@@ -88,7 +93,7 @@ Item {
   }
   readonly property bool waitingForSim: simState !== ""
   readonly property bool registered: modem && !waitingForSim && s.registered === true
-  readonly property bool connected: modem && !waitingForSim && s.data === true
+  readonly property bool connected: dataSupported && modem && !waitingForSim && s.data === true
   // On 2G a call through the modem takes the place of mobile data. A call over
   // Wi-Fi does not.
   readonly property bool dataPaused: registered && requested && s.rat === "2G"
@@ -105,7 +110,7 @@ Item {
     && busy === "" && pending === "" && imsWaiting === ""
   // Turning off an existing preference remains possible before inserting
   // a new SIM. Never arm a new connection on a locked or absent card.
-  readonly property bool canChange: controlsReady && (!waitingForSim || requested)
+  readonly property bool canChange: dataSupported && controlsReady && (!waitingForSim || requested)
   readonly property bool canSetRadio: controlsReady && !waitingForSim
   function canSetIms(key) {
     if (!controlsReady || !imsSupported) return false
@@ -131,7 +136,8 @@ Item {
     if (key === "wifi") return t("imsWifiWait")
     return t(s.ims === "wificalling" ? "imsStandby" : "imsLteWait")
   }
-  readonly property bool requested: typeof s.data_wanted === "boolean" ? s.data_wanted : connected
+  readonly property bool requested: dataSupported && (typeof s.data_wanted === "boolean" ? s.data_wanted : connected)
+  onDataSupportedChanged: if (!dataSupported) pending = ""
   // The service publishes English text with a code ("busy_code", "error_code")
   // and its parameters; the catalogs translate it as "busy.<code>" or
   // "error.<code>", and uncoded text is shown as the service wrote it.
@@ -198,6 +204,7 @@ Item {
     if (modemState === "starting") return root.t("busy.starting")
     if (!modem) return root.t("modemOff")
     if (!registered) return root.t("searching")
+    if (!dataSupported) return root.t("noData")
     if (dataPaused) return root.t("callPause")
     if (!connected) return root.t("off")
     if (s.reachable === false) return root.t("unresponsive")

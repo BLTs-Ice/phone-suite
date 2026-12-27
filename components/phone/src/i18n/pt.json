@@ -43,6 +43,8 @@
   "SIM PUK required": "PUK do SIM necessário",
   "No SIM card": "Sem cartão SIM",
   "SIM blocked. Contact your carrier.": "SIM bloqueado. Fale com a operadora.",
+  "This service does not support calls": "Este serviço não suporta chamadas",
+  "This service does not support SMS": "Este serviço não suporta SMS",
   "SIM is not ready": "SIM indisponível",
   "SIM tray removed": "Bandeja do SIM removida",
   "SIM card removed": "Cartão SIM removido",

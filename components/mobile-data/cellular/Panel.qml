@@ -16,14 +16,15 @@ Panel {
 
   // Left/right preview a generation. Only a click or activation changes it.
   property int cursor: -1
-  readonly property int simIndex: cellular.simEntry ? 1 : -1
-  readonly property int voiceStart: cellular.simEntry ? 2 : 1
+  readonly property int dataIndex: cellular.dataSupported ? 0 : -1
+  readonly property int simIndex: cellular.simEntry ? dataIndex + 1 : -1
+  readonly property int voiceStart: dataIndex + 1 + Number(cellular.simEntry)
   readonly property int volteIndex: cellular.volteSupported ? voiceStart : -1
   readonly property int wifiIndex: cellular.wifiCallingSupported ? voiceStart + Number(cellular.volteSupported) : -1
   readonly property int generationIndex: cellular.networks.length ? voiceStart + Number(cellular.volteSupported)
     + Number(cellular.wifiCallingSupported) : -1
-  readonly property int lastIndex: Math.max(0, simIndex, volteIndex, wifiIndex, generationIndex)
-  readonly property string layoutKey: cellular.modeKey + ":" + simIndex + ":" + volteIndex + ":" + wifiIndex
+  readonly property int lastIndex: Math.max(dataIndex, simIndex, volteIndex, wifiIndex, generationIndex)
+  readonly property string layoutKey: cellular.modeKey + ":" + dataIndex + ":" + simIndex + ":" + volteIndex + ":" + wifiIndex
   onLayoutKeyChanged: cursor = -1
 
   readonly property Component pageContent: Component {
@@ -34,16 +35,18 @@ Panel {
       onCloseRequested: if (security.active) security.leave(); else root.close()
       onVisibleChanged: if (!visible) security.leave()
       onMoveRequested: function(dx, dy) {
+        if (root.lastIndex < 0) return
         if (dy !== 0) root.cursor = Math.max(0, Math.min(root.lastIndex, root.cursor < 0 ? 0 : root.cursor + dy))
         else if (root.cursor >= 0 && root.cursor === root.generationIndex && dx !== 0) generation.move(dx)
       }
       onTabRequested: function(direction) {
         const count = root.lastIndex + 1
+        if (!count) return
         root.cursor = root.cursor < 0 ? (direction > 0 ? 0 : root.lastIndex) : (root.cursor + direction + count) % count
       }
       onActivateRequested: {
         if (root.cursor < 0) return
-        if (root.cursor === 0) cellular.toggleData()
+        if (root.cursor === root.dataIndex) cellular.toggleData()
         else if (root.cursor === root.simIndex && simButton.enabled) simButton.open()
         else if (root.cursor === root.volteIndex) cellular.toggleIms("volte")
         else if (root.cursor === root.wifiIndex) cellular.toggleIms("wifi")
@@ -83,7 +86,7 @@ Panel {
           target: root
           function onCursorChanged() {
             if (!scroll.interactive || root.cursor < 0) return
-            const item = root.cursor === 0 ? dataSwitch : root.cursor === root.generationIndex
+            const item = root.cursor === root.dataIndex ? dataSwitch : root.cursor === root.generationIndex
               ? generation : root.cursor === root.simIndex ? simButton : root.cursor === root.volteIndex ? volte : wifiCalling
             const y = item.mapToItem(column, 0, 0).y
             if (y < scroll.contentY) scroll.contentY = y
@@ -124,7 +127,7 @@ Panel {
               id: labels
               anchors.left: back.right
               anchors.leftMargin: Style.space(14)
-              anchors.right: dataSwitch.left
+              anchors.right: dataSwitch.visible ? dataSwitch.left : parent.right
               anchors.rightMargin: Style.space(10)
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(2)
@@ -157,13 +160,14 @@ Panel {
             ToggleSwitch {
               id: dataSwitch
               objectName: "mobileData"
+              visible: cellular.dataSupported
               anchors.right: parent.right
               anchors.verticalCenter: parent.verticalCenter
               checked: cellular.dataOn
               busy: cellular.busy !== "" || cellular.pending !== ""
               enabled: cellular.canChange
               opacity: enabled ? 1 : 0.45
-              hasCursor: root.cursor === 0
+              hasCursor: visible && root.cursor === root.dataIndex
               foreground: root.bar.foreground
               onToggled: cellular.toggleData()
             }

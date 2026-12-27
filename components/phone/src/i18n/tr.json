@@ -43,6 +43,8 @@
   "SIM PUK required": "SIM PUK’u gerekli",
   "No SIM card": "SIM kart yok",
   "SIM blocked. Contact your carrier.": "SIM bloke oldu. Operatörünle iletişime geç.",
+  "This service does not support calls": "Bu servis aramayı desteklemiyor",
+  "This service does not support SMS": "Bu servis SMS’i desteklemiyor",
   "SIM is not ready": "SIM henüz hazır değil",
   "SIM tray removed": "SIM tepsisi çıkarıldı",
   "SIM card removed": "SIM kart çıkarıldı",

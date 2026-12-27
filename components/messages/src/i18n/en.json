@@ -3,6 +3,8 @@
   "Enter the PUK in Phone settings": "Enter the PUK in Phone settings",
   "No SIM card": "No SIM card",
   "SIM blocked. Contact your carrier.": "SIM blocked. Contact your carrier.",
+  "This service does not support calls": "This service does not support calls",
+  "This service does not support SMS": "This service does not support SMS",
   "SIM is not ready": "SIM is not ready",
   "%Ln SMS": {
     "one": "%Ln SMS",

@@ -43,6 +43,8 @@
   "SIM PUK required": "PUK della SIM richiesto",
   "No SIM card": "Nessuna SIM",
   "SIM blocked. Contact your carrier.": "SIM bloccata. Contatta il gestore.",
+  "This service does not support calls": "Questo servizio non supporta le chiamate",
+  "This service does not support SMS": "Questo servizio non supporta gli SMS",
   "SIM is not ready": "SIM non pronta",
   "SIM tray removed": "Carrellino SIM estratto",
   "SIM card removed": "SIM rimossa",

@@ -42,6 +42,7 @@
   "imsLteWait": "En attente d’inscription en 4G",
   "imsStandby": "Wi‑Fi prioritaire",
   "noService": "Service à l’arrêt",
+  "noData": "Données mobiles indisponibles",
   "noModem": "Démarrage sans modem",
   "modemOff": "Désactivé · modem à l’arrêt",
   "searching": "Recherche du réseau",

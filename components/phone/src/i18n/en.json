@@ -43,6 +43,8 @@
   "SIM PUK required": "SIM PUK required",
   "No SIM card": "No SIM card",
   "SIM blocked. Contact your carrier.": "SIM blocked. Contact your carrier.",
+  "This service does not support calls": "This service does not support calls",
+  "This service does not support SMS": "This service does not support SMS",
   "SIM is not ready": "SIM is not ready",
   "SIM tray removed": "SIM tray removed",
   "SIM card removed": "SIM card removed",

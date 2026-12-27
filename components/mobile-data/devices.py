@@ -77,15 +77,23 @@ def catalog():
 
 
 def generate(target):
-    table = json.dumps(catalog(), sort_keys=True, indent=2)
+    # The known boards carry overrides, not an allowlist. Keep the executable
+    # and the status path in the package even on boards added after its release.
+    external = json.loads((ROOT / "providers/external.json").read_text())
+    check(external)
+    # A board without an internal modem can still have an external one.
+    overrides = {board: spec for board, spec in catalog().items()
+                 if "status" in spec and spec != external}
+    table = json.dumps(overrides, sort_keys=True, indent=2)
     target.write_text(".pragma library\n\n// Generated from devices/ and providers/ by devices.py.\n"
                       "var boards = " + table + "\n\n"
+                      "var external = " + json.dumps(external, sort_keys=True, indent=2) + "\n\n"
                       "function lookup(text) {\n"
                       "  const names = text.split('\\x00')\n"
                       "  for (const name of names) {\n"
                       "    if (Object.prototype.hasOwnProperty.call(boards, name)) return boards[name]\n"
                       "  }\n"
-                      "  return {}\n"
+                      "  return external\n"
                       "}\n")
 
 

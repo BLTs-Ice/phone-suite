@@ -22,6 +22,8 @@ The [installer](install.sh) verifies the SHA-256 digest and package identity bef
 
 Sending and receiving SMS requires the Phone agent and a separate modem provider such as [Cellular](https://github.com/BLTs-Ice/cellular) for the Intel XMM7480. You can still read saved messages offline.
 
+The current source follows the agent's SMS capability on any board. A service can support texting without calls. When it reports `capabilities.sms: false`, Messages disables sending and retrying while keeping your conversations available.
+
 ## Preview
 
 <img src="docs/inbox.png" alt="Conversations with unread counts and delivery status" width="265"> <img src="docs/screenshot.png" alt="SMS conversation with Alice Bennett and a delivery indicator" width="265">

@@ -33,6 +33,11 @@ void RadioStatus::refresh(bool available) {
 void RadioStatus::receive(const QString &json) {
     ++m_revision;
     const auto data = QJsonDocument::fromJson(json.toUtf8()).object();
+    // Older agents have no feature flags. A modern agent publishes only
+    // the two booleans relevant to these apps, never raw modem details.
+    const auto features = data["capabilities"].toObject();
+    const auto flag = features[m_feature == Calls ? "calls" : "sms"];
+    m_supported = flag.isUndefined() || flag.toBool();
     m_sim = data["sim"].toString();
     m_modem = data["modem"].toString();
     m_id = data["call"].toInt(-1);
@@ -63,7 +68,11 @@ QString RadioStatus::modemText(const QString &state) {
 
 bool RadioStatus::blocked() const {
     // A silent modem can still leave Wi-Fi Calling. The service decides then.
-    return m_modem == "offline" || m_modem == "off" || (!m_sim.isEmpty() && m_sim != "ready");
+    return !m_supported || m_modem == "offline" || m_modem == "off" || (!m_sim.isEmpty() && m_sim != "ready");
+}
+
+QString RadioStatus::unsupported(Feature feature) {
+    return feature == Calls ? tr("This service does not support calls") : tr("This service does not support SMS");
 }
 
 QString RadioStatus::warning() const {
@@ -73,5 +82,6 @@ QString RadioStatus::warning() const {
     if (m_sim == "absent") return tr("No SIM card");
     if (m_sim == "blocked") return tr("SIM blocked. Contact your carrier.");
     if (!m_sim.isEmpty() && m_sim != "ready") return tr("SIM is not ready");
+    if (!m_supported) return unsupported(m_feature);
     return {};
 }

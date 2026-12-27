@@ -14,6 +14,9 @@ class RadioStatus : public QObject {
     Q_PROPERTY(int activeCall READ activeCall NOTIFY changed)
     Q_PROPERTY(QString access READ access NOTIFY changed)
 public:
+    enum Feature { Calls, Sms };
+    explicit RadioStatus(Feature feature = Calls) : m_feature(feature) {}
+    static QString unsupported(Feature feature);
     void subscribe();
     void refresh(bool available);
     QString sim() const { return m_sim; }
@@ -33,6 +36,8 @@ signals:
     void changed();
 
 private:
+    Feature m_feature;
+    bool m_supported = true;
     QString m_sim, m_modem, m_bearer;
     int m_id = -1;
     quint64 m_revision = 0;

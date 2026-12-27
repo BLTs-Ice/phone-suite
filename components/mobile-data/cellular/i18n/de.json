@@ -42,6 +42,7 @@
   "imsLteWait": "Anmeldung im 4G-Netz ausstehend",
   "imsStandby": "WLAN bevorzugt",
   "noService": "Dienst läuft nicht",
+  "noData": "Mobile Daten nicht verfügbar",
   "noModem": "Ohne Modem gestartet",
   "modemOff": "Aus · Modem nicht gestartet",
   "searching": "Netz wird gesucht",

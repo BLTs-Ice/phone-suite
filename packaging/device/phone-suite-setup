@@ -53,7 +53,9 @@ if [[ $(readlink "/proc/$agent/exe") == *' (deleted)' ]]; then
     echo "The updated phone agent starts at your next login, or when you run setup again after the call."
   fi
 fi
-if [[ -d /proc/device-tree/sound/baseband ]]; then
+# The optional legacy audio helper knows only the D211 PCM path. Other
+# providers own their audio even if the board exposes a baseband sound node.
+if [[ -d /proc/device-tree/sound/baseband ]] && grep -Fzxq 'apple,d211' /proc/device-tree/compatible; then
   systemctl --user enable --now phone-voice.service
   # One that still runs would play the sound of a call a second time.
   if [[ -e /usr/lib/cellular/out/voice/cellular-voice ]]; then
@@ -123,8 +125,9 @@ modem_available() {
 }
 
 [[ -x /usr/bin/cellular ]] || unavailable "Install a compatible cellular provider first."
-echo "Enabling mobile data, VoLTE and Wi-Fi Calling where supported. Carrier charges may apply."
-if ! systemctl is-active --quiet cellular.service; then
+# An already running provider may have any unit name. Do not start a second
+# service or ask for Intel provisioning when the shared endpoint is present.
+if [[ ! -S /run/cellular/control.sock ]] && ! systemctl is-active --quiet cellular.service; then
   # Only the packaged Intel service has this provisioning and start procedure.
   unit=/usr/lib/systemd/system/cellular.service
   [[ -x /usr/lib/cellular/cellulard && -f $unit ]] || unavailable "Start your cellular provider first."
@@ -135,7 +138,7 @@ if ! systemctl is-active --quiet cellular.service; then
     file=/usr/lib/cellular/devices/${BASH_REMATCH[1]}/modem.json
     if [[ -f $file ]]; then profile=$file; break; fi
   done < <(tr '\0' '\n' 2>/dev/null </sys/firmware/devicetree/base/compatible)
-  [[ -n $profile ]] || unavailable "The installed cellular-intel does not support this phone's modem."
+  [[ -n $profile ]] || unavailable "The installed cellular-intel does not support this phone's modem. Start a compatible provider for this device."
   # Older profiles name neither address nor firmware. They are all for the XMM7480.
   modem=$(jq -er '[.vendor, .device, .address // "0000:01:00.0", .firmware // "ice17", .slot // ""] | join(" ")' "$profile") ||
     unavailable "The modem profile $profile cannot be read. Reinstall cellular-intel."
@@ -163,19 +166,23 @@ fi
 
 # Use the same unprivileged client and advertised capabilities as the widget.
 # Never write settings files, submit SIM credentials or toggle an existing choice.
+echo "Enabling mobile data, VoLTE and Wi-Fi Calling where supported. Carrier charges may apply."
 state=
 read_state() {
   state=$(timeout -k 2 4 cellular status 2>/dev/null | jq -ce '
     select(.hardware == true and (.modem | type == "boolean")
-      and (.data_wanted | type == "boolean") and (.capabilities | type == "object"))
+      and (.capabilities | type == "object"))
+    | .capabilities.data = ((.capabilities.data == true or (.capabilities | has("data") | not))
+        and (.data_wanted | type == "boolean"))
     | if (has("sim_lock") or .capabilities.sim_pin == true) then .
       # The original Intel provider predates SIM lock reporting. Only trust
       # a live SIM after registration, or request a cold start from ROM.
       elif .modem == false then .sim_lock = "unknown"
       elif .registered == true then .sim_lock = "ready"
       else .sim_lock = "initializing" end
-    | .capabilities.volte = (.capabilities.volte == true and
-        (.capabilities.networks | type == "array" and index("4g") != null))')
+    | .capabilities.volte = (.capabilities.volte == true and (.ims_volte | type == "boolean")
+        and (.capabilities.networks | type == "array" and index("4g") != null))
+    | .capabilities.wifi_calling = (.capabilities.wifi_calling == true and (.ims_wifi | type == "boolean"))')
 }
 
 matches() { jq -e "$1" >/dev/null <<<"$state"; }
@@ -195,7 +202,7 @@ wait_for_modem() {
         ready) if matches '.modem and (.busy // "") == ""'; then return 0; fi ;;
         # An older service starts a cold Intel modem with the first data
         # request. One that reports its modem_state starts it by itself.
-        unknown) if matches '.modem_state == null and .modem == false and .data_wanted == false and (.busy // "") == ""'; then return 0; fi ;;
+        unknown) if matches '.modem_state == null and .modem == false and .capabilities.data and .data_wanted == false and (.busy // "") == ""'; then return 0; fi ;;
       esac
     fi
     sleep 1
@@ -211,7 +218,7 @@ enable() {
 }
 
 wait_for_modem 60
-if matches '.data_wanted == false'; then
+if matches '.capabilities.data and .data_wanted == false'; then
   echo "Requesting mobile data..."
   enable data
   wait_for_modem 75
@@ -233,11 +240,11 @@ jq -r '
     elif .ims == $access then "registered"
     elif ((.ims_blocked // []) | index($access)) != null then "enabled, registration rejected"
     else "enabled, not registered" end;
-  "Mobile data: " + (if .data then "connected" elif .data_wanted then "enabled, waiting for network" else "off" end),
+  "Mobile data: " + (if .capabilities.data != true then "unavailable" elif .data then "connected" elif .data_wanted then "enabled, waiting for network" else "off" end),
   "VoLTE: " + voice(.capabilities.volte; .ims_volte; "volte"),
   "Wi-Fi Calling: " + voice(.capabilities.wifi_calling; .ims_wifi; "wificalling")
 ' <<<"$state"
-matches '.data_wanted == true and
+matches '(.capabilities.data != true or .data_wanted == true) and
   (.ims_supported == false or
    ((.capabilities.volte != true or .ims_volte == true) and
     (.capabilities.wifi_calling != true or .ims_wifi == true)))' ||

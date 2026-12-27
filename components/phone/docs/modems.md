@@ -13,6 +13,18 @@ Contacts ──→ Phone window ────────┐
 
 ## Use a service with compatible sockets
 
+For automatic setup on any board, expose the shared Unix stream socket `/run/cellular/control.sock` and atomically publish `/run/cellular/status.json`. Phone uses these paths by default. A new port supplies its own audio. No user profile or Intel package is required for this interface. See the [Mobile Data contract](https://github.com/BLTs-Ice/mobile-data#provider-contract) for the panel's command line and status fields.
+
+Declare outgoing calls and SMS submission separately in the status file and the status event. A data-only service should set both to `false`. The agent checks them again before issuing requests, so a different client cannot bypass a disabled button. A change leaves incoming messages, existing calls and local history accessible.
+
+```json
+{"event":"status","status":{"modem_state":"ready","capabilities":{"calls":false,"sms":true}}}
+```
+
+Both fields are optional for older providers that already implement both operations. When present, each needs the boolean value `true` to enable the feature. Use a complete capability object on each update.
+
+### Other socket locations
+
 1. Start the provider for your hardware. Check its supported operations and set its socket permissions for the logged-in user.
 2. Copy [external.json](../profiles/external.json) to `$XDG_CONFIG_HOME/phone/modem.json` (normally `~/.config/phone/modem.json`). Use the **paths published by the provider**. A system image can provide `/etc/xdg/phone/modem.json`. The user profile takes precedence.
 3. Use `"audio": "external"` unless the device exposes the tested D211 duplex PCM and route controls. An external service supplies its own audio.
@@ -34,7 +46,7 @@ The `cellular-intel` service uses `/run/cellular/control.sock` for commands and 
 
 Old installations can still use `d211-cellular.service` until the new service is installed. If a system or user profile matches the old stock D211 profile exactly, Phone selects the new paths in memory after the upgrade. It preserves custom profiles and files selected with `PHONE_MODEM_CONFIG`. Update any paths in those files manually using [the D211 profile](../profiles/d211.json) as a reference. Restart the agent and optional audio service while idle. Phone never moves files between the two SMS directories.
 
-An iPhone 6 port could provide these sockets through a service for its own modem. The example paths are illustrative. This project has no iPhone 6 hardware test or iPhone 6 kernel driver. A raw serial, QMI or WWAN node needs a provider translating its protocol.
+An iPhone 6 port can offer the same interface through a service for its own modem. This project has no iPhone 6 hardware test or iPhone 6 kernel driver. A raw serial, QMI or WWAN node needs a provider translating its protocol.
 
 ## Command and event protocol
 
