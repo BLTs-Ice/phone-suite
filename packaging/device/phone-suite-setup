@@ -105,6 +105,23 @@ unavailable() {
   if [[ $mode == --cellular ]]; then exit 1; fi
   exit 0
 }
+
+modem_available() {
+  local entry
+  if [[ -e $pci || -L $pci ]]; then
+    [[ -r $pci/vendor && -r $pci/device && $(<"$pci/vendor") == "$vendor" && $(<"$pci/device") == "$device" ]]
+    return
+  fi
+  # A powered-off PCI slot has no device yet. Only cellulard powers it up
+  # and checks the device that appears. Never write to sysfs during setup.
+  [[ $slot =~ ^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}$ ]] || return 1
+  for entry in /sys/bus/pci/slots/*; do
+    [[ -r $entry/address && $(<"$entry/address") == "$slot" ]] || continue
+    [[ -r $entry/power && $(<"$entry/power") == 0 ]] && return 0
+  done
+  return 1
+}
+
 [[ -x /usr/bin/cellular ]] || unavailable "Install a compatible cellular provider first."
 echo "Enabling mobile data, VoLTE and Wi-Fi Calling where supported. Carrier charges may apply."
 if ! systemctl is-active --quiet cellular.service; then
@@ -120,12 +137,11 @@ if ! systemctl is-active --quiet cellular.service; then
   done < <(tr '\0' '\n' 2>/dev/null </sys/firmware/devicetree/base/compatible)
   [[ -n $profile ]] || unavailable "The installed cellular-intel does not support this phone's modem."
   # Older profiles name neither address nor firmware. They are all for the XMM7480.
-  modem=$(jq -er '[.vendor, .device, .address // "0000:01:00.0", .firmware // "ice17"] | join(" ")' "$profile") ||
+  modem=$(jq -er '[.vendor, .device, .address // "0000:01:00.0", .firmware // "ice17", .slot // ""] | join(" ")' "$profile") ||
     unavailable "The modem profile $profile cannot be read. Reinstall cellular-intel."
-  read -r vendor device address firmware <<<"$modem"
+  read -r vendor device address firmware slot <<<"$modem"
   pci=/sys/bus/pci/devices/$address
-  [[ -r $pci/vendor && -r $pci/device && $(<"$pci/vendor") == "$vendor" && $(<"$pci/device") == "$device" ]] ||
-    unavailable "The Intel modem is unavailable. Check the running kernel."
+  modem_available || unavailable "The Intel modem is unavailable. Check the running kernel."
   # The service takes the owner's files, or those that the installer of the
   # system has copied from iOS.
   guide=https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md

@@ -165,6 +165,44 @@ refused 'modem files are missing'
 printf '%s\n' "${installed/ice17/ice99}" "$ticket" > /tmp/private-files
 refused 'Cellular service did not start'
 [[ $(starts) == 5 ]]
+
+# The Intel iPhone 7 and 7 Plus boot with a powered-off slot. The PCI
+# function first appears when the provider starts. The test service logs
+# the request and never actually starts.
+slot=/sys/bus/pci/slots/3
+endpoint=/sys/bus/pci/devices/0000:03:00.0
+mkdir -p "$slot" "$devices/d101" "$devices/d111"
+for board in d101 d111; do
+  printf 'apple,%s\0apple,t8010\0' "$board" > /sys/firmware/devicetree/base/compatible
+  echo '{"vendor":"0x8086","device":"0x7360","address":"0000:03:00.0","firmware":"ice16","slot":"0000:00:03"}' > "$devices/$board/modem.json"
+  printf '%s\n' "${installed/ice17/ice16}" "$ticket" > /tmp/private-files
+  before=$(starts)
+  echo 0000:00:03 > "$slot/address"
+  if [[ -f $slot/power ]]; then mv "$slot/power" /tmp/previous-power; fi
+  refused 'Intel modem is unavailable'
+  echo 0 > "$slot/power"
+  echo 0000:00:02 > "$slot/address"
+  refused 'Intel modem is unavailable'
+  echo 0000:00:03 > "$slot/address"
+  echo 1 > "$slot/power"
+  refused 'Intel modem is unavailable'
+  echo 0 > "$slot/power"
+  echo "${installed/ice17/ice16}" > /tmp/private-files
+  refused 'sudo cellular provision FILE'
+  echo "$ticket" >> /tmp/private-files
+  [[ $(starts) == "$before" ]]
+  refused 'Cellular service did not start'
+  [[ $(starts) == $((before + 1)) && $(<"$slot/power") == 0 ]]
+done
+# Even a matching slot must not hide a different device at that address.
+mkdir -p "$endpoint"
+echo 0x8086 > "$endpoint/vendor"
+echo 0x7480 > "$endpoint/device"
+refused 'Intel modem is unavailable'
+[[ $(starts) == 7 ]]
+echo 0x7360 > "$endpoint/device"
+refused 'Cellular service did not start'
+[[ $(starts) == 8 ]]
 test ! -e /etc/cellular/enabled
 python3 -I -B /probe/check-radio.py
 kill -TERM "$shell" "$wm"
