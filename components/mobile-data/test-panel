@@ -289,7 +289,11 @@ Rectangle {
             compare(Quickshell.sent.length,0)
             pin.leave()
         }
-        function test_phoneHasTheSimPage() {
+        function test_phoneHasTheSimPage_data() {
+            return ["d211", "d101", "d111"].map(board => ({tag:board, board:board}))
+        }
+        function test_phoneHasTheSimPage(row) {
+            Quickshell.board = "apple," + row.board
             const c = {sim_pin:true,networks:["2g","3g","4g"],volte:true,wifi_calling:true}
             const button = findChild(page.item,"simSecurity")
             // A Phone from before it had the page changes nothing.
