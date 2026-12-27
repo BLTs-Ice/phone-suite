@@ -1,6 +1,6 @@
 # Phone Suite
 
-Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.12) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
+Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.13) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
 
 ## Install or update on a phone
 
@@ -24,6 +24,8 @@ The [installer](install.sh) checks the pinned SHA-256 digest, package name and v
 
 On a provisioned phone, setup can start the installed Intel service if that has a [profile](https://github.com/BLTs-Ice/cellular/tree/main/devices) for the phone. It needs a compatible kernel, the device's own [modem files](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#modem-files), its [activation ticket](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#activation-ticket) and a ready SIM. Setup finds modem files provisioned by hand and those copied by the system's installer. The ticket has to be stored once with `sudo cellular provision FILE`. Setup never enters a PIN or PUK. If prompted, unlock the SIM in Phone's settings and rerun `phone-suite-setup`. Enabled calling preferences and actual carrier registration are reported separately. Wi-Fi Calling needs a suitable Wi-Fi connection.
 
+Version 0.1.13 draws bold letters whole on the iPhone 8 Plus.
+
 Version 0.1.12 updates itself from Phone's settings and lets you choose the language of Phone, Messages and Contacts there.
 
 Version 0.1.11 records calls: with **Record** on the call screen or, once you choose it in Phone's settings, by itself. **In many places, recording a call without the consent of the other side is a crime.** [How recording works](components/phone/README.md#recording) has the details. It is made for Omarchy A Edge `fd0d458` of 27 December 2026. On another version the Mobile Data tile in Control Center can be missing.
@@ -46,11 +48,11 @@ For older versions, run the installation command again. The installer looks for 
 
 ### Manual installation
 
-Download `phone-suite-0.1.12-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.12` from the [release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.12). In the download folder, run
+Download `phone-suite-0.1.13-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.13` from the [release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.13). In the download folder, run
 
 ```sh
-grep -F '  phone-suite-0.1.12-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.12 | sha256sum -c - &&
-sudo pacman -U ./phone-suite-0.1.12-1-aarch64.pkg.tar.zst &&
+grep -F '  phone-suite-0.1.13-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.13 | sha256sum -c - &&
+sudo pacman -U ./phone-suite-0.1.13-1-aarch64.pkg.tar.zst &&
 phone-suite-setup
 ```
 
@@ -111,8 +113,8 @@ Build the native package on an aarch64 Arch Linux host with `base-devel`. Run ma
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.1.12 && makepkg)
-python3 tests/check_device.py out/device-0.1.12/phone-suite-0.1.12-1-aarch64.pkg.tar.zst
+(cd out/device-0.1.13 && makepkg)
+python3 tests/check_device.py out/device-0.1.13/phone-suite-0.1.13-1-aarch64.pkg.tar.zst
 ```
 
 ### Optional image overlays for builders
@@ -120,7 +122,7 @@ python3 tests/check_device.py out/device-0.1.12/phone-suite-0.1.12-1-aarch64.pkg
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.12-$(uname -m).tar.gz out/mobile-data-0.1.12-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.13-$(uname -m).tar.gz out/mobile-data-0.1.13-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -174,9 +176,9 @@ On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst
 tests/check-edge ../unpacked-root
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
-tests/check-installer ../unpacked-root out/device-0.1.12/phone-suite-0.1.12-1-aarch64.pkg.tar.zst
-tests/check-upgrade ../unpacked-root out/device-0.1.12/phone-suite-0.1.12-1-aarch64.pkg.tar.zst ../phone-suite-0.1.10-1-aarch64.pkg.tar.zst
-tests/check-update ../unpacked-root out/device-0.1.12/phone-suite-0.1.12-1-aarch64.pkg.tar.zst ../phone-suite-0.1.11-1-aarch64.pkg.tar.zst
+tests/check-installer ../unpacked-root out/device-0.1.13/phone-suite-0.1.13-1-aarch64.pkg.tar.zst
+tests/check-upgrade ../unpacked-root out/device-0.1.13/phone-suite-0.1.13-1-aarch64.pkg.tar.zst ../phone-suite-0.1.10-1-aarch64.pkg.tar.zst
+tests/check-update ../unpacked-root out/device-0.1.13/phone-suite-0.1.13-1-aarch64.pkg.tar.zst ../phone-suite-0.1.11-1-aarch64.pkg.tar.zst
 ```
 
 `check-update` updates from one package to the other the way Phone's settings do.

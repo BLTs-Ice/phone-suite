@@ -226,8 +226,8 @@
   "Check for updates": "Rechercher des mises à jour",
   "This takes about a minute. Do not turn the phone off.": "Cela prend environ une minute. N'éteignez pas le téléphone.",
   "Your contacts, messages, calls, recordings and settings stay as they are.": "Vos contacts, messages, appels, enregistrements et réglages restent inchangés.",
-  "Tell me about new versions": "Me signaler les nouvelles versions",
-  "Asks GitHub once a day": "Interroge GitHub une fois par jour",
+  "Check for updates automatically": "Recherche automatique",
+  "Once a day. You get a notification. Nothing is installed by itself.": "Une fois par jour. Vous recevez une notification. Rien ne s'installe tout seul.",
   "GitHub could not be reached. Check the internet connection.": "GitHub est injoignable. Vérifiez la connexion internet.",
   "There is a call. Try again after it.": "Un appel est en cours. Réessayez après.",
   "The password was not entered. Nothing was changed.": "Le mot de passe n'a pas été saisi. Rien n'a été modifié.",
@@ -240,5 +240,7 @@
   "English": "Français",
   "Language": "Langue",
   "Same as Omarchy A": "Comme Omarchy A",
-  "Phone, Messages, Contacts and their notifications use this language.": "Téléphone, Messages, Contacts et leurs notifications utilisent cette langue."
+  "Phone, Messages, Contacts and their notifications use this language.": "Téléphone, Messages, Contacts et leurs notifications utilisent cette langue.",
+  "Could not check for updates": "Impossible de rechercher des mises à jour",
+  "GitHub gave an answer that makes no sense. Try again later.": "GitHub a donné une réponse incompréhensible. Réessayez plus tard."
 }

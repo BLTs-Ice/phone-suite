@@ -64,7 +64,7 @@ The optional `RadioState()` and `RadioChanged` session bus messages carry only t
 
 **Settings → Language** follows Omarchy unless you choose one of the eight languages for Phone, Messages and Contacts. It changes at once, in the notifications, too.
 
-**Settings → Update** is there when Phone came with [Phone Suite](https://github.com/BLTs-Ice/phone-suite). Opening the page asks GitHub for the newest version, at most once an hour. **Update** downloads and installs it after you enter your password. The installation goes on if you close the app. **Tell me about new versions** is off by default. If it is on, the agent asks GitHub once a day and shows one notification per version.
+**Settings → Update** is there when Phone came with [Phone Suite](https://github.com/BLTs-Ice/phone-suite). Opening the page asks GitHub for the newest version, at most once an hour. **Update** downloads and installs it after you enter your password. The installation goes on if you close the app. **Check for updates automatically** is off by default. If it is on, the agent asks GitHub once a day and shows one notification per version.
 
 ## Call audio
 

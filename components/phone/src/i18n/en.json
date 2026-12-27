@@ -223,8 +223,8 @@
   "Check for updates": "Check for updates",
   "This takes about a minute. Do not turn the phone off.": "This takes about a minute. Do not turn the phone off.",
   "Your contacts, messages, calls, recordings and settings stay as they are.": "Your contacts, messages, calls, recordings and settings stay as they are.",
-  "Tell me about new versions": "Tell me about new versions",
-  "Asks GitHub once a day": "Asks GitHub once a day",
+  "Check for updates automatically": "Check for updates automatically",
+  "Once a day. You get a notification. Nothing is installed by itself.": "Once a day. You get a notification. Nothing is installed by itself.",
   "GitHub could not be reached. Check the internet connection.": "GitHub could not be reached. Check the internet connection.",
   "There is a call. Try again after it.": "There is a call. Try again after it.",
   "The password was not entered. Nothing was changed.": "The password was not entered. Nothing was changed.",
@@ -237,5 +237,7 @@
   "English": "English",
   "Language": "Language",
   "Same as Omarchy A": "Same as Omarchy A",
-  "Phone, Messages, Contacts and their notifications use this language.": "Phone, Messages, Contacts and their notifications use this language."
+  "Phone, Messages, Contacts and their notifications use this language.": "Phone, Messages, Contacts and their notifications use this language.",
+  "Could not check for updates": "Could not check for updates",
+  "GitHub gave an answer that makes no sense. Try again later.": "GitHub gave an answer that makes no sense. Try again later."
 }

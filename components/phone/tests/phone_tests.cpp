@@ -1415,6 +1415,9 @@ private slots:
         tap("updateRow");
         QTRY_COMPARE(updates.phase(), QString("failed"));
         QCOMPARE(updates.problem(), QString("network"));
+        QVERIFY(updates.unchecked()); // no update failed, only the look
+        QCOMPARE(find("updateTitle")->property("text").toString(), translator.language() == "en" ? QString("Could not check for updates")
+            : translator.translate("UpdatePage", "Could not check for updates"));
         QCOMPARE(ran(), QStringList{"check"});
         shot("update-network");
         QVERIFY(write(dir.path() + "/answer", answer("0.1.11", now)));
@@ -1435,6 +1438,7 @@ private slots:
         tap("updateAction");
         QTRY_COMPARE(updates.phase(), QString("failed"));
         QCOMPARE(updates.problem(), QString("password"));
+        QVERIFY(!updates.unchecked());
         shot("update-password");
         QVERIFY(step("downloading 62"));
         tap("updateAction");

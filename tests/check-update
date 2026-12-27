@@ -22,11 +22,15 @@ test -f /probe/new && test ! -e /run/systemd
 case "${0##*/}" in
   curl)
     url=${*: -1}
+    if [[ $url == */releases/latest ]]; then # GitHub's page sends on to the newest tag
+      [[ ! -e /tmp/offline ]] || exit 6
+      echo -n "https://github.com/BLTs-Ice/phone-suite/releases/tag/v$(cat /tmp/tag)"; exit
+    fi
     [[ $* == *"--proto =https --proto-redir =https"* && $url == https://github.com/BLTs-Ice/phone-suite/releases/* ]]
     echo "$url" >>/tmp/asked
     [[ ! -e /tmp/offline ]] || exit 6
     case $url in
-      */latest/download/update.json) cat /tmp/update.json ;;
+      */latest/download/update.json) cat /tmp/update.json 2>/dev/null || exit 22 ;;
       *.pkg.tar.zst) cat /tmp/served ;;
       *) exit 22 ;;
     esac
@@ -89,6 +93,14 @@ cp $known /tmp/known
 touch /tmp/offline; code=0; update check || code=$?; [[ $code == 3 ]]; refused network; rm /tmp/offline
 echo '<html>' >/tmp/update.json; code=0; update check || code=$?; [[ $code == 4 ]]; refused check
 cmp $known /tmp/known
+
+# A release without the file is no reason to worry if it is not newer.
+rm /tmp/update.json; was=${have#* } was=${was%-*}
+echo "$was" >/tmp/tag; update check; [[ $(jq -r .version $known) == "$was" ]]
+echo 0.0.1 >/tmp/tag; update check
+cp /tmp/known $known; for tag in "$version" 'x/../y' ''; do
+  echo "$tag" >/tmp/tag; code=0; update check || code=$?; [[ $code == 4 ]]; cmp $known /tmp/known
+done
 
 serve "$version" "$(printf 0 | sha256sum | cut -c1-64)"; refused check
 serve "$version" "$sha"; head -c 100000 /probe/new >/tmp/served; refused check; cp /probe/new /tmp/served

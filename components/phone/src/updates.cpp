@@ -108,7 +108,7 @@ void Updates::proceed() {
         install();
     else if (m_phase == "done")
         emit restartRequested();
-    else if (m_phase == "failed" && newer() && m_problem != "network" && m_problem != "check")
+    else if (m_phase == "failed" && newer() && !m_unchecked)
         install();
     else if (m_phase == "unknown" || m_phase == "latest" || m_phase == "failed")
         look();
@@ -117,6 +117,7 @@ void Updates::proceed() {
 void Updates::look() {
     if (!m_available || m_check.state() != QProcess::NotRunning)
         return;
+    m_unchecked = true;
     set("checking");
     m_check.setStandardOutputFile(QProcess::nullDevice());
     m_check.setStandardErrorFile(QProcess::nullDevice());
@@ -125,6 +126,7 @@ void Updates::look() {
 
 void Updates::install() {
     QFile::remove(m_places.state);
+    m_unchecked = false;
     m_progress = 0.;
     m_asked = QDateTime::currentSecsSinceEpoch();
     QProcess program;

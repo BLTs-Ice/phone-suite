@@ -1,20 +1,20 @@
 {
-  "version": "0.1.12",
+  "version": "0.1.13",
   "components": {
     "contacts": {
       "repository": "https://github.com/BLTs-Ice/contacts",
-      "commit": "73bcc76e64517ccd03190f44c9733b95ff70ce58",
-      "sha256": "14fb8df5f00e2657bb0b5541dbaf3c3bf466fef4ea30e1dbd3c88c331e3e57b7"
+      "commit": "703d5ad73de31e21a03866d85ba9f1ca16cccda1",
+      "sha256": "93932dada2b50b28b10a7b769c41cec6b2844bbf49245af6f09b81167520abde"
     },
     "messages": {
       "repository": "https://github.com/BLTs-Ice/messages",
-      "commit": "ff3b4d4de3af3d54870dc877dfad4b3450a15799",
-      "sha256": "55d934ee0ee9589dd7736c0ad3cc372e300a6a941f8bc7ec2c55e63ed2d5da76"
+      "commit": "1635cf15adc6d5f7a52082e324e42adc298cdc69",
+      "sha256": "230934e51bd545a81e6eb0bec6232822d1b1e29e83a8d40b6ae8587b52866ea5"
     },
     "phone": {
       "repository": "https://github.com/BLTs-Ice/phone",
-      "commit": "8f8ea8380656b1fed7f8f04f9de02f26061ddc8e",
-      "sha256": "dece7d2c8a316eb4fd03447e7748c06728612d01f582c75c78148cbdb7ea5d1c"
+      "commit": "3ad33ba4186f06a51df0f7063ad7104c98dcd2bc",
+      "sha256": "331ed7df50ce000a8312d55e549dd626f6d13c020b2a90c240d1ccfbf2575a38"
     },
     "mobile-data": {
       "repository": "https://github.com/BLTs-Ice/mobile-data",

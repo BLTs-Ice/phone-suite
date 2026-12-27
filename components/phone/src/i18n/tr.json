@@ -223,8 +223,8 @@
   "Check for updates": "Güncelleme var mı bak",
   "This takes about a minute. Do not turn the phone off.": "Yaklaşık bir dakika sürer. Telefonu kapatma.",
   "Your contacts, messages, calls, recordings and settings stay as they are.": "Kişilerin, mesajların, aramaların, kayıtların ve ayarların olduğu gibi kalır.",
-  "Tell me about new versions": "Yeni sürümleri haber ver",
-  "Asks GitHub once a day": "Günde bir kez GitHub'a sorar",
+  "Check for updates automatically": "Güncellemeleri otomatik denetle",
+  "Once a day. You get a notification. Nothing is installed by itself.": "Günde bir kez. Bildirim gelir. Kendiliğinden bir şey kurulmaz.",
   "GitHub could not be reached. Check the internet connection.": "GitHub'a ulaşılamadı. İnternet bağlantısını denetle.",
   "There is a call. Try again after it.": "Şu an arama var. Bitince yeniden dene.",
   "The password was not entered. Nothing was changed.": "Parola girilmedi. Hiçbir şey değişmedi.",
@@ -237,5 +237,7 @@
   "English": "Türkçe",
   "Language": "Dil",
   "Same as Omarchy A": "Omarchy A ile aynı",
-  "Phone, Messages, Contacts and their notifications use this language.": "Telefon, Mesajlar, Kişiler ve bildirimleri bu dili kullanır."
+  "Phone, Messages, Contacts and their notifications use this language.": "Telefon, Mesajlar, Kişiler ve bildirimleri bu dili kullanır.",
+  "Could not check for updates": "Güncelleme olup olmadığına bakılamadı",
+  "GitHub gave an answer that makes no sense. Try again later.": "GitHub anlaşılmayan bir cevap verdi. Daha sonra yeniden dene."
 }

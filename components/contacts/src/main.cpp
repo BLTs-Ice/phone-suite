@@ -52,6 +52,9 @@ int main(int argc, char *argv[]) {
     }
 
     QQuickStyle::setStyle("Material");
+    // Letters drawn by the CPU. On the iPhone 8 Plus, Qt's own way loses the
+    // right edge of bold ones on their way to the GPU.
+    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 
     // Installed before anything is translated, and every qsTr() binding is
     // re-evaluated when the language changes.

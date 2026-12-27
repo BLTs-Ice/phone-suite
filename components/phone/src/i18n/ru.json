@@ -229,8 +229,8 @@
   "Check for updates": "Проверить обновления",
   "This takes about a minute. Do not turn the phone off.": "Это займёт около минуты. Не выключайте телефон.",
   "Your contacts, messages, calls, recordings and settings stay as they are.": "Контакты, сообщения, звонки, записи и настройки останутся без изменений.",
-  "Tell me about new versions": "Сообщать о новых версиях",
-  "Asks GitHub once a day": "Раз в день спрашивает GitHub",
+  "Check for updates automatically": "Проверять автоматически",
+  "Once a day. You get a notification. Nothing is installed by itself.": "Раз в день. Вы получите уведомление. Само ничего не устанавливается.",
   "GitHub could not be reached. Check the internet connection.": "Не удалось связаться с GitHub. Проверьте подключение к интернету.",
   "There is a call. Try again after it.": "Идёт звонок. Повторите после него.",
   "The password was not entered. Nothing was changed.": "Пароль не введён. Ничего не изменено.",
@@ -243,5 +243,7 @@
   "English": "Русский",
   "Language": "Язык",
   "Same as Omarchy A": "Как в Omarchy A",
-  "Phone, Messages, Contacts and their notifications use this language.": "Телефон, Сообщения, Контакты и их уведомления используют этот язык."
+  "Phone, Messages, Contacts and their notifications use this language.": "Телефон, Сообщения, Контакты и их уведомления используют этот язык.",
+  "Could not check for updates": "Не удалось проверить обновления",
+  "GitHub gave an answer that makes no sense. Try again later.": "GitHub прислал непонятный ответ. Повторите позже."
 }

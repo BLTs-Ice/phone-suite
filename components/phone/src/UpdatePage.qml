@@ -18,6 +18,7 @@ Item {
              : problem === "call" ? qsTr("There is a call. Try again after it.")
              : problem === "password" ? qsTr("The password was not entered. Nothing was changed.")
              : problem === "busy" ? qsTr("The system is installing something else. Try again in a moment.")
+             : problem === "check" && updates.unchecked ? qsTr("GitHub gave an answer that makes no sense. Try again later.")
              : problem === "check" ? qsTr("The download was not complete or not genuine. Nothing was changed.")
              : problem === "current" ? qsTr("This version is already installed.")
              : qsTr("The package could not be installed. The old version is still there.")
@@ -73,6 +74,7 @@ Item {
                           : updates.phase === "downloading" ? qsTr("Downloading…")
                           : updates.phase === "installing" ? qsTr("Installing…")
                           : updates.phase === "done" ? qsTr("Updated to %1").arg(updates.newest)
+                          : updates.unchecked ? qsTr("Could not check for updates")
                           : updates.phase === "failed" ? qsTr("The update did not work")
                           : qsTr("Phone Suite is up to date")
                     font.bold: true
@@ -191,8 +193,8 @@ Item {
             unit: page.unit
             glyph: updates.automatic ? "\u{F0132}" : "\u{F0131}" // md-checkbox_marked / _blank_outline
             glyphColor: updates.automatic ? theme.accent : Qt.alpha(theme.foreground, 0.5)
-            title: qsTr("Tell me about new versions")
-            detail: qsTr("Asks GitHub once a day")
+            title: qsTr("Check for updates automatically")
+            detail: qsTr("Once a day. You get a notification. Nothing is installed by itself.")
             onClicked: updates.automatic = !updates.automatic
         }
     }

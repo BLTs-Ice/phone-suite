@@ -18,6 +18,8 @@ class Updates : public QObject {
     // "unknown", "checking", "latest", "available", "downloading",
     // "installing", "done" or "failed".
     Q_PROPERTY(QString phase READ phase NOTIFY changed)
+    // Whether it is looking that failed, and not an installation.
+    Q_PROPERTY(bool unchecked READ unchecked NOTIFY changed)
     // Why it failed: "network", "check", "call", "password", "busy" or "install".
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
     Q_PROPERTY(QString installed READ installed NOTIFY changed)
@@ -40,6 +42,7 @@ public:
     bool available() const { return m_available; }
     QString phase() const { return m_phase; }
     QString problem() const { return m_problem; }
+    bool unchecked() const { return m_phase == "failed" && m_unchecked; }
     QString installed() const { return m_installed; }
     QString newest() const { return m_known.value("version").toString(); }
     QString size() const;
@@ -77,6 +80,7 @@ private:
     QString m_phase = QStringLiteral("unknown"), m_problem, m_installed, m_language;
     QJsonObject m_known;
     double m_progress = 0.;
+    bool m_unchecked = false;
     QProcess m_check;
     QTimer m_follow, m_daily;
     qint64 m_asked = 0;
