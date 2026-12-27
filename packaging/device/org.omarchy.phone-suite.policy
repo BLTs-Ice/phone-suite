@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Phone > Settings > Update. The program takes no arguments and installs the
+     newest official release only. -->
+<policyconfig>
+  <action id="org.omarchy.phone-suite.update">
+    <description>Update Phone Suite</description>
+    <message>Enter your password to update Phone Suite</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/phone-suite/install-update</annotate>
+  </action>
+</policyconfig>

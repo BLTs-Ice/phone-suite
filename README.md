@@ -1,6 +1,6 @@
 # Phone Suite
 
-Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.11) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
+Phone Suite brings calls, SMS, contacts and mobile data controls to Omarchy A. The [ARM64 device package](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.12) installs on a running system. The [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) includes all four components without submodules.
 
 ## Install or update on a phone
 
@@ -24,6 +24,8 @@ The [installer](install.sh) checks the pinned SHA-256 digest, package name and v
 
 On a provisioned phone, setup can start the installed Intel service if that has a [profile](https://github.com/BLTs-Ice/cellular/tree/main/devices) for the phone. It needs a compatible kernel, the device's own [modem files](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#modem-files), its [activation ticket](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md#activation-ticket) and a ready SIM. Setup finds modem files provisioned by hand and those copied by the system's installer. The ticket has to be stored once with `sudo cellular provision FILE`. Setup never enters a PIN or PUK. If prompted, unlock the SIM in Phone's settings and rerun `phone-suite-setup`. Enabled calling preferences and actual carrier registration are reported separately. Wi-Fi Calling needs a suitable Wi-Fi connection.
 
+Version 0.1.12 updates itself from Phone's settings and lets you choose the language of Phone, Messages and Contacts there.
+
 Version 0.1.11 records calls: with **Record** on the call screen or, once you choose it in Phone's settings, by itself. **In many places, recording a call without the consent of the other side is a crime.** [How recording works](components/phone/README.md#recording) has the details. It is made for Omarchy A Edge `fd0d458` of 27 December 2026. On another version the Mobile Data tile in Control Center can be missing.
 
 Version 0.1.10 draws the app icons right after installation, turns the screen off while the phone is at the ear and imports `.vcf` files on Omarchy A. The ear screen needs a kernel that offers the proximity sensor and, to turn the panel itself off, an Omarchy A whose power service knows the request. No release has either yet. Phone changes nothing without a sensor and only shows a black cover without the service. [What the ear screen needs](components/phone/README.md#at-the-ear) has the details.
@@ -34,7 +36,9 @@ Version 0.1.8 was tested on an iPhone 8 Plus with Omarchy A Edge `ac4d5bb` and t
 
 ### Update
 
-Run the same command again. The installer looks for an older version first and updates it, or installs Phone Suite if there is none. **Contacts, messages, call history, your own ringtones and settings are kept.** They are in your home directory, in `~/.local/share/contacts`, `~/.local/share/phone` and `~/.config/phone`, and neither the installer nor the package writes there.
+From 0.1.12 on, open **Phone → Settings → Update**. It shows whether there is a newer version and what is new, and installs it after you enter your password. `phone-suite-update` does the same in a terminal. The program that installs runs as root, takes no instructions from the app and installs nothing but the newest release of this repository, after checking its SHA-256 digest, name and version. Your modem settings stay as they are.
+
+For older versions, run the installation command again. The installer looks for an older version first and updates it, or installs Phone Suite if there is none. **Contacts, messages, call history, your own ringtones and settings are kept.** They are in your home directory, in `~/.local/share/contacts`, `~/.local/share/phone` and `~/.config/phone`, and neither the installer nor the package writes there.
 
 - **Single apps.** Phone Suite replaces the packages `phone`, `messages`, `contacts` and `mobile-data`. pacman asks before it removes each of them. Answer `y`. If you only press Enter, nothing changes.
 - **Apps built into `~/.local`.** They would hide the new ones. The installer moves these programs, not their data, to `~/.local/state/phone-suite/replaced-<date>`.
@@ -42,11 +46,11 @@ Run the same command again. The installer looks for an older version first and u
 
 ### Manual installation
 
-Download `phone-suite-0.1.11-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.11` from the [release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.11). In the download folder, run
+Download `phone-suite-0.1.12-1-aarch64.pkg.tar.zst` and `SHA256SUMS-0.1.12` from the [release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.12). In the download folder, run
 
 ```sh
-grep -F '  phone-suite-0.1.11-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.11 | sha256sum -c - &&
-sudo pacman -U ./phone-suite-0.1.11-1-aarch64.pkg.tar.zst &&
+grep -F '  phone-suite-0.1.12-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.12 | sha256sum -c - &&
+sudo pacman -U ./phone-suite-0.1.12-1-aarch64.pkg.tar.zst &&
 phone-suite-setup
 ```
 
@@ -107,8 +111,8 @@ Build the native package on an aarch64 Arch Linux host with `base-devel`. Run ma
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.1.11 && makepkg)
-python3 tests/check_device.py out/device-0.1.11/phone-suite-0.1.11-1-aarch64.pkg.tar.zst
+(cd out/device-0.1.12 && makepkg)
+python3 tests/check_device.py out/device-0.1.12/phone-suite-0.1.12-1-aarch64.pkg.tar.zst
 ```
 
 ### Optional image overlays for builders
@@ -116,7 +120,7 @@ python3 tests/check_device.py out/device-0.1.11/phone-suite-0.1.11-1-aarch64.pkg
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.11-$(uname -m).tar.gz out/mobile-data-0.1.11-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.12-$(uname -m).tar.gz out/mobile-data-0.1.12-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -170,9 +174,12 @@ On a native ARM64 Linux host with Bubblewrap, unpack the image's `rootfs.tar.zst
 tests/check-edge ../unpacked-root
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
-tests/check-installer ../unpacked-root out/device-0.1.11/phone-suite-0.1.11-1-aarch64.pkg.tar.zst
-tests/check-upgrade ../unpacked-root out/device-0.1.11/phone-suite-0.1.11-1-aarch64.pkg.tar.zst ../phone-suite-0.1.10-1-aarch64.pkg.tar.zst
+tests/check-installer ../unpacked-root out/device-0.1.12/phone-suite-0.1.12-1-aarch64.pkg.tar.zst
+tests/check-upgrade ../unpacked-root out/device-0.1.12/phone-suite-0.1.12-1-aarch64.pkg.tar.zst ../phone-suite-0.1.10-1-aarch64.pkg.tar.zst
+tests/check-update ../unpacked-root out/device-0.1.12/phone-suite-0.1.12-1-aarch64.pkg.tar.zst ../phone-suite-0.1.11-1-aarch64.pkg.tar.zst
 ```
+
+`check-update` updates from one package to the other the way Phone's settings do.
 
 The test starts the image's programs with a blank home directory, a private session bus and a headless Wayland display. It opens all three applications, checks that the user agent changes the Phone and Messages screens and verifies that the three D-Bus launchers reuse their windows. It exercises the Mobile Data popup, Control Center, lock screen indicator, paginated SIM contact reads, a simulated SIM swap and a masked unlock. A local test socket checks command order and rejects duplicate requests. The setup test uses the image's plugin registry with an in-memory bar layout and substitutes for sudo and systemctl. It checks two provider formats, locked cards, active calls and repeated setup. The installer test simulates downloads and privileged commands. It rejects truncated or corrupt archives and older versions.
 

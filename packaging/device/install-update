@@ -1,0 +1,62 @@
+#!/bin/bash
+# Install the newest release of Phone Suite as root. phone-suite-update starts it
+# through pkexec, which asks for the password. It takes nothing from its caller:
+# the release, its digest and its version come from GitHub alone, so whoever asks
+# can only get the official package, and never an older one.
+set -euo pipefail
+export PATH=/usr/bin:/bin LC_ALL=C.UTF-8
+umask 077
+releases=https://github.com/BLTs-Ice/phone-suite/releases
+
+fail() {
+  echo "failed $1"
+  exit 1
+}
+
+# The network is read without root's rights.
+get() { # URL LIMIT SECONDS
+  runuser -u nobody -- curl -q --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 12 \
+    --max-time "$3" --max-filesize "$2" --retry 2 "$1" </dev/null 2>/dev/null
+}
+
+main() {
+  [[ $EUID == 0 && $# == 0 ]] || exit 2
+  local have version sha256 size name now last=-1 download
+  [[ ! -e /var/lib/pacman/db.lck ]] || fail busy
+  have=$(pacman -Q phone-suite 2>/dev/null) || fail install
+  have=${have#* }
+
+  work=$(mktemp -d /var/tmp/phone-suite.XXXXXXXX)
+  trap 'rm -rf -- "$work"' EXIT
+  get "$releases/latest/download/update.json" 65536 30 >"$work/update.json" || fail network
+  version=$(jq -er '.version | select(test("^[0-9]+([.][0-9]+){2,3}$"))' "$work/update.json" 2>/dev/null) || fail check
+  sha256=$(jq -er '.sha256 | select(test("^[0-9a-f]{64}$"))' "$work/update.json" 2>/dev/null) || fail check
+  size=$(jq -er '.size | select(type == "number" and . == floor and . > 0 and . <= 16777216)' "$work/update.json" 2>/dev/null) || fail check
+  [[ $(vercmp "$version-1" "$have") -gt 0 ]] || fail current
+
+  name=phone-suite-$version-1-aarch64.pkg.tar.zst
+  echo 'downloading 0'
+  get "$releases/download/v$version/$name" 16777216 300 >"$work/$name" &
+  download=$!
+  while kill -0 "$download" 2>/dev/null; do
+    now=$(($(stat -c %s "$work/$name" 2>/dev/null || echo 0) * 100 / size))
+    ((now <= 100 && now > last)) && echo "downloading $now" && last=$now
+    sleep 0.3
+  done
+  wait "$download" || fail network
+  printf '%s  %s\n' "$sha256" "$work/$name" | sha256sum -c --quiet - >/dev/null 2>&1 || fail check
+  [[ $(pacman -Qp "$work/$name" 2>/dev/null) == "phone-suite $version-1" ]] || fail check
+
+  echo installing
+  # Nothing is asked. A package that would replace another one is refused.
+  pacman -U --noconfirm --noprogressbar "$work/$name" </dev/null >&2 || fail install
+  [[ $(pacman -Q phone-suite) == "phone-suite $version-1" ]] || fail install
+  echo "installed $version"
+}
+
+# The phone would fall asleep in the middle of it.
+if [[ -z ${PHONE_SUITE_AWAKE:-} && $# == 0 ]]; then
+  PHONE_SUITE_AWAKE=1 exec systemd-inhibit --what=sleep --mode=block --who='Phone Suite' --why='Installing an update' "$0"
+fi
+main "$@"
+exit

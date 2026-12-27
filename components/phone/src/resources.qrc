@@ -21,7 +21,9 @@
         <file alias="SimPage.qml">SimPage.qml</file>
         <file alias="AskPopup.qml">AskPopup.qml</file>
         <file alias="RecordingNotice.qml">RecordingNotice.qml</file>
+        <file alias="LanguagePage.qml">LanguagePage.qml</file>
         <file alias="RecordingPage.qml">RecordingPage.qml</file>
+        <file alias="UpdatePage.qml">UpdatePage.qml</file>
         <file alias="PeoplePage.qml">PeoplePage.qml</file>
         <file alias="RecordingRow.qml">RecordingRow.qml</file>
         <file alias="RecordingView.qml">RecordingView.qml</file>

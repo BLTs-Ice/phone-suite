@@ -156,6 +156,13 @@ def stage(dest, standalone=False):
         setup = dest / "usr/bin/phone-suite-setup"
         shutil.copyfile(ROOT / "packaging/device/phone-suite-setup", setup)
         setup.chmod(0o755)
+        for name, folder, mode in (
+                ("phone-suite-update", "usr/bin", 0o755), ("install-update", "usr/lib/phone-suite", 0o755),
+                ("org.omarchy.phone-suite.policy", "usr/share/polkit-1/actions", 0o644)):
+            target = dest / folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(DEVICE / name, target)
+            target.chmod(mode)
 
 
 def patch(tree, check=False):

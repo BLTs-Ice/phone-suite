@@ -1,4 +1,5 @@
 #include "translator.h"
+#include "settingsfile.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -9,6 +10,7 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
+#include <algorithm>
 
 Translator::Translator(const QString &languageFile, const QString &catalogDirectory, QObject *parent)
     : QTranslator(parent),
@@ -40,14 +42,49 @@ Translator::~Translator() {
         QCoreApplication::removeTranslator(this);
 }
 
+static bool isCode(const QString &code) {
+    static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
+    return valid.match(code).hasMatch();
+}
+
 // One registry code on the first line; anything else, or no file, is English.
 QString Translator::readLanguage(const QString &path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return "en";
     const QString code = QString::fromUtf8(file.readLine()).trimmed();
-    static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
-    return valid.match(code).hasMatch() ? code : "en";
+    return isCode(code) ? code : "en";
+}
+
+void Translator::followSettings(const QString &path) {
+    m_settings = path;
+    reload();
+}
+
+void Translator::setChoice(const QString &code) {
+    if (m_settings.isEmpty() || code == m_choice || !SettingsFile::write(m_settings, "language", code))
+        return;
+    reload();
+}
+
+QString Translator::nameOf(const QString &code) const {
+    for (const QString &name : {code, code.section('-', 0, 0)}) {
+        QFile catalog(m_catalogDirectory + "/" + name + ".json");
+        if (catalog.open(QIODevice::ReadOnly))
+            // Every catalog translates this word with the name of its own language.
+            return QJsonDocument::fromJson(catalog.readAll()).object().value(QT_TR_NOOP("English")).toString();
+    }
+    return code == "en" ? QString() : nameOf("en");
+}
+
+QVariantList Translator::languages() const {
+    QVariantList all;
+    for (const QFileInfo &file : QDir(m_catalogDirectory).entryInfoList({"*.json"}, QDir::Files))
+        all << QVariantMap{{"code", file.completeBaseName()}, {"name", nameOf(file.completeBaseName())}};
+    std::sort(all.begin(), all.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value("name").toString() < b.toMap().value("name").toString();
+    });
+    return all;
 }
 
 // CLDR cardinal plural categories for whole counts, for Omarchy's languages
@@ -121,15 +158,33 @@ void Translator::reload() {
     // omarchy-language replaces the file, which drops it from the watch, and a
     // first pick creates it, and maybe its directory; watch the nearest
     // existing directory too and re-arm every time.
-    QString directory = QFileInfo(m_languageFile).absolutePath();
-    while (!QFileInfo::exists(directory) && directory != "/")
-        directory = QFileInfo(directory).absolutePath();
-    m_watcher.addPath(directory);
-    if (QFileInfo::exists(m_languageFile))
-        m_watcher.addPath(m_languageFile);
+    for (const QString &path : {m_languageFile, m_settings}) {
+        if (path.isEmpty())
+            continue;
+        QString directory = QFileInfo(path).absolutePath();
+        while (!QFileInfo::exists(directory) && directory != "/")
+            directory = QFileInfo(directory).absolutePath();
+        m_watcher.addPath(directory);
+        if (QFileInfo::exists(path))
+            m_watcher.addPath(path);
+    }
+
+    QString choice = m_settings.isEmpty() ? QString() : SettingsFile::read(m_settings).value("language").toString();
+    if (!isCode(choice))
+        choice.clear();
+    if (choice != m_choice) {
+        m_choice = choice;
+        emit choiceChanged();
+    }
+
+    const QString system = readLanguage(m_languageFile);
+    if (system != m_systemLanguage) {
+        m_systemLanguage = system;
+        emit systemLanguageChanged();
+    }
 
     // Catalogs are compiled in, so only a different language needs a reload.
-    const QString language = readLanguage(m_languageFile);
+    const QString language = choice.isEmpty() ? system : choice;
     if (language == this->language())
         return;
 
