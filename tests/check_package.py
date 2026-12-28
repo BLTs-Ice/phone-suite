@@ -31,7 +31,8 @@ dbus = {f"usr/share/dbus-1/services/org.omarchy.{app.title()}App.service": app
 required = {
     *panel_required, *dbus, "usr/share/phone/profiles/d211.json",
     "usr/bin/contacts", "usr/bin/messages", "usr/bin/phone", "usr/bin/phone-voice", "usr/bin/phone-recording",
-    "usr/bin/phone-transcribe", "usr/share/licenses/phone/whisper.cpp", "usr/share/licenses/phone/LICENSE.models",
+    "usr/bin/phone-transcribe", "usr/bin/phone-transcribe-agent",
+    "usr/share/licenses/phone/whisper.cpp", "usr/share/licenses/phone/LICENSE.models",
     "usr/lib/systemd/user/phone-agent.service", "usr/lib/systemd/user/phone-voice.service",
     "usr/share/licenses/phone-suite/components.lock",
     "usr/share/licenses/phone-suite/LICENSE.shell",
@@ -89,7 +90,9 @@ with tarfile.open(sys.argv[1]) as archive:
             assert f"Icon={icons[path.stem]}" in text.splitlines(), name
             for lang in locales - {"en"}:
                 assert f"Name[{lang.split('-')[0]}]=" in text, (name, lang)
-        if name.startswith("usr/bin/"):
+        if name == "usr/bin/phone-transcribe-agent":
+            assert entry.mode & 0o111 and data == (source / "phone/transcription/phone-transcribe-agent").read_bytes()
+        elif name.startswith("usr/bin/"):
             assert path.name in {*dbus.values(), "phone-voice", "phone-recording", "phone-transcribe"}, name
             assert entry.mode & 0o111 and data.startswith(b"\x7fELF"), name
         if name.endswith("/Devices.js"):

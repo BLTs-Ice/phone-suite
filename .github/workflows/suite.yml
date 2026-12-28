@@ -16,14 +16,14 @@ jobs:
       - name: Install dependencies
         run: |
           pacman -Syu --noconfirm --needed git python base-devel cmake dbus qt6-base qt6-declarative \
-            qt6-svg qt6-imageformats ttf-dejavu alsa-lib libpulse libsndfile systemd-libs webrtc-audio-processing-1
+            qt6-svg qt6-imageformats ttf-dejavu alsa-lib libpulse libsndfile ffmpeg systemd-libs webrtc-audio-processing-1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: OrchardLinux/omarchy-a
-          ref: fd0d458d9308a3d75ebc3678f2f0b7887ce68611
+          ref: e049fe707ea094c06ba449800e765c1635250480
           path: fixture
           persist-credentials: false
       - name: Test as a desktop user

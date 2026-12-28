@@ -56,7 +56,7 @@ Item {
                 width: parent.width
                 spacing: 0
                 Note {
-                    text: qsTr("Tap to download a multilingual Whisper model. Recordings and transcripts stay on this phone.")
+                    text: qsTr("Tap to download a multilingual Whisper model. Local transcription works offline.")
                 }
                 Repeater {
                     model: page.models.catalog

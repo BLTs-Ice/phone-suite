@@ -2,11 +2,11 @@
 
 Release dates use UTC. See the [device support table](README.md#device-support) for compatibility and [Phone's update instructions](README.md#update) for installation.
 
-## Unreleased
+## [0.1.16.2](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.16.2) · Development release · 2026-12-28
 
 - Choose a multilingual Whisper model in Phone settings. Base, Small and Medium are optional downloads with independent file verification.
 - Transcribe saved stereo calls locally. Each side has its own language setting. Tap a timestamped line to play the audio or delete the transcript while keeping the recording. The CPU worker stops when a call starts.
-
+- Request an optional, temporary reply from Omarchy’s default agent after confirming what to share. Claude, Codex and Grok review local text. OpenCode with Google Gemini Flash can transcribe separate audio channels. Phone shows the other person’s saved name and labels your side as You.
 - Phone checks the microphone each time it opens. When the system already applies gain, the recorder and optional call helper skip the second boost. Peak limiting, speakerphone echo cancellation and mute stay active. Other inputs keep their previous gain.
 - Added tests for both kinds of input under the same device name, including the recorded track and the voice sent by the helper. Providers that handle call audio, including `cellular-intel`, need their own update.
 

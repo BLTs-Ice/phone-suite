@@ -1,5 +1,5 @@
 {
-  "version": "0.1.16.1",
+  "version": "0.1.16.2",
   "components": {
     "contacts": {
       "repository": "https://github.com/BLTs-Ice/contacts",
@@ -13,8 +13,8 @@
     },
     "phone": {
       "repository": "https://github.com/BLTs-Ice/phone",
-      "commit": "2f31c69697f889920ecaff4d3fef5c428882a6cc",
-      "sha256": "93b974b3c16f37f0a792af3e7a4722e9ed06584f61926d9f5a96a8a8a7248074"
+      "commit": "fb3e380ce68803136dcc1cb78208c34b11aa5552",
+      "sha256": "f679f2d632e72a147ba973f6a5a54f4ce6bbd949d02255a032a52f3a0cb94d07"
     },
     "mobile-data": {
       "repository": "https://github.com/BLTs-Ice/mobile-data",
@@ -24,7 +24,7 @@
   },
   "omarchy_a": {
     "repository": "https://github.com/OrchardLinux/omarchy-a",
-    "commit": "fd0d458d9308a3d75ebc3678f2f0b7887ce68611",
+    "commit": "e049fe707ea094c06ba449800e765c1635250480",
     "files": {
       "config/omarchy/shell.json": "7749a342a88b36d9d69d31c4584ace1eaccc73f54c7dc1a179969c65dbab896f",
       "shell/plugins/status/StatusCluster.qml": "de4d720208fa79a5651848d6599a17103382c604e31e4488165a14cf8d66e1ce",

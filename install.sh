@@ -4,8 +4,8 @@ set -euo pipefail
 export PATH=/usr/bin:/bin
 umask 077
 
-version=0.1.16
-sha256=01e47f3175c48f4db20ad37cead911de88092214972eddf18995ae4e67340489
+version=0.1.16.2
+sha256=21cda286d851a1af2cbcc77bf4f93118745f2ea58784ff6ed57e14cff989db6e
 
 fail() {
   printf 'Phone Suite: %s\n' "$*" >&2

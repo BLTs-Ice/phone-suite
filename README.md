@@ -4,7 +4,7 @@ Phone, Messages, Contacts and the Mobile Data panel in one package for **ARM64 O
 
 [Features](#supported-features) · [Device support](#device-support) · [Install](#install-or-update-on-a-phone) · [Update from Phone](#update) · [Preview](#preview) · [Changelog](CHANGELOG.md)
 
-**Local preview 0.1.16.1.** This checkout includes the new transcript feature. The public installer keeps its previous release pin. For this preview, use the native package produced by [building from source](#build-from-source). The package contains the recognizer and a small speech detector. You can download the speech recognition models later in Settings.
+**[Development release 0.1.16.2](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.16.2)** · Install this preview with the commands below. The stable updater continues to follow the latest stable release. Download speech models separately in Phone settings.
 
 ## Supported features
 
@@ -25,7 +25,9 @@ Phone, Messages, Contacts and the Mobile Data panel in one package for **ARM64 O
 
 Recording needs compatible PipeWire or PulseAudio call streams. Files are stored locally in Opus format. **Get consent before recording.** Phone does not announce recording to the other person.
 
-Transcription is an unreleased CPU feature tested on synthetic stereo audio on ARM64 Linux. The iPhone 8 Plus has yet to be tested with these models. Automatic language detection runs per utterance. Separate language choices are available for the caller and the phone owner. Audio and text stay on the phone. Only model downloads need a connection. Deleting a recording removes its transcript, while removing a model keeps the transcripts.
+Local transcription uses the CPU. Automatic language detection runs per utterance. Choose a language for each speaker to improve recognition of short replies. Local transcription works offline once the model is on the phone. Deleting a recording removes its local transcript. Removing a model keeps existing transcripts. Performance on the iPhone 8 Plus still needs verification.
+
+**[Optional agent](components/phone/README.md#optional-omarchy-agent)** · Choose and sign in to an agent in Omarchy. The Transcript page asks before sending data. Claude, Codex and Grok review the Whisper text, labels and timing. OpenCode with Google Gemini Flash can receive separate audio channels for calls up to 15 minutes. The left channel uses the saved contact name or Other person. The right channel is You. Check consent before sharing. The provider may retain data. Phone shows the response only in this view. We tested this integration with simulated clients.
 
 If the active microphone reports `omarchy.microphone.gain-applied=true`, Phone uses the system level for your side of a recording and for calls handled by its optional voice helper. Other microphones keep adaptive gain. When the cellular service carries your voice, it controls the level the other person hears. Update that service separately for the same behavior.
 
@@ -91,13 +93,13 @@ Open a terminal in an **ARM64 Omarchy A** session and run the installer as your 
 **On a provisioned phone, default setup enables mobile data, VoLTE and Wi-Fi Calling where supported. Your carrier may charge for data, including roaming.** Setup places no calls and sends no SMS.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/phone-suite-dev/install.sh | bash
 ```
 
 To install the apps and preserve your modem settings, use this command instead.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/main/install.sh | bash -s -- --apps-only
+curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone-suite/phone-suite-dev/install.sh | bash -s -- --apps-only
 ```
 
 The [installer](install.sh) checks the SHA-256 digest, package name and version before asking pacman to install the package. Enter your password only at the local sudo prompt. Setup enables the Phone agent for your user account. On D211 with baseband audio it also enables the legacy call audio helper when needed.
@@ -108,11 +110,11 @@ The [installer](install.sh) checks the SHA-256 digest, package name and version 
 
 ### Manual installation
 
-Download the package and checksum list from the [ARM64 release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.16). In the download directory, verify the file before installing.
+Download the package and checksum list from the [ARM64 release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.16.2). In the download directory, verify the file before installing.
 
 ```sh
-grep -F '  phone-suite-0.1.16-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.16 | sha256sum -c - &&
-  sudo pacman -U ./phone-suite-0.1.16-1-aarch64.pkg.tar.zst &&
+grep -F '  phone-suite-0.1.16.2-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.16.2 | sha256sum -c - &&
+  sudo pacman -U ./phone-suite-0.1.16.2-1-aarch64.pkg.tar.zst &&
   phone-suite-setup --apps-only
 ```
 
@@ -126,7 +128,7 @@ Run `sudo pacman -R phone-suite`. Sign out and back in if the desktop still show
 
 Tap **Mobile Data** in Control Center to switch data on or off. Press and hold the tile to open the network and calling settings. Signal strength appears beside Wi-Fi in the top bar and on the lock screen. On a desktop with a mouse, click the signal bars to open the panel.
 
-Control Center and the lock screen integrations are tested against [Omarchy A Edge](https://github.com/OrchardLinux/omarchy-a/tree/fd0d458d9308a3d75ebc3678f2f0b7887ce68611). If an update changes those desktop files, the original controls take over and the top bar popup remains available with a mouse. Setup keeps your layout and waits for the desktop to unlock before refreshing it.
+Control Center and the lock screen integrations are tested against [Omarchy A Edge](https://github.com/OrchardLinux/omarchy-a/tree/e049fe707ea094c06ba449800e765c1635250480). If an update changes those desktop files, the original controls take over and the top bar popup remains available with a mouse. Setup keeps your layout and waits for the desktop to unlock before refreshing it.
 
 ## Preview
 
@@ -180,22 +182,22 @@ A kernel driver, a QMI device or a custom command-line tool alone needs an adapt
 
 ## Build from source
 
-Download the [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) or clone the repository. Both include the four components without submodules.
+Download the [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/phone-suite-dev.zip) or clone the repository. Both include the four components without submodules.
 
-Use a native Linux system with Python 3.11+, Git, CMake, a C++17 compiler, Make, pkg-config, D-Bus, Qt 6 Base, Declarative, SVG, Image Formats and an SQLite Qt driver. The optional D211 call audio helper uses ALSA, libpulse, libsystemd and webrtc-audio-processing-1. Recording and local transcription use libsndfile with Opus support. The CPU helper builds from the [pinned whisper.cpp archive](components/phone/transcription/whisper.json). To reuse a verified download, export `PHONE_WHISPER_ARCHIVE` with the absolute path to the source tarball before running `./suite`. No Whisper speech recognition weights are included in the package. The panel tests use the Qt tools under `/usr/lib/qt6/bin` on Arch Linux.
+Use a native Linux system with Python 3.11+, FFmpeg (including ffprobe), Git, CMake, a C++17 compiler, Make, pkg-config, D-Bus, Qt 6 Base, Declarative, SVG, Image Formats and an SQLite Qt driver. The optional D211 call audio helper uses ALSA, libpulse, libsystemd and webrtc-audio-processing-1. Recording and local transcription use libsndfile with Opus support. The CPU helper builds from the [pinned whisper.cpp archive](components/phone/transcription/whisper.json). To reuse a verified download, export `PHONE_WHISPER_ARCHIVE` with the absolute path to the source tarball before running `./suite`. No Whisper speech recognition weights are included in the package. The panel tests use the Qt tools under `/usr/lib/qt6/bin` on Arch Linux.
 
 ```sh
 ./suite verify
 git clone https://github.com/OrchardLinux/omarchy-a.git ../omarchy-a
-git -C ../omarchy-a checkout --detach fd0d458d9308a3d75ebc3678f2f0b7887ce68611
+git -C ../omarchy-a checkout --detach e049fe707ea094c06ba449800e765c1635250480
 ```
 
 Build the native package on an aarch64 Arch Linux host with `base-devel`. Run makepkg as an ordinary user.
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.1.16.1 && makepkg)
-python3 tests/check_device.py out/device-0.1.16.1/phone-suite-0.1.16.1-1-aarch64.pkg.tar.zst
+(cd out/device-0.1.16.2 && makepkg)
+python3 tests/check_device.py out/device-0.1.16.2/phone-suite-0.1.16.2-1-aarch64.pkg.tar.zst
 ```
 
 For an offline test of the recognizer with speech generated by eSpeak NG and FFmpeg, run `components/phone/tests/check-transcription out/phone/phone-transcribe /path/to/ggml-base-q5_1.bin`. See [local transcripts](components/phone/README.md#local-transcripts) for model locations and limitations.
@@ -207,7 +209,7 @@ To check the call helper and recorder, run `components/phone/tests/check-recordi
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.16.1-$(uname -m).tar.gz out/mobile-data-0.1.16.1-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.16.2-$(uname -m).tar.gz out/mobile-data-0.1.16.2-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -258,10 +260,10 @@ tests/check-edge ../unpacked-root unlisted --external
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
 # Installer tests require a matching installer version and SHA-256 in a disposable test checkout.
-tests/check-installer ../unpacked-root out/device-0.1.16.1/phone-suite-0.1.16.1-1-aarch64.pkg.tar.zst
+tests/check-installer ../unpacked-root out/device-0.1.16.2/phone-suite-0.1.16.2-1-aarch64.pkg.tar.zst
 # Use an image without Phone Suite for the tests that install packages.
-tests/check-upgrade ../clean-root out/device-0.1.16.1/phone-suite-0.1.16.1-1-aarch64.pkg.tar.zst ../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
-tests/check-update ../clean-root out/device-0.1.16.1/phone-suite-0.1.16.1-1-aarch64.pkg.tar.zst ../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
+tests/check-upgrade ../clean-root out/device-0.1.16.2/phone-suite-0.1.16.2-1-aarch64.pkg.tar.zst ../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
+tests/check-update ../clean-root out/device-0.1.16.2/phone-suite-0.1.16.2-1-aarch64.pkg.tar.zst ../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
 ```
 
 `check-update` updates from one package to the other the way Phone's settings do.
@@ -272,4 +274,4 @@ The optional second argument sets the simulated board. In external mode the agen
 
 ## Licenses
 
-Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/fd0d458d9308a3d75ebc3678f2f0b7887ce68611) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.
+Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/e049fe707ea094c06ba449800e765c1635250480) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.

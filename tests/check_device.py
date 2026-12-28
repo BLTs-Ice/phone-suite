@@ -78,7 +78,10 @@ def check(package, image=None):
     assert not any(path.endswith(".bin") and "ggml-" in path for path in files)
     programs = {"contacts", "phone", "phone-voice", "phone-recording", "phone-transcribe", "messages"}
     assert {p for p in files if p.startswith("usr/bin/")} == {
-        "usr/bin/" + name for name in programs | {"phone-suite-setup", "phone-suite-update"}}
+        "usr/bin/" + name for name in programs | {"phone-suite-setup", "phone-suite-update", "phone-transcribe-agent"}}
+    assert files["usr/bin/phone-transcribe-agent"] == (root / "components/phone/transcription/phone-transcribe-agent").read_bytes()
+    for component in ("python", "ffmpeg"):
+        assert f"depend = {component}" in metadata
     for name in programs:
         elf = files["usr/bin/" + name]
         assert elf.startswith(b"\x7fELF\x02\x01") and elf[18:20] == b"\xb7\x00", name

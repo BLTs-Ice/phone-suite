@@ -21,6 +21,9 @@ class Transcript : public QObject {
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
     Q_PROPERTY(QString model READ model NOTIFY changed)
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
+    Q_PROPERTY(QString agent READ agent NOTIFY changed)
+    Q_PROPERTY(QString replyFrom READ replyFrom NOTIFY changed)
+    Q_PROPERTY(bool asking READ asking NOTIFY changed)
 
 public:
     Transcript(Backend *backend, SpeechModels *models, const QString &program);
@@ -35,8 +38,15 @@ public:
     int progress() const { return m_progress; }
     QString problem() const { return m_problem; }
     QString model() const { return m_model; }
-    QVariantList entries() const { return m_entries; }
+    QVariantList entries() const { return m_reply.isEmpty() ? m_entries : m_reply; }
+    QString agent() const { return m_agent; }
+    QString replyFrom() const { return m_replyFrom; }
+    bool asking() const { return running() && !m_provider.isEmpty(); }
     Q_INVOKABLE void start(const QString &otherLanguage, const QString &myLanguage);
+    Q_INVOKABLE void refreshAgent();
+    Q_INVOKABLE void ask(const QString &provider, const QString &other, const QString &me,
+                         const QString &otherLanguage, const QString &myLanguage);
+    Q_INVOKABLE void dismiss();
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void remove();
 
@@ -45,6 +55,9 @@ signals:
 
 private:
     void load();
+    void begin(const QString &otherLanguage, const QString &myLanguage, const QString &provider);
+    void launch(const QString &program, const QStringList &args, const QByteArray &input = {});
+    void send(const QJsonArray &entries);
     void read();
     void complete(int code);
     void stop(const QString &reason);
@@ -58,11 +71,15 @@ private:
 
     QString m_path, m_problem, m_model;
     QVariantList m_entries;
+    QString m_agent, m_provider, m_replyFrom;
+    QVariantList m_reply;
+    QJsonObject m_speakers;
+    bool m_sending = false;
     qint64 m_duration = 0;
 
     QProcess *m_worker = nullptr;
     QString m_job, m_jobModel;
-    QJsonObject m_source;
+    QJsonObject m_source, m_displayedSource;
     qint64 m_jobDuration = 0;
     int m_progress = 0;
     QByteArray m_output;

@@ -113,7 +113,20 @@ Open a recording and choose **Transcript → Transcribe**. Leave both languages 
 
 The worker uses two CPU threads. It reads Phone’s 16 kHz stereo files and runs Silero voice activity detection on each channel separately. The channel identifies the side of the call, so two people on the same end share a label. Overlapping speech on different ends keeps both times. Echo or a speakerphone can still put a voice on both channels. There is no dependency on Apple frameworks or Neural Engine support.
 
-Audio and text stay on the device. Model files live in `~/.local/share/phone/models/`. A completed transcript is an owner-only `.opus.transcript.json` file alongside its recording. **Copy to Downloads** copies only the audio. Deleting a recording also removes its transcript. You can delete the transcript alone and transcribe again with another model. Removing a model keeps completed transcripts. One recording can be processed at a time while Phone is open. A call or quitting Phone cancels unfinished work.
+For local transcription, audio and text stay on the device. Model files live in `~/.local/share/phone/models/`. A completed transcript is an owner-only `.opus.transcript.json` file alongside its recording. **Copy to Downloads** copies only the audio. Deleting a recording also removes its transcript. You can delete the transcript alone and transcribe again with another model. Removing a model keeps completed transcripts. One recording can be processed at a time while Phone is open. A call or quitting Phone cancels unfinished work.
+
+### Optional Omarchy agent
+
+Choose and sign in to an agent in Omarchy. From **Transcript → Default agent**, review the sharing prompt and tap **Send** for this recording. Local transcription never invokes an agent automatically. Phone uses the selected account without asking for credentials. The agent and its provider may transmit or retain data according to their settings and policies. Check consent before sharing a call.
+
+| Omarchy default | What is sent |
+| --- | --- |
+| Claude, Codex, Grok | Whisper text with channel, language and timing, plus the saved contact name. If there is no transcript, select a local model first. Its draft stays in memory. These clients review text and cannot verify it against audio. |
+| OpenCode 2.4.6+ with Google Gemini Flash | Both channels as separate mono files, duration and contact name. Maximum 15 minutes. Requires the native Google connection. Phone selects the google/gemini-flash-latest route to avoid a fallback to an unrelated provider. The bridge checks for two completed audio reads and requests removal of its own temporary OpenCode session when the command exits. An interrupted session may remain in the client. No local model is required. |
+
+The left channel uses the saved contact name or **Other person**. The right channel is **You**. Phone asks the agent to detect changes in language and keep the original speech. Text review preserves the original timestamps and speakers. The result is temporary. Close the reply to restore any saved local transcript. Leaving this view or receiving a call cancels a pending request. Cancellation cannot recall data already sent. An unsupported agent, login error or malformed response never switches providers.
+
+The agent bridge needs Python 3, FFmpeg, the Omarchy CLI and an installed client. No client or model is bundled. The automated tests use synthetic stereo and simulated client replies. Provider versions, permissions and accounts affect live results.
 
 ## Build and install
 

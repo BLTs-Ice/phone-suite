@@ -1698,8 +1698,62 @@ esac
         QVERIFY(!text.busy());
     }
 
+    void agentRequestIsBoundToTheRecording() {
+        QTemporaryDir dir;
+        const auto home = qgetenv("HOME");
+        const auto restore = qScopeGuard([&] { qputenv("HOME", home); });
+        qputenv("HOME", dir.path().toUtf8());
+        const auto folder = dir.filePath(".config/omarchy/defaults");
+        QVERIFY(QDir().mkpath(folder) && write(folder + "/agent", "opencode\n"));
+        const auto program = dir.filePath("worker");
+        QVERIFY(write(program, "#!/bin/sh\nexit 1\n"));
+        const auto helper = program + "-agent";
+        QVERIFY(write(helper, R"SH(#!/bin/sh
+cat > "$HOME/request"
+pwd > "$HOME/directory"
+exec sleep 30
+)SH"));
+        for (const auto &p : {program, helper})
+            QVERIFY(QFile::setPermissions(p, QFile::ReadOwner | QFile::ExeOwner));
+        const auto input = dir.filePath("one.opus");
+        QVERIFY(write(input, "one"));
+        CallStore store(dir.filePath("phone.sqlite"));
+        FakeClient client;
+        Backend backend(&store, &client);
+        SpeechModels models(dir.filePath("settings.json"), dir.path());
+        Transcript text(&backend, &models, program);
+        text.show(input, 2);
+        QVERIFY(models.selected().isEmpty());
+        text.ask("opencode", "Other person", "You", "auto", "auto");
+        QTRY_VERIFY(!readCatalog(dir.filePath("request")).isEmpty());
+        const auto request = readCatalog(dir.filePath("request"));
+        QCOMPARE(request["audio"].toString(), input);
+        QVERIFY(!request.contains("entries"));
+        QVERIFY(text.asking());
+        QFile marker(dir.filePath("directory"));
+        QTRY_VERIFY(marker.size() > 1);
+        QVERIFY(marker.open(QIODevice::ReadOnly));
+        const auto work = QString::fromUtf8(marker.readAll().trimmed());
+        QVERIFY(!work.isEmpty() && QDir(work).exists());
+        text.dismiss();
+        QTRY_VERIFY(!QDir(work).exists());
+        QVERIFY(!text.busy() && text.entries().isEmpty());
+        QVERIFY(!QFileInfo::exists(CallRecorder::transcriptPath(input)));
+        QVERIFY(QFile::remove(dir.filePath("request")));
+        QVERIFY(write(input, "replaced"));
+        text.ask("opencode", "Other person", "You", "auto", "auto");
+        QCOMPARE(text.problem(), "audio");
+        QVERIFY(!text.busy() && !QFileInfo::exists(dir.filePath("request")));
+    }
+
     void recordingsFromTheCallToThePlayer() {
         QTemporaryDir dir;
+        const auto home = qgetenv("HOME");
+        const auto restore = qScopeGuard([&] { qputenv("HOME", home); });
+        qputenv("HOME", dir.path().toUtf8());
+        const QString defaults = dir.filePath(".config/omarchy/defaults");
+        QVERIFY(QDir().mkpath(defaults));
+        QVERIFY(write(defaults + "/agent", "codex\n"));
         const auto preview = qEnvironmentVariable("PHONE_CALL_PREVIEWS");
         if (!preview.isEmpty() && QFile::exists(preview + "/colors.toml"))
             QVERIFY(QDir(dir.path()).mkdir("theme") && QFile::copy(preview + "/colors.toml", dir.path() + "/theme/colors.toml"));
@@ -1735,6 +1789,13 @@ echo 'progress 11'
 echo '[{"start":650,"end":6230,"side":"other","language":"en","text":"Good morning, thank you for calling. I will see you at the train station tomorrow."},{"start":7400,"end":13750,"side":"me","language":"tr","text":"Merhaba, nasılsın? Yarın sabah saat 9’da İstanbul için yola çıkacağız."},{"start":14600,"end":18160,"side":"other","language":"en","text":"Please remember to bring your ticket and your passport."},{"start":19280,"end":23890,"side":"me","language":"tr","text":"Tamam, çok teşekkür ederim. O zaman yarın görüşürüz."}]'
 )SH"));
         QVERIFY(QFile::setPermissions(worker, QFile::ReadOwner | QFile::ExeOwner));
+        const QString helper = worker + "-agent";
+        QVERIFY(write(helper, R"SH(#!/bin/sh
+test "$#" -eq 0 || exit 2
+cat > "$HOME/submitted"
+echo '[{"start":650,"end":6230,"side":"other","language":"en","text":"Good morning!"}]'
+)SH"));
+        QVERIFY(QFile::setPermissions(helper, QFile::ReadOwner | QFile::ExeOwner));
         ContactBook book(dir.path() + "/contacts");
         Contact ada, grace;
         ada.name = "Ada Lovelace";
@@ -1916,6 +1977,32 @@ echo '[{"start":650,"end":6230,"side":"other","language":"en","text":"Good morni
         QCOMPARE(QFile::permissions(cache) & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions{});
         QTRY_VERIFY(find("transcriptLine-1"));
         shot("transcript");
+        const auto submitted = dir.filePath("submitted");
+        QVERIFY(!QFileInfo::exists(submitted));
+        tap("reviewTranscript");
+        shot("consent");
+        choose("confirmAgent", "askCancel");
+        QVERIFY(!QFileInfo::exists(submitted));
+        // A default change between the popup and confirmation requires fresh consent.
+        tap("reviewTranscript");
+        QVERIFY(write(defaults + "/agent", "claude\n"));
+        choose("confirmAgent", "askAccept");
+        QCOMPARE(recordings.transcript()->problem(), "agent");
+        QVERIFY(!QFileInfo::exists(submitted));
+        tap("reviewTranscript");
+        choose("confirmAgent", "askAccept");
+        QTRY_COMPARE(recordings.transcript()->replyFrom(), QString("claude"));
+        QCOMPARE(recordings.transcript()->entries().size(), 1);
+        const auto sent = readCatalog(submitted);
+        QCOMPARE(sent["speakers"].toObject()["other"].toString(), ada.name);
+        QCOMPARE(sent["speakers"].toObject()["me"].toString(), translator.translate("TranscriptPage", "You"));
+        QVERIFY(!sent.contains("audio") && !sent.contains("peer"));
+        QCOMPARE(sent["entries"].toArray().size(), 4);
+        QCOMPARE(readCatalog(cache)["entries"].toArray().size(), 4);
+        shot("agent-reply");
+        tap("reviewTranscript");
+        QCOMPARE(recordings.transcript()->entries().size(), 4);
+        QVERIFY(recordings.transcript()->replyFrom().isEmpty());
         tap("transcriptLine-1");
         QTRY_COMPARE(told().last(), QString("play 1-754.opus 7.40 1.5"));
         tap("playTranscript");
@@ -1932,6 +2019,12 @@ echo '[{"start":650,"end":6230,"side":"other","language":"en","text":"Good morni
         tap("deleteTranscript");
         choose("confirmDeleteTranscript", "askAccept");
         QVERIFY(!QFileInfo::exists(cache));
+        QVERIFY(recordings.transcript()->entries().isEmpty());
+        tap("askAgent");
+        choose("confirmAgent", "askAccept");
+        QTRY_COMPARE(recordings.transcript()->replyFrom(), QString("claude"));
+        QVERIFY(!QFileInfo::exists(cache));
+        tap("reviewTranscript");
         QVERIFY(recordings.transcript()->entries().isEmpty());
         tap("chooseSpeechModel");
         tap("removeModel-Small");

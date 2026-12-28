@@ -1064,11 +1064,13 @@ void AgentTests::ringtonesAreLoudAndEndQuietly() {
     QCOMPARE(tones.constFirst().id, Ringtones::standard());
     for (const auto &tone : tones) {
         const QByteArray wave = Ringtones::wave(tone.id);
-        const char *id = qPrintable(tone.id);
-        QVERIFY2(wave.startsWith("RIFF") && wave.mid(8, 8) == "WAVEfmt ", id);
+        const auto description = tone.id.toUtf8();
+        const char *id = description.constData();
+        QVERIFY2(wave.size() > 44 && wave.startsWith("RIFF") && wave.mid(8, 8) == "WAVEfmt ", id);
         QVERIFY2(!seen.contains(wave), id);
         seen.insert(wave);
         const int rate = qFromLittleEndian<qint32>(wave.constData() + 24);
+        QVERIFY2(rate >= 100 && rate <= 192000, id);
         const auto *samples = reinterpret_cast<const qint16 *>(wave.constData() + 44);
         const int n = int((wave.size() - 44) / 2);
         const double seconds = double(n) / rate;

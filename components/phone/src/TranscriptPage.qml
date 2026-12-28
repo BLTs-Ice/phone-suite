@@ -12,11 +12,23 @@ Item {
     signal back()
     readonly property var job: recordings.transcript
     readonly property var models: recordings.models
-    readonly property string other: recordings.current.name || qsTr("Other person")
+    readonly property string other: recordings.current.contactName || qsTr("Other person")
+    readonly property bool reply: job.replyFrom !== ""
+    readonly property bool direct: job.agent === "opencode"
+    readonly property var names: ({ claude: "Claude", codex: "Codex", grok: "Grok", opencode: "OpenCode" })
     readonly property bool saved: job.entries.length > 0
     readonly property bool waiting: job.busy && !job.running
     readonly property var languages: [{ code: "auto", name: qsTr("Automatic") }].concat(translator.languages)
     property bool choosing: false
+    Component.onCompleted: job.refreshAgent()
+    Component.onDestruction: if (job) job.dismiss()
+    Connections {
+        target: Qt.application
+        function onStateChanged() {
+            if (Qt.application.state === Qt.ApplicationActive)
+                page.job.refreshAgent()
+        }
+    }
 
     function goBack() {
         if (choosing)
@@ -32,7 +44,38 @@ Item {
         case "model": return qsTr("Delete the model and download it again.")
         case "storage": return qsTr("Could not change the files on this phone.")
         case "call": return qsTr("There is a call. Try again after it.")
+        case "agent": return qsTr("No usable reply. Check your default agent, account and model in Omarchy.")
+        case "long": return qsTr("This recording is too long for the agent. Use a local model.")
         default: return qsTr("Could not transcribe this recording. Close other apps or try a smaller model.")
+        }
+    }
+
+    component AgentRow: SettingsRow {
+        Layout.fillWidth: true
+        unit: page.unit
+        glyph: "\u{F06A9}"
+        title: page.reply ? qsTr("Close agent reply") : page.job.asking ? qsTr("Cancel")
+               : qsTr("Default agent")
+        detail: page.reply ? "" : page.job.asking ? qsTr("Working…")
+                : !page.job.agent ? qsTr("Select Claude, Codex, Grok or OpenCode in Omarchy.")
+                : page.direct ? qsTr("OpenCode · Audio with Gemini Flash")
+                : !page.saved && !page.models.selected ? qsTr("Download a model")
+                : qsTr("%1 · Review Whisper text").arg(page.names[page.job.agent])
+        chevron: enabled && !page.reply && !page.job.asking
+        enabled: page.reply || page.job.asking || (!page.job.busy && page.job.agent !== "")
+        onClicked: {
+            if (page.reply) {
+                page.job.dismiss()
+            } else if (page.job.asking) {
+                page.job.cancel()
+            } else if (!page.direct && !page.saved && !page.models.selected) {
+                page.choosing = true
+            } else {
+                share.provider = page.job.agent
+                share.recording = recordings.current.recordingId
+                share.other = page.other
+                share.open()
+            }
         }
     }
 
@@ -93,6 +136,7 @@ Item {
             GlyphButton {
                 visible: page.saved
                 objectName: "deleteTranscript"
+                enabled: !page.reply && !page.job.busy
                 Accessible.name: qsTr("Delete transcript")
                 unit: page.unit
                 glyph: "\u{F01B4}"
@@ -117,6 +161,7 @@ Item {
                 spacing: 4 * page.unit
                 Note {
                     text: page.waiting ? qsTr("Another recording is being transcribed.")
+                          : page.job.asking && !page.job.progress ? qsTr("Working…")
                           : page.job.running ? qsTr("Transcribing…") + (page.job.progress ? " " + page.job.progress + "%" : "")
                           : qsTr("Each side is transcribed separately on this phone. Select a language for short replies or let Whisper detect it.")
                 }
@@ -154,7 +199,7 @@ Item {
                     id: mine
                     objectName: "myLanguage"
                     visible: theirs.visible
-                    speaker: qsTr("Me")
+                    speaker: qsTr("You")
                 }
                 AbstractButton {
                     id: action
@@ -184,11 +229,20 @@ Item {
                         color: theme.accentForeground
                     }
                 }
+                AgentRow {
+                    objectName: "askAgent"
+                    visible: !page.job.busy
+                }
             }
+        }
+        AgentRow {
+            objectName: "reviewTranscript"
+            visible: page.saved && (page.job.agent !== "" || page.reply || page.job.asking)
         }
         Note {
             visible: page.saved
-            text: "Whisper " + page.job.model + " · " + qsTr("Tap a line to listen.")
+            text: (page.reply ? page.names[page.job.replyFrom] : "Whisper " + page.job.model)
+                  + " · " + qsTr("Tap a line to listen.")
         }
         ListView {
             id: turns
@@ -228,7 +282,7 @@ Item {
                         Label {
                             id: speaker
                             Layout.fillWidth: true
-                            text: line.mine ? qsTr("Me") : page.other
+                            text: line.mine ? qsTr("You") : page.other
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             font.pixelSize: Math.round(15 * page.unit)
@@ -263,6 +317,23 @@ Item {
         sourceComponent: SpeechModelsPage {
             unit: page.unit
             onBack: page.goBack()
+        }
+    }
+    AskPopup {
+        id: share
+        objectName: "confirmAgent"
+        property string provider: ""
+        property string other: ""
+        property var recording
+        unit: page.unit
+        title: qsTr("Send to %1?").arg(page.names[provider] || "")
+        text: provider === "opencode"
+              ? qsTr("Send both audio channels and the contact name to Google Gemini Flash via OpenCode? The agent and provider may retain data. Phone only displays the reply here.")
+              : qsTr("Whisper runs locally. Only its text, times and the contact name will go to the agent. The provider may keep this data. Phone only displays the reply here.")
+        action: qsTr("Send")
+        onAccepted: {
+            if (recording === recordings.current.recordingId && other === page.other)
+                page.job.ask(provider, other, qsTr("You"), theirs.code, mine.code)
         }
     }
     AskPopup {

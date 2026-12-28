@@ -159,6 +159,8 @@ void Recordings::reload() {
     for (QVariantMap &row : m_rows) {
         const QString peer = row.value("peer").toString();
         row.insert("name", m_backend->displayName(peer));
+        // displayName falls back to a phone number. Never use that fallback in a prompt.
+        row.insert("contactName", m_book ? m_book->nameFor(peer) : QString());
         row.insert("photo", m_backend->photoFor(peer));
     }
     m_all.setRows(m_rows);

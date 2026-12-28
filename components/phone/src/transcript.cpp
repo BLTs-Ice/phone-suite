@@ -5,15 +5,39 @@
 #include "speechmodels.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
 #include <QSaveFile>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <csignal>
+#include <unistd.h>
 #include <utility>
 
 namespace {
 constexpr int MaxBytes = 16 << 20;
+
+QString selectedAgent() {
+    // omarchy-default-agent without arguments reads this file, with no implicit default.
+    QFile file(QDir::homePath() + "/.config/omarchy/defaults/agent");
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const auto name = file.readLine(64).trimmed();
+    if (name == "claude" || name == "codex" || name == "grok" || name == "opencode")
+        return QString::fromLatin1(name);
+    return {};
+}
+
+void terminateWorker(QProcess *worker) {
+    // A provider may have spawned its CLI or a local audio decoder.
+    const auto pid = worker->processId();
+    if (pid > 1 && ::getpgid(pid) == pid)
+        ::kill(-pid, SIGKILL);
+    worker->kill();
+}
 
 QJsonObject sourceOf(const QString &path) {
     const QFileInfo info(path);
@@ -51,13 +75,16 @@ Transcript::~Transcript() {
         if (worker->state() == QProcess::NotRunning)
             continue;
         worker->disconnect(this);
-        worker->kill();
+        terminateWorker(worker);
         worker->waitForFinished();
     }
 }
 
 void Transcript::show(const QString &path, double seconds) {
+    dismiss();
     m_path = path;
+    m_agent = selectedAgent();
+    m_displayedSource = sourceOf(path);
     m_duration = qRound64(seconds * 1000);
     m_problem.clear();
     m_entries.clear();
@@ -81,46 +108,121 @@ void Transcript::load() {
 }
 
 void Transcript::start(const QString &otherLanguage, const QString &myLanguage) {
-    if (busy() || !m_available || m_path.isEmpty() || !m_entries.isEmpty())
+    if (!m_entries.isEmpty())
         return;
+    begin(otherLanguage, myLanguage, {});
+}
+
+void Transcript::refreshAgent() {
+    m_agent = selectedAgent();
+    emit changed();
+}
+
+void Transcript::ask(const QString &provider, const QString &other, const QString &me,
+                     const QString &otherLanguage, const QString &myLanguage) {
+    if (busy() || !m_reply.isEmpty())
+        return;
+    if (provider.isEmpty() || provider != selectedAgent() || provider != m_agent) {
+        m_problem = "agent";
+        refreshAgent();
+        return;
+    }
+    m_speakers = {{"other", other}, {"me", me}};
+    begin(otherLanguage, myLanguage, provider);
+}
+
+void Transcript::dismiss() {
+    if (asking())
+        cancel();
+    if (m_reply.isEmpty())
+        return;
+    m_reply.clear();
+    m_replyFrom.clear();
+    emit changed();
+}
+
+void Transcript::begin(const QString &otherLanguage, const QString &myLanguage, const QString &provider) {
+    if (busy() || !m_available || m_path.isEmpty() || !m_reply.isEmpty())
+        return;
+    const bool recognize = provider != "opencode" && m_entries.isEmpty();
     m_models->refresh();
     m_source = sourceOf(m_path);
     m_problem.clear();
     if (m_backend->inCall())
         m_problem = "call";
-    else if (m_source.isEmpty())
+    else if (m_source.isEmpty() || m_source != m_displayedSource)
         m_problem = "audio";
-    else if (m_models->path().isEmpty())
+    else if (recognize && m_models->path().isEmpty())
         m_problem = "model";
     if (!m_problem.isEmpty()) {
+        m_speakers = {};
         emit changed();
         return;
     }
     m_job = m_path;
+    m_provider = provider;
     m_jobDuration = m_duration;
     m_jobModel = m_models->selected();
     m_output.clear();
     m_progress = 0;
     if (m_keepAwake)
         m_awake = m_keepAwake();
+    if (!recognize)
+        send(QJsonArray::fromVariantList(m_entries));
+    else
+        launch(m_program, {m_models->path(), m_path, otherLanguage, myLanguage});
+}
+
+void Transcript::send(const QJsonArray &entries) {
+    m_sending = true;
+    m_progress = 0;
+    m_output.clear();
+    QJsonObject request{{"agent", m_provider}, {"speakers", m_speakers}, {"duration", m_jobDuration}};
+    if (m_provider == "opencode")
+        request.insert("audio", m_job);
+    else
+        request.insert("entries", entries);
+    launch(m_program + "-agent", {}, QJsonDocument(request).toJson(QJsonDocument::Compact));
+}
+
+void Transcript::launch(const QString &program, const QStringList &args, const QByteArray &input) {
     m_worker = new QProcess(this);
+    if (m_sending) {
+        auto work = std::make_shared<QTemporaryDir>();
+        if (!work->isValid() || m_provider != selectedAgent() || input.size() > MaxBytes) {
+            stop("agent");
+            return;
+        }
+        m_worker->setWorkingDirectory(work->path());
+        // The directory belongs to the process, including while a cancellation finishes.
+        connect(m_worker, &QObject::destroyed, [work] {});
+        m_worker->setChildProcessModifier([] { if (::setsid() < 0) ::_exit(1); });
+        QTimer::singleShot(300000, m_worker, [this, process = m_worker] {
+            if (process == m_worker)
+                stop("agent");
+        });
+    }
     m_worker->setStandardErrorFile(QProcess::nullDevice());
     connect(m_worker, &QProcess::readyReadStandardOutput, this, &Transcript::read);
     connect(m_worker, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
-            stop("failed");
+            stop(m_sending ? "agent" : "failed");
     });
     connect(m_worker, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
         complete(exit == QProcess::NormalExit ? code : -1);
     });
-    m_worker->start(m_program, {m_models->path(), m_path, otherLanguage, myLanguage}, QIODevice::ReadOnly);
+    m_worker->start(program, args, input.isEmpty() ? QIODevice::ReadOnly : QIODevice::ReadWrite);
+    if (!input.isEmpty() && m_worker) {
+        m_worker->write(input);
+        m_worker->closeWriteChannel();
+    }
     emit changed();
 }
 
 void Transcript::read() {
     m_output += m_worker->readAllStandardOutput();
     if (m_output.size() > MaxBytes) {
-        stop("failed");
+        stop(m_sending ? "agent" : "failed");
         return;
     }
     const int previous = m_progress;
@@ -138,7 +240,7 @@ void Transcript::read() {
 
 void Transcript::complete(int code) {
     if (code != 0) {
-        stop(code == 3 ? "audio" : code == 4 ? "model" : "failed");
+        stop(code == 3 ? "audio" : code == 4 ? "model" : code == 6 ? "long" : m_sending ? "agent" : "failed");
         return;
     }
     auto *worker = m_worker;
@@ -147,7 +249,7 @@ void Transcript::complete(int code) {
         return;
     const auto result = QJsonDocument::fromJson(m_output);
     if (!result.isArray() || !valid(result.array(), m_jobDuration)) {
-        stop("failed");
+        stop(m_sending ? "agent" : "failed");
         return;
     }
     if (result.array().isEmpty()) {
@@ -156,6 +258,21 @@ void Transcript::complete(int code) {
     }
     if (m_source != sourceOf(m_job)) {
         stop("audio");
+        return;
+    }
+    if (m_sending) {
+        // Replies are for this view only. Never replace a saved local transcript.
+        if (running()) {
+            m_reply = result.array().toVariantList();
+            m_replyFrom = m_provider;
+        }
+        stop({});
+        return;
+    }
+    if (!m_provider.isEmpty()) {
+        worker->disconnect(this);
+        worker->deleteLater();
+        send(result.array());
         return;
     }
     const QJsonObject record{{"source", m_source}, {"model", m_jobModel}, {"entries", result.array()}};
@@ -187,7 +304,7 @@ void Transcript::stop(const QString &reason) {
     worker->disconnect(this);
     if (worker->state() != QProcess::NotRunning) {
         connect(worker, &QProcess::finished, worker, &QObject::deleteLater);
-        worker->kill();
+        terminateWorker(worker);
     } else {
         worker->deleteLater();
     }
@@ -195,6 +312,9 @@ void Transcript::stop(const QString &reason) {
     m_output = {};
     m_progress = 0;
     m_job.clear();
+    m_sending = false;
+    m_provider.clear();
+    m_speakers = {};
     emit changed();
 }
 
@@ -204,7 +324,7 @@ void Transcript::cancel() {
 }
 
 void Transcript::remove() {
-    if (running() || m_path.isEmpty())
+    if (running() || m_path.isEmpty() || !m_reply.isEmpty())
         return;
     const auto file = CallRecorder::transcriptPath(m_path);
     if (QFile::exists(file) && !QFile::remove(file)) {

@@ -300,7 +300,7 @@ def recipes(dest):
         "contacts": ("Local vCard address book", ""),
         "messages": ("Conversations and SMS client for the Phone agent", "sqlite"),
         "phone": ("Dialer, phone agent and PCM call audio",
-                  "sqlite alsa-lib libpulse libsndfile systemd-libs webrtc-audio-processing-1"),
+                  "sqlite alsa-lib libpulse libsndfile systemd-libs webrtc-audio-processing-1 python ffmpeg"),
     }
     template = (ROOT / "packaging/arch/PKGBUILD.in").read_text()
     dest.mkdir(parents=True, exist_ok=True)

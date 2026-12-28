@@ -15,6 +15,7 @@ for prefix in /usr "/opt/Local Apps"; do
   test -x "$target/bin/phone"
   if [[ -x "$build/phone-transcribe" ]]; then
     test -x "$target/bin/phone-transcribe"
+    test -x "$target/bin/phone-transcribe-agent"
     test -s "$target/share/licenses/phone/whisper.cpp"
     test -s "$target/share/licenses/phone/LICENSE.models"
     test ! -e "$target/include/whisper.h"
