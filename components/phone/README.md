@@ -99,9 +99,33 @@ A recorded call has a play button in Recents. **Recordings** at the top lists th
 
 On the session bus the agent offers `SetRecording(id, on)`, `RecordingState()`, `RecordingCount(numbers)` and `DeleteRecording(id)`, with the signals `RecordingChanged` and `RecordingsChanged`. `tests/check-recording` records and plays synthetic calls in a sound server of its own.
 
+### Local transcripts
+
+In a build with `phone-transcribe`, open **Settings → Transcripts**. Tap a multilingual Whisper model to download it from [the whisper.cpp model repository](https://huggingface.co/ggerganov/whisper.cpp). The app checks the size and SHA-256 before saving it. It selects the downloaded model. You can keep several models, switch between them or delete one. No model is selected or downloaded by default.
+
+| Model | Download | Use |
+| --- | ---: | --- |
+| Base Q5_1 | 60 MB | Fastest and smallest |
+| Small Q5_1 | 190 MB | More accurate on some speech, with a longer wait |
+| Medium Q5_0 | 539 MB | Needs the most memory and time. Availability on a device depends on free RAM. |
+
+Open a recording and choose **Transcript → Transcribe**. Leave both languages on Automatic or set either speaker's language to help with short replies. Automatic detection runs on each stretch of speech and supports languages beyond the eight manual choices. Phone transcribes in the original language. Tap a line to hear that part of the call. Check the audio before relying on words or numbers.
+
+The worker uses two CPU threads. It reads Phone’s 16 kHz stereo files and runs Silero voice activity detection on each channel separately. The channel identifies the side of the call, so two people on the same end share a label. Overlapping speech on different ends keeps both times. Echo or a speakerphone can still put a voice on both channels. There is no dependency on Apple frameworks or Neural Engine support.
+
+Audio and text stay on the device. Model files live in `~/.local/share/phone/models/`. A completed transcript is an owner-only `.opus.transcript.json` file alongside its recording. **Copy to Downloads** copies only the audio. Deleting a recording also removes its transcript. You can delete the transcript alone and transcribe again with another model. Removing a model keeps completed transcripts. One recording can be processed at a time while Phone is open. A call or quitting Phone cancels unfinished work.
+
 ## Build and install
 
 Use a C++17 compiler, CMake 3.21 or newer, Qt 6 with Quick Controls, QML, Network, D-Bus, SVG, image formats, SQLite and Qt Test. The [test workflow](.github/workflows/test.yml) lists the Arch Linux packages.
+
+To build the optional CPU transcription helper, include libsndfile with Opus support and pass `-DPHONE_BUILD_TRANSCRIPTION=ON` to CMake or `bin/build`. The suite enables it. CMake fetches the [pinned whisper.cpp source](transcription/whisper.json) including Silero VAD v6.2.0. Set `PHONE_WHISPER_ARCHIVE` to the absolute path of that source tarball to build offline. The same digest is checked in either case. Speech recognition weights are separate and never bundled with the app.
+
+The regular tests need no models. For an offline inference test, install FFmpeg and eSpeak NG, then run the following with an already downloaded Base model.
+
+```sh
+tests/check-transcription build/phone-transcribe ~/.local/share/phone/models/ggml-base-q5_1.bin
+```
 
 The tests use a private session bus provided by `dbus-run-session`. Run `bash tests/check-install` after building to check both the system and relocated launchers in a temporary directory.
 

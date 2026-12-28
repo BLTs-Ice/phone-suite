@@ -4,6 +4,9 @@ Release dates use UTC. See the [device support table](README.md#device-support) 
 
 ## Unreleased
 
+- Choose a multilingual Whisper model in Phone settings. Base, Small and Medium are optional downloads with independent file verification.
+- Transcribe saved stereo calls locally. Each side has its own language setting. Tap a timestamped line to play the audio or delete the transcript while keeping the recording. The CPU worker stops when a call starts.
+
 - Phone checks the microphone each time it opens. When the system already applies gain, the recorder and optional call helper skip the second boost. Peak limiting, speakerphone echo cancellation and mute stay active. Other inputs keep their previous gain.
 - Added tests for both kinds of input under the same device name, including the recorded track and the voice sent by the helper. Providers that handle call audio, including `cellular-intel`, need their own update.
 

@@ -4,6 +4,8 @@ Phone, Messages, Contacts and the Mobile Data panel in one package for **ARM64 O
 
 [Features](#supported-features) · [Device support](#device-support) · [Install](#install-or-update-on-a-phone) · [Update from Phone](#update) · [Preview](#preview) · [Changelog](CHANGELOG.md)
 
+**Local preview 0.1.16.1.** This checkout includes the new transcript feature. The public installer keeps its previous release pin. For this preview, use the native package produced by [building from source](#build-from-source). The package contains the recognizer and a small speech detector. You can download the speech recognition models later in Settings.
+
 ## Supported features
 
 ### [Phone](components/phone)
@@ -15,12 +17,15 @@ Phone, Messages, Contacts and the Mobile Data panel in one package for **ARM64 O
 | In-call controls | Mute the microphone, switch between the earpiece and speaker, and send keypad tones (DTMF). The speaker path supports echo cancellation with compatible audio hardware. |
 | [Call recording](components/phone/README.md#recording) | Tap **Record** during a call or use **Settings → Call recording** for all calls, selected contacts or exceptions. Automatic recording is off by default. |
 | Playback | Open **Recents → Recordings** or a contact’s card. Skip ten seconds, play at 1.5× or 2×, save a copy to Downloads or delete a recording. |
+| [Local transcripts](components/phone/README.md#local-transcripts) | Download Base (60 MB), Small (190 MB) or Medium (539 MB) in **Settings → Transcripts**. Open **Recents → Recordings**, choose a recording, then **Transcript → Transcribe**. Tap a line to listen. |
 | Ringtones and alerts | Choose a built-in ringtone or import an audio file. Receive incoming and missed call notifications. |
 | SIM security | Unlock with a PIN or PUK, change the PIN and turn PIN protection on or off when the provider supports it. Never guess a PUK. |
 | [Proximity sensor](components/phone/README.md#at-the-ear) | Block accidental touches at your ear. Turning the display off also requires desktop power support. |
 | Settings | Choose the language for Phone, Contacts and Messages, and [update the whole suite](#update) from Phone. |
 
 Recording needs compatible PipeWire or PulseAudio call streams. Files are stored locally in Opus format. **Get consent before recording.** Phone does not announce recording to the other person.
+
+Transcription is an unreleased CPU feature tested on synthetic stereo audio on ARM64 Linux. The iPhone 8 Plus has yet to be tested with these models. Automatic language detection runs per utterance. Separate language choices are available for the caller and the phone owner. Audio and text stay on the phone. Only model downloads need a connection. Deleting a recording removes its transcript, while removing a model keeps the transcripts.
 
 If the active microphone reports `omarchy.microphone.gain-applied=true`, Phone uses the system level for your side of a recording and for calls handled by its optional voice helper. Other microphones keep adaptive gain. When the cellular service carries your voice, it controls the level the other person hears. Update that service separately for the same behavior.
 
@@ -177,7 +182,7 @@ A kernel driver, a QMI device or a custom command-line tool alone needs an adapt
 
 Download the [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) or clone the repository. Both include the four components without submodules.
 
-Use a native Linux system with Python 3.11+, Git, CMake, a C++17 compiler, Make, pkg-config, D-Bus, Qt 6 Base, Declarative, SVG, Image Formats and an SQLite Qt driver. The optional D211 call audio helper uses ALSA, libpulse, libsystemd and webrtc-audio-processing-1. Recording calls also uses libsndfile. The panel tests use the Qt tools under `/usr/lib/qt6/bin` on Arch Linux.
+Use a native Linux system with Python 3.11+, Git, CMake, a C++17 compiler, Make, pkg-config, D-Bus, Qt 6 Base, Declarative, SVG, Image Formats and an SQLite Qt driver. The optional D211 call audio helper uses ALSA, libpulse, libsystemd and webrtc-audio-processing-1. Recording and local transcription use libsndfile with Opus support. The CPU helper builds from the [pinned whisper.cpp archive](components/phone/transcription/whisper.json). To reuse a verified download, export `PHONE_WHISPER_ARCHIVE` with the absolute path to the source tarball before running `./suite`. No Whisper speech recognition weights are included in the package. The panel tests use the Qt tools under `/usr/lib/qt6/bin` on Arch Linux.
 
 ```sh
 ./suite verify
@@ -189,9 +194,11 @@ Build the native package on an aarch64 Arch Linux host with `base-devel`. Run ma
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.1.16 && makepkg)
-python3 tests/check_device.py out/device-0.1.16/phone-suite-0.1.16-1-aarch64.pkg.tar.zst
+(cd out/device-0.1.16.1 && makepkg)
+python3 tests/check_device.py out/device-0.1.16.1/phone-suite-0.1.16.1-1-aarch64.pkg.tar.zst
 ```
+
+For an offline test of the recognizer with speech generated by eSpeak NG and FFmpeg, run `components/phone/tests/check-transcription out/phone/phone-transcribe /path/to/ggml-base-q5_1.bin`. See [local transcripts](components/phone/README.md#local-transcripts) for model locations and limitations.
 
 To check the call helper and recorder, run `components/phone/tests/check-recording out/phone/recording_tests` after the native build. It uses private PipeWire sessions with synthetic audio and checks both microphone policies under the same source name. It needs PipeWire, pipewire-pulse, WirePlumber, pactl, pacat and permission to create an unprivileged user namespace.
 
@@ -200,7 +207,7 @@ To check the call helper and recorder, run `components/phone/tests/check-recordi
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.16-$(uname -m).tar.gz out/mobile-data-0.1.16-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.16.1-$(uname -m).tar.gz out/mobile-data-0.1.16.1-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -250,10 +257,11 @@ tests/check-edge ../unpacked-root n61 --external
 tests/check-edge ../unpacked-root unlisted --external
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
-tests/check-installer ../unpacked-root out/device-0.1.16/phone-suite-0.1.16-1-aarch64.pkg.tar.zst
+# Installer tests require a matching installer version and SHA-256 in a disposable test checkout.
+tests/check-installer ../unpacked-root out/device-0.1.16.1/phone-suite-0.1.16.1-1-aarch64.pkg.tar.zst
 # Use an image without Phone Suite for the tests that install packages.
-tests/check-upgrade ../clean-root out/device-0.1.16/phone-suite-0.1.16-1-aarch64.pkg.tar.zst ../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
-tests/check-update ../clean-root out/device-0.1.16/phone-suite-0.1.16-1-aarch64.pkg.tar.zst ../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
+tests/check-upgrade ../clean-root out/device-0.1.16.1/phone-suite-0.1.16.1-1-aarch64.pkg.tar.zst ../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
+tests/check-update ../clean-root out/device-0.1.16.1/phone-suite-0.1.16.1-1-aarch64.pkg.tar.zst ../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
 ```
 
 `check-update` updates from one package to the other the way Phone's settings do.

@@ -13,6 +13,12 @@ for prefix in /usr "/opt/Local Apps"; do
   ln -s active.svg "$icons/org.omarchy.Phone.svg"
   DESTDIR="$stage" cmake --install "$build" --prefix "$prefix" >/dev/null
   test -x "$target/bin/phone"
+  if [[ -x "$build/phone-transcribe" ]]; then
+    test -x "$target/bin/phone-transcribe"
+    test -s "$target/share/licenses/phone/whisper.cpp"
+    test -s "$target/share/licenses/phone/LICENSE.models"
+    test ! -e "$target/include/whisper.h"
+  fi
   [[ ! -x "$build/phone-recording" ]] || test -x "$target/bin/phone-recording"
   test -L "$icons/org.omarchy.Phone.svg"
   test ! -e "$icons/phone.svg"

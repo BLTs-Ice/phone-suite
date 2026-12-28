@@ -44,6 +44,8 @@ Recordings::Recordings(CallStore *store, PhoneClient *client, Backend *backend, 
     : QObject(parent), m_store(store), m_client(client), m_backend(backend), m_settings(SettingsFile::path(settings)),
       m_program(program.isEmpty() ? CallRecorder::installedProgram() : program),
       m_downloads(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)),
+      m_models(m_settings, store->directory() + "/models"),
+      m_transcript(backend, &m_models, QFileInfo(m_program).absolutePath() + "/phone-transcribe"),
       m_rules(RecordingRules::load(m_settings)), m_all(Roles, "recordingId"), m_listed(Roles, "recordingId") {
     connect(m_client, &PhoneClient::recordingChanged, this, &Recordings::setState);
     connect(m_client, &PhoneClient::recordingsChanged, this, &Recordings::reload);
@@ -235,6 +237,7 @@ void Recordings::open(double recording) {
             m_current = row;
             m_length = row.value("seconds").toDouble();
             m_position = 0;
+            m_transcript.show(row.value("path").toString(), m_length);
             say({});
             emit viewChanged();
             emit playerChanged();
@@ -245,6 +248,7 @@ void Recordings::back() {
     pause();
     if (!m_current.isEmpty()) {
         m_current.clear();
+        m_transcript.show({});
         say({});
     } else {
         m_call = 0;
@@ -341,6 +345,8 @@ void Recordings::remove() {
     if (m_current.isEmpty())
         return;
     pause();
+    if (m_transcript.running())
+        m_transcript.cancel();
     // The agent's signal takes it off the list, and closes this page.
     m_client->deleteRecording(m_current.value("recordingId").toLongLong(), [this](bool ok, const QString &) {
         if (!ok)

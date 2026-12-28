@@ -73,7 +73,10 @@ def check(package, image=None):
     assert "pkgname = phone-suite" in metadata
     assert f"pkgver = {version}-1" in metadata and "arch = aarch64" in metadata
     assert files["usr/share/licenses/phone-suite/components.lock"] == lock
-    programs = {"contacts", "phone", "phone-voice", "phone-recording", "messages"}
+    assert files["usr/share/licenses/phone/whisper.cpp"]
+    assert files["usr/share/licenses/phone/LICENSE.models"]
+    assert not any(path.endswith(".bin") and "ggml-" in path for path in files)
+    programs = {"contacts", "phone", "phone-voice", "phone-recording", "phone-transcribe", "messages"}
     assert {p for p in files if p.startswith("usr/bin/")} == {
         "usr/bin/" + name for name in programs | {"phone-suite-setup", "phone-suite-update"}}
     for name in programs:

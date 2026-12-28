@@ -17,6 +17,7 @@
 
 #include "appservice.h"
 #include "backend.h"
+#include "callrecorder.h"
 #include "callstore.h"
 #include "contactbook.h"
 #include "contactphoto.h"
@@ -1547,6 +1548,156 @@ private slots:
         QCOMPARE(ran.readAll(), QByteArray("check\n")); // once a day
     }
 
+    void modelDownloadsAreExplicitAndAtomic() {
+        QTemporaryDir dir;
+        const auto settings = dir.filePath("settings.json"), models = dir.filePath("models");
+        const auto source = QUrl::fromLocalFile(dir.path() + "/");
+        SpeechModels files(settings, models, source);
+        QCOMPARE(files.catalog().size(), 3);
+        QVERIFY(files.selected().isEmpty());
+        QVERIFY(!QFile::exists(models));
+        files.download("unknown");
+        files.choose("Small");
+        QVERIFY(files.downloading().isEmpty());
+        QVERIFY(!QFile::exists(settings));
+        const auto *base = Speech::named("Base");
+        QVERIFY(write(dir.filePath(base->file), "incomplete"));
+        files.download("Base");
+        QCOMPARE(files.downloading(), "Base");
+        files.download("Medium");
+        QCOMPARE(files.downloading(), "Base");
+        files.cancel();
+        QVERIFY(files.downloading().isEmpty());
+        QVERIFY(QDir(models).isEmpty());
+        files.download("Base");
+        QTRY_VERIFY(files.downloading().isEmpty());
+        QCOMPARE(files.problem(), "invalid");
+        QVERIFY(QDir(models).isEmpty());
+        files.download("Small");
+        QTRY_VERIFY(files.downloading().isEmpty());
+        QCOMPARE(files.problem(), "network");
+        QVERIFY(QDir(models).isEmpty());
+
+        // Same length as a real download, wrong digest. No partial file
+        // becomes selectable and no existing setting is disturbed.
+        QFile wrong(dir.filePath(base->file));
+        QVERIFY(wrong.open(QFile::WriteOnly) && wrong.resize(base->bytes));
+        wrong.close();
+        QVERIFY(SettingsFile::write(settings, "language", "tr"));
+        files.download("Base");
+        QTRY_VERIFY_WITH_TIMEOUT(files.downloading().isEmpty(), 10000);
+        QCOMPARE(files.problem(), "invalid");
+        QVERIFY(QDir(models).isEmpty());
+        QVERIFY(files.installed().isEmpty());
+        QCOMPARE(SettingsFile::read(settings)["language"].toString(), "tr");
+        const auto installed = QDir(models).filePath(base->file);
+        QVERIFY(QFile::link(wrong.fileName(), installed));
+        files.refresh();
+        QVERIFY(files.installed().isEmpty());
+        files.download("Base");
+        QCOMPARE(files.problem(), "storage");
+        QVERIFY(QFile::remove(installed));
+        QVERIFY(wrong.rename(installed));
+        files.refresh();
+        files.choose("Base");
+        QCOMPARE(files.path(), installed);
+        QCOMPARE(SpeechModels(settings, models, source).selected(), "Base");
+        files.remove("Base");
+        QVERIFY(!QFileInfo::exists(installed));
+        QVERIFY(files.selected().isEmpty());
+        QCOMPARE(SettingsFile::read(settings)["language"].toString(), "tr");
+    }
+
+    void transcriptsFollowTheirRecording() {
+        QTemporaryDir dir;
+        CallStore store(dir.filePath("phone.sqlite"));
+        FakeClient client;
+        Backend backend(&store, &client);
+        SpeechModels models(dir.filePath("settings.json"), dir.path());
+        const auto *base = Speech::named("Base");
+        QFile weights(dir.filePath(base->file));
+        QVERIFY(weights.open(QFile::WriteOnly) && weights.resize(base->bytes));
+        weights.close();
+        models.refresh();
+        const auto first = dir.filePath("first.opus"), second = dir.filePath("second.opus");
+        const auto saved = CallRecorder::transcriptPath(first);
+        QVERIFY(write(first, "one") && write(second, "two"));
+        const auto program = dir.filePath("worker");
+        QVERIFY(write(program, R"SH(#!/bin/sh
+echo "progress 20"
+case "$3" in
+  de) exec sleep 30 ;;
+  fr) echo '[]' ;;
+  it) echo 'not JSON' ;;
+  pt) echo '[{"side":"other","language":"pt","start":50,"end":2,"text":"bad"}]' ;;
+  es) exit 3 ;;
+  ru) exit 4 ;;
+  *) test "$4" = "tr" || exit 2
+     echo '[{"side":"me","language":"tr","start":200,"end":950,"text":"Merhaba"}]' ;;
+esac
+)SH"));
+        QVERIFY(QFile::setPermissions(program, QFile::ReadOwner | QFile::ExeOwner));
+        Transcript text(&backend, &models, program);
+        auto awake = std::make_shared<int>(0);
+        text.setKeepAwake([&awake] { return awake; });
+        text.show(first, 1);
+        text.start("auto", "tr");
+        QCOMPARE(text.problem(), "model");
+        models.choose("Base");
+        text.start("auto", "tr");
+        QVERIFY(text.running());
+        QCOMPARE(awake.use_count(), 2);
+        text.show(second, 1);
+        QVERIFY(text.busy() && !text.running());
+        text.start("de", "tr");
+        QTRY_VERIFY(!text.busy());
+        QCOMPARE(awake.use_count(), 1);
+        QVERIFY(text.entries().isEmpty());
+        QVERIFY(!QFileInfo::exists(CallRecorder::transcriptPath(second)));
+        text.show(first, 1);
+        QCOMPARE(text.entries().size(), 1);
+        QCOMPARE(text.entries()[0].toMap()["text"].toString(), "Merhaba");
+        models.remove("Base");
+        text.show(first, 1);
+        QCOMPARE(text.entries().size(), 1);
+        QVERIFY(write(first, "a different recording"));
+        text.show(first, 1);
+        QVERIFY(text.entries().isEmpty());
+        text.remove();
+        QVERIFY(!QFileInfo::exists(saved) && QFileInfo::exists(first));
+        QVERIFY(weights.open(QFile::WriteOnly) && weights.resize(base->bytes));
+        weights.close();
+        models.refresh();
+        models.choose("Base");
+        const QMap<QString, QString> errors{{"fr", "empty"}, {"it", "failed"}, {"pt", "failed"},
+                                            {"es", "audio"}, {"ru", "model"}};
+        for (auto it = errors.begin(); it != errors.end(); ++it) {
+            text.start(it.key(), "tr");
+            QTRY_VERIFY(!text.busy());
+            QCOMPARE(text.problem(), it.value());
+            QVERIFY(!QFileInfo::exists(saved));
+        }
+        text.start("de", "tr");
+        QTRY_COMPARE(text.progress(), 20);
+        text.cancel();
+        QVERIFY(!text.busy() && text.problem().isEmpty());
+        text.start("en", "tr");
+        QVERIFY(QFile::remove(first)); // deleted by the agent before completion
+        QTRY_VERIFY(!text.busy());
+        QCOMPARE(text.problem(), "audio");
+        QVERIFY(!QFileInfo::exists(saved));
+        text.show(second, 1);
+        text.start("de", "tr");
+        QTRY_COMPARE(text.progress(), 20);
+        emit client.callStateChanged(9, "incoming", "incoming", "+12025550101");
+        QTRY_VERIFY(!text.busy());
+        QCOMPARE(text.problem(), "call");
+        QCOMPARE(awake.use_count(), 1);
+        text.start("en", "tr");
+        QCOMPARE(text.problem(), "call");
+        QVERIFY(!text.busy());
+    }
+
     void recordingsFromTheCallToThePlayer() {
         QTemporaryDir dir;
         const auto preview = qEnvironmentVariable("PHONE_CALL_PREVIEWS");
@@ -1575,6 +1726,15 @@ private slots:
             QFile file(dir.path() + "/told");
             return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts) : QStringList();
         };
+        // A controlled worker for the user interface. The inference test
+        // runs the real helper against a generated stereo Opus file.
+        const auto worker = dir.path() + "/phone-transcribe";
+        QVERIFY(write(worker, R"SH(#!/bin/sh
+test "${1##*/} ${2##*/} $3 $4" = "ggml-small-q5_1.bin 1-754.opus auto auto" || exit 2
+echo 'progress 11'
+echo '[{"start":650,"end":6230,"side":"other","language":"en","text":"Good morning, thank you for calling. I will see you at the train station tomorrow."},{"start":7400,"end":13750,"side":"me","language":"tr","text":"Merhaba, nasılsın? Yarın sabah saat 9’da İstanbul için yola çıkacağız."},{"start":14600,"end":18160,"side":"other","language":"en","text":"Please remember to bring your ticket and your passport."},{"start":19280,"end":23890,"side":"me","language":"tr","text":"Tamam, çok teşekkür ederim. O zaman yarın görüşürüz."}]'
+)SH"));
+        QVERIFY(QFile::setPermissions(worker, QFile::ReadOwner | QFile::ExeOwner));
         ContactBook book(dir.path() + "/contacts");
         Contact ada, grace;
         ada.name = "Ada Lovelace";
@@ -1594,15 +1754,16 @@ private slots:
         recordings.setKeepAwake([awake] { return awake; });
 
         QStringList warnings;
+        RingtonePicker ringtones(Ringtones(settings, dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        Proximity proximity(dir.path() + "/iio");
+        Updates updates({"/none", "/none"});
         QQmlApplicationEngine engine;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
                 warnings << error.toString();
         });
-        RingtonePicker ringtones(Ringtones(settings, dir.path() + "/own", dir.path()));
-        ringtones.setProgram("/bin/true");
-        SimSecurity sim;
-        Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
@@ -1610,7 +1771,6 @@ private slots:
         engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
         engine.rootContext()->setContextProperty("proximity", &proximity);
-        Updates updates({"/none", "/none"});
         engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
@@ -1645,6 +1805,23 @@ private slots:
         // The settings: nothing is on before the notice has been read.
         tap("settingsTab");
         shot("settings");
+        tap("transcriptRow");
+        QTRY_VERIFY(find("speechModel-Small"));
+        QVERIFY(recordings.models()->selected().isEmpty());
+        QVERIFY(recordings.models()->downloading().isEmpty());
+        shot("models");
+        // A side-loaded model becomes selectable after refresh. The real
+        // helper also checks the complete file digest before using it.
+        QVERIFY(QDir(dir.path()).mkdir("models"));
+        QFile model(dir.path() + "/models/ggml-small-q5_1.bin");
+        QVERIFY(model.open(QFile::WriteOnly));
+        QVERIFY(model.resize(Speech::named("Small")->bytes));
+        model.close();
+        recordings.models()->refresh();
+        tap("speechModel-Small");
+        QCOMPARE(recordings.models()->selected(), "Small");
+        shot("selected-model");
+        QTest::keyClick(window, Qt::Key_Escape);
         tap("recordingRow");
         tap("record-only");
         QTRY_VERIFY(window->findChild<QObject *>("recordingNotice")->property("opened").toBool());
@@ -1711,6 +1888,59 @@ private slots:
         QCOMPARE(copies.size(), 1);
         QVERIFY2(copies[0].startsWith("Ada Lovelace 20") && copies[0].endsWith(".opus"), qPrintable(copies[0]));
         shot("copied");
+
+        tap("openTranscript");
+        QTRY_VERIFY(find("transcribe"));
+        QVERIFY(!recordings.transcript()->busy());
+        shot("transcribe");
+        auto *choices = find("myLanguageChoice");
+        QVERIFY(choices);
+        QCOMPARE(choices->property("count").toInt(), translator.languages().size() + 1);
+        int languageIndex = 1;
+        for (const QVariant &language : translator.languages()) {
+            choices->setProperty("currentIndex", languageIndex++);
+            QCOMPARE(find("myLanguage")->property("code").toString(),
+                     language.toMap()["code"].toString().section('-', 0, 0));
+        }
+        choices->setProperty("currentIndex", 0);
+        tap("chooseSpeechModel");
+        QTRY_VERIFY(find("speechModel-Small"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        tap("transcribe");
+        QTRY_VERIFY(!recordings.transcript()->busy());
+        QCOMPARE(recordings.transcript()->problem(), "");
+        QCOMPARE(recordings.transcript()->entries().size(), 4);
+        QCOMPARE(recordings.transcript()->model(), "Small");
+        const auto cache = CallRecorder::transcriptPath(dir.path() + "/recordings/1-754.opus");
+        QVERIFY(QFileInfo::exists(cache));
+        QCOMPARE(QFile::permissions(cache) & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions{});
+        QTRY_VERIFY(find("transcriptLine-1"));
+        shot("transcript");
+        tap("transcriptLine-1");
+        QTRY_COMPARE(told().last(), QString("play 1-754.opus 7.40 1.5"));
+        tap("playTranscript");
+        QTRY_VERIFY(!recordings.playing());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!find("transcriptPage"));
+        recordings.back();
+        tap("openRecordings");
+        QCOMPARE(recordings.transcript()->entries().size(), 4);
+        tap("openTranscript");
+        tap("deleteTranscript");
+        choose("confirmDeleteTranscript", "askCancel");
+        QVERIFY(QFileInfo::exists(cache));
+        tap("deleteTranscript");
+        choose("confirmDeleteTranscript", "askAccept");
+        QVERIFY(!QFileInfo::exists(cache));
+        QVERIFY(recordings.transcript()->entries().isEmpty());
+        tap("chooseSpeechModel");
+        tap("removeModel-Small");
+        choose("confirmRemoveModel", "askAccept");
+        QVERIFY(!model.exists());
+        QVERIFY(recordings.models()->selected().isEmpty());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(find("playRecording")->isVisible());
 
         // A call ends the playing.
         tap("playRecording");

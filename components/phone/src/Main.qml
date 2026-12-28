@@ -119,7 +119,7 @@ ApplicationWindow {
         enabled: settings.selected && settings.view !== "" && !viewer.visible && !help.visible
         onActivated: settings.back()
     }
-    Shortcut { sequence: "Escape"; enabled: viewer.visible && !backend.inCall && !help.visible; onActivated: recordings.back() }
+    Shortcut { sequence: "Escape"; enabled: viewer.visible && !backend.inCall && !help.visible; onActivated: viewer.back() }
     readonly property bool onPlayer: viewer.player && !backend.inCall && !help.visible
     Shortcut { sequence: "Space"; enabled: win.onPlayer; onActivated: recordings.playOrPause() }
     Shortcut { sequence: "Left"; enabled: win.onPlayer; onActivated: recordings.seek(recordings.position - 10) }

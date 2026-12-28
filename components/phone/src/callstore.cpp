@@ -58,6 +58,8 @@ QList<QVariantMap> CallStore::recents(int limit) {
     return rows;
 }
 
+QString CallStore::directory() const { return QFileInfo(m_path).absolutePath(); }
+
 bool CallStore::hasRecordings() const { return m_db.tables().contains("recordings"); }
 
 QList<QVariantMap> CallStore::recordings() {
@@ -68,10 +70,10 @@ QList<QVariantMap> CallStore::recordings() {
     if (!query.exec("SELECT recordings.id, call, peer, direction, recordings.started, seconds, file FROM recordings"
                     " JOIN calls ON calls.id = call WHERE seconds IS NOT NULL ORDER BY recordings.started DESC, recordings.id DESC"))
         return rows;
-    const QString directory = QFileInfo(m_path).absolutePath() + "/recordings/";
+    const QString folder = directory() + "/recordings/";
     while (query.next())
         rows << QVariantMap{{"recordingId", query.value(0)}, {"callId", query.value(1)}, {"peer", query.value(2)},
                             {"direction", query.value(3)}, {"started", query.value(4)}, {"seconds", query.value(5)},
-                            {"path", directory + query.value(6).toString()}};
+                            {"path", folder + query.value(6).toString()}};
     return rows;
 }

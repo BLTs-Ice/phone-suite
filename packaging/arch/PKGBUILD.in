@@ -12,7 +12,7 @@ checkdepends=(dbus ttf-dejavu)
 options=(!debug !lto)
 install=$pkgname.install
 source=("$pkgname-$pkgver.tar.gz")
-sha256sums=('@sha256@')
+sha256sums=('@sha256@')@extra@
 
 build() {
   cd "$srcdir/$pkgname-$pkgver"
@@ -33,5 +33,6 @@ package() {
   test -x "$pkgdir/usr/bin/$pkgname"
   if [[ $pkgname = phone ]]; then
     test -x "$pkgdir/usr/bin/phone-voice"
+    test -x "$pkgdir/usr/bin/phone-transcribe"
   fi
 }

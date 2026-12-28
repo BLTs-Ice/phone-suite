@@ -22,6 +22,7 @@ PKGEXT='.pkg.tar.zst'
 package() {
   cd "$srcdir/phone-suite"
   test -x usr/bin/phone-suite-setup
+  test -x usr/bin/phone-transcribe
   test -f usr/share/omarchy/shell/plugins/panels/cellular/Standalone.qml
   test -f usr/share/omarchy/shell/controlcenter/PhoneSuiteControlCenter.qml
   test -f usr/share/omarchy/shell/controlcenter/PhoneSuiteControlCenterModules.qml

@@ -26,6 +26,8 @@
         <file alias="UpdatePage.qml">UpdatePage.qml</file>
         <file alias="PeoplePage.qml">PeoplePage.qml</file>
         <file alias="RecordingRow.qml">RecordingRow.qml</file>
+        <file alias="SpeechModelsPage.qml">SpeechModelsPage.qml</file>
+        <file alias="TranscriptPage.qml">TranscriptPage.qml</file>
         <file alias="RecordingView.qml">RecordingView.qml</file>
         <file alias="clock.js">clock.js</file>
         <file alias="phone.svg">../share/phone.svg</file>

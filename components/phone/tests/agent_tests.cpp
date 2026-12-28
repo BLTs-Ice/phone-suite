@@ -1331,7 +1331,13 @@ void AgentTests::recordingsAreCountedAndDeleted() {
     r->service->emitEvent(call(1, "outgoing", "ended"));
     QTRY_COMPARE(r->agent->RecordingCount({"+1 555 0100"}), 1);
     QCOMPARE(r->agent->RecordingCount({"+15550199"}), 0);
+    const auto path = r->recordings() + '/' + r->store->recordingFile(1);
+    QFile text(CallRecorder::transcriptPath(path));
+    QVERIFY(text.open(QFile::WriteOnly));
+    text.write("private");
+    text.close();
     QVERIFY(r->agent->DeleteRecording(1));
+    QVERIFY(!text.exists());
     QVERIFY(!r->agent->DeleteRecording(1));
     QCOMPARE(r->agent->RecordingCount({Number}), 0);
     QVERIFY(QDir(r->recordings()).isEmpty());

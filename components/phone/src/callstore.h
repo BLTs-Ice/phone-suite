@@ -14,6 +14,7 @@ public:
     CallStore &operator=(const CallStore &) = delete;
 
     bool available();
+    QString directory() const;
 
     // The newest calls first: callId, peer, direction ("incoming" or
     // "outgoing"), started (ms since the epoch), missed, and seconds (how

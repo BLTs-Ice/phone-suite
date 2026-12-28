@@ -9,6 +9,8 @@
 
 #include "recordingrules.h"
 #include "rowsmodel.h"
+#include "speechmodels.h"
+#include "transcript.h"
 
 class Backend;
 class CallStore;
@@ -39,6 +41,8 @@ class Recordings : public QObject {
     Q_PROPERTY(bool noticed READ noticed NOTIFY rulesChanged)
     Q_PROPERTY(bool unsaved READ unsaved NOTIFY rulesChanged)
 
+    Q_PROPERTY(SpeechModels *models READ models CONSTANT)
+    Q_PROPERTY(Transcript *transcript READ transcript CONSTANT)
     Q_PROPERTY(QObject *all READ all CONSTANT)
     // What covers the tabs: "", "list" (of one person or call) or "player".
     Q_PROPERTY(QString view READ view NOTIFY viewChanged)
@@ -82,6 +86,8 @@ public:
     Q_INVOKABLE void setUnknownChosen(bool on);
     Q_INVOKABLE void acceptNotice();
 
+    SpeechModels *models() { return &m_models; }
+    Transcript *transcript() { return &m_transcript; }
     QObject *all() { return &m_all; }
     QObject *listed() { return &m_listed; }
     Q_INVOKABLE int countFor(const QVariantList &phones) const;
@@ -138,6 +144,8 @@ private:
     ContactBook *m_book = nullptr;
     QString m_settings, m_program, m_downloads;
     KeepAwake m_keepAwake;
+    SpeechModels m_models;
+    Transcript m_transcript;
 
     bool m_available = false;
     QHash<int, Running> m_calls;

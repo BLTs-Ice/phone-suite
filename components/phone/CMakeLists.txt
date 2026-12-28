@@ -47,10 +47,10 @@ if(TARGET PkgConfig::VOICE)
 endif()
 
 # Records calls and plays the recordings, in a process of its own.
-if(TARGET call_audio)
+if(PkgConfig_FOUND)
   pkg_check_modules(SNDFILE QUIET IMPORTED_TARGET sndfile>=1.0.29)
 endif()
-if(TARGET PkgConfig::SNDFILE)
+if(TARGET call_audio AND TARGET PkgConfig::SNDFILE)
   add_library(call_recording STATIC recording/capture.cpp recording/soundfile.cpp recording/stretch.cpp recording/player.cpp)
   target_include_directories(call_recording PUBLIC recording)
   target_link_libraries(call_recording PUBLIC call_audio PkgConfig::SNDFILE)
@@ -101,6 +101,14 @@ add_test(NAME voice_tests COMMAND voice_tests)
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.
 include(GNUInstallDirs)
+option(PHONE_BUILD_TRANSCRIPTION "Build the offline multilingual transcription helper" OFF)
+if(PHONE_BUILD_TRANSCRIPTION)
+  if(NOT TARGET PkgConfig::SNDFILE)
+    message(FATAL_ERROR "Transcription needs libsndfile with Opus support")
+  endif()
+  enable_language(C)
+  add_subdirectory(transcription)
+endif()
 install(TARGETS phone RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES profiles/d211.json profiles/external.json DESTINATION ${CMAKE_INSTALL_DATADIR}/phone/profiles)
 # The prefix can still change with cmake --install --prefix. Generate

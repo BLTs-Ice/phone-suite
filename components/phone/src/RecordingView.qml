@@ -14,6 +14,14 @@ Rectangle {
     readonly property bool player: recordings.view === "player"
     readonly property var current: recordings.current
 
+    property bool reading: false
+    function back() {
+        if (reading)
+            transcript.item.goBack()
+        else
+            recordings.back()
+    }
+
     visible: recordings.view !== ""
     color: theme.background
 
@@ -47,7 +55,7 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        visible: page.player
+        visible: page.player && !page.reading
         spacing: 0
         PageHeader {
             unit: page.unit
@@ -175,34 +183,76 @@ Rectangle {
                 onClicked: recordings.seek(recordings.position + 10)
             }
         }
-        AbstractButton {
-            id: speed
-            objectName: "recordingSpeed"
+        RowLayout {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: 16 * page.unit
             Layout.bottomMargin: 28 * page.unit
-            implicitWidth: 76 * page.unit
-            implicitHeight: 48 * page.unit
-            focusPolicy: Qt.NoFocus
-            Accessible.name: qsTr("Speed %1").arg(factor.text)
-            onClicked: recordings.nextSpeed()
-            background: Item {
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: parent.width
-                    height: 34 * page.unit
-                    radius: height / 2
-                    color: Qt.alpha(theme.foreground, speed.down ? 0.22 : 0.10)
+            spacing: 12 * page.unit
+            AbstractButton {
+                id: speed
+                objectName: "recordingSpeed"
+                implicitWidth: 76 * page.unit
+                implicitHeight: 48 * page.unit
+                focusPolicy: Qt.NoFocus
+                Accessible.name: qsTr("Speed %1").arg(factor.text)
+                onClicked: recordings.nextSpeed()
+                background: Item {
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: parent.width
+                        height: 34 * page.unit
+                        radius: height / 2
+                        color: Qt.alpha(theme.foreground, speed.down ? 0.22 : 0.10)
+                    }
+                }
+                contentItem: Label {
+                    id: factor
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: Number(recordings.speed).toLocaleString(Qt.locale(), "f", recordings.speed % 1 ? 1 : 0) + "×"
+                    font.pixelSize: Math.round(15 * page.unit)
+                    font.bold: true
                 }
             }
-            contentItem: Label {
-                id: factor
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                text: Number(recordings.speed).toLocaleString(Qt.locale(), "f", recordings.speed % 1 ? 1 : 0) + "×"
-                font.pixelSize: Math.round(15 * page.unit)
-                font.bold: true
+            AbstractButton {
+                id: read
+                objectName: "openTranscript"
+                visible: recordings.transcript.available || recordings.transcript.entries.length > 0
+                implicitHeight: 48 * page.unit
+                implicitWidth: Math.min(page.width - 108 * page.unit, caption.implicitWidth + 32 * page.unit)
+                focusPolicy: Qt.NoFocus
+                text: qsTr("Transcript") + (recordings.transcript.running ? " · " + recordings.transcript.progress + "%" : "")
+                onClicked: page.reading = true
+                background: Item {
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: parent.width
+                        height: 34 * page.unit
+                        radius: height / 2
+                        color: Qt.alpha(theme.accent, read.down ? 0.25 : 0.12)
+                    }
+                }
+                contentItem: Label {
+                    id: caption
+                    text: read.text
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                    font.pixelSize: Math.round(15 * page.unit)
+                    font.bold: true
+                    color: theme.accent
+                }
             }
+        }
+    }
+
+    Loader {
+        id: transcript
+        anchors.fill: parent
+        active: page.reading
+        sourceComponent: TranscriptPage {
+            unit: page.unit
+            onBack: page.reading = false
         }
     }
 
@@ -211,10 +261,14 @@ Rectangle {
         objectName: "confirmDelete"
         unit: page.unit
         title: qsTr("Delete this recording?")
-        text: qsTr("It can't be brought back.")
+        text: recordings.transcript.entries.length ? qsTr("The transcript will also be deleted.")
+              : qsTr("It can't be brought back.")
         action: qsTr("Delete")
         dangerous: true
         onAccepted: recordings.remove()
     }
-    onPlayerChanged: if (!player) confirm.close()
+    onPlayerChanged: if (!player) {
+        reading = false
+        confirm.close()
+    }
 }

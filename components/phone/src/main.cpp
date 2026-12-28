@@ -141,6 +141,7 @@ int main(int argc, char *argv[]) {
     backend.setContactBook(&book);
     Recordings recordings(&store, &client, &backend);
     recordings.setContactBook(&book);
+    recordings.transcript()->setKeepAwake([] { return std::make_shared<SleepGuard>("Transcribing a recording"); });
     recordings.setKeepAwake([] { return std::make_shared<SleepGuard>("A recording is playing"); });
     RingtonePicker ringtones;
     // Nothing plays over a call.

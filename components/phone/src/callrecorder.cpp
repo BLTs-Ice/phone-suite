@@ -53,7 +53,11 @@ bool CallRecorder::available() const { return QFileInfo(m_program).isExecutable(
 QString CallRecorder::freeName() const {
     const QString time = QDateTime::currentDateTime().toString("yyyy-MM-dd-HHmmss");
     QString name = time + ".opus";
-    for (int i = 2; QFileInfo::exists(m_directory + '/' + name); ++i)
+    const auto taken = [&] {
+        const QString path = m_directory + '/' + name;
+        return QFileInfo::exists(path) || QFileInfo::exists(transcriptPath(path));
+    };
+    for (int i = 2; taken(); ++i)
         name = QStringLiteral("%1-%2.opus").arg(time).arg(i);
     return name;
 }
@@ -196,7 +200,9 @@ bool CallRecorder::remove(qint64 recording) {
     if (name.isEmpty())
         return false;
     const QString path = m_directory + '/' + name;
-    if ((QFile::exists(path) && !QFile::remove(path)) || !m_store->removeRecording(recording))
+    const auto transcript = transcriptPath(path);
+    if ((QFile::exists(path) && !QFile::remove(path)) || (QFile::exists(transcript) && !QFile::remove(transcript))
+        || !m_store->removeRecording(recording))
         return false;
     emit stored();
     return true;

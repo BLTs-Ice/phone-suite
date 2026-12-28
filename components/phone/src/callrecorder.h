@@ -21,6 +21,7 @@ public:
 
     // The recordings of the store at this path are beside it.
     static QString directoryFor(const QString &store);
+    static QString transcriptPath(const QString &recording) { return recording + ".transcript.json"; }
     // The program that is installed with this one.
     static QString installedProgram();
     // A phone without the sound libraries has no such program.

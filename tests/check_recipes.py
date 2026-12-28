@@ -46,6 +46,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "@" not in build and "tests/check-install" in build
         assert f"-D{app.upper()}_DBUS_SOFTWARE=ON" in build
         assert "\ninstall=$pkgname.install\n" in build
+        assert ("-DPHONE_BUILD_TRANSCRIPTION=ON" in build) == (app == "phone")
+        if app == "phone":
+            pin = json.loads((root / "components/phone/transcription/whisper.json").read_text())
+            assert pin["sha256"] in build and pin["url"] in build
+            assert "-DPHONE_WHISPER_ARCHIVE=" in build and "noextract=" in build
         subprocess.run(["bash", "-n", recipe / "arch/PKGBUILD"], check=True, timeout=5)
         source = root / "components" / app
         scriptlet = f"{app}.install"

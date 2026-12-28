@@ -88,6 +88,8 @@ def apps(jobs, test=True):
         build = OUT / name
         args = ["-DCMAKE_INSTALL_PREFIX=/usr", "-DCMAKE_BUILD_TYPE=Release",
                 "-DOMARCHY_ICON_SETS=ON", f"-D{name.upper()}_DBUS_SOFTWARE=ON"]
+        if name == "phone":
+            args.append("-DPHONE_BUILD_TRANSCRIPTION=ON")
         run("cmake", "-S", src, "-B", build, *qt_hints(), *args)
         run("cmake", "--build", build, "--parallel", str(jobs), limit=900)
         if test:
@@ -319,7 +321,20 @@ def recipes(dest):
                           sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
             (root / "source.json").write_text(json.dumps(source, indent=2) + "\n")
             options = f" -D{name.upper()}_DBUS_SOFTWARE=ON"
-            values = dict(source, name=name, repository=pin["repository"], options=options,
+            extra = ""
+            if name == "phone":
+                # Let makepkg fetch and check the same archive used by CMake.
+                # The build step can then run without any network access.
+                whisper = json.loads((COMPONENTS / name / "transcription/whisper.json").read_text())
+                url, checksum = whisper["url"], whisper["sha256"]
+                if not re.fullmatch(r"https://codeload\.github\.com/ggml-org/whisper\.cpp/tar\.gz/refs/tags/v[0-9.]+", url) \
+                        or not re.fullmatch("[a-f0-9]{64}", checksum):
+                    raise ValueError("Invalid whisper.cpp source pin")
+                filename = "whisper.cpp-" + url.split("/")[-1] + ".tar.gz"
+                extra = (f'\nsource+=("{filename}::{url}")\nnoextract=("{filename}")'
+                         f"\nsha256sums+=('{checksum}')")
+                options += f' -DPHONE_BUILD_TRANSCRIPTION=ON -DPHONE_WHISPER_ARCHIVE="$srcdir/{filename}"'
+            values = dict(source, name=name, repository=pin["repository"], options=options, extra=extra,
                           description=description, requires=requires)
             recipe = re.sub(r"@([a-z0-9]+)@", lambda match: values[match[1]], template)
             (root / "arch/PKGBUILD").write_text(recipe)

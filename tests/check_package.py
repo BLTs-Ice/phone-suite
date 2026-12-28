@@ -31,6 +31,7 @@ dbus = {f"usr/share/dbus-1/services/org.omarchy.{app.title()}App.service": app
 required = {
     *panel_required, *dbus, "usr/share/phone/profiles/d211.json",
     "usr/bin/contacts", "usr/bin/messages", "usr/bin/phone", "usr/bin/phone-voice", "usr/bin/phone-recording",
+    "usr/bin/phone-transcribe", "usr/share/licenses/phone/whisper.cpp", "usr/share/licenses/phone/LICENSE.models",
     "usr/lib/systemd/user/phone-agent.service", "usr/lib/systemd/user/phone-voice.service",
     "usr/share/licenses/phone-suite/components.lock",
     "usr/share/licenses/phone-suite/LICENSE.shell",
@@ -89,7 +90,7 @@ with tarfile.open(sys.argv[1]) as archive:
             for lang in locales - {"en"}:
                 assert f"Name[{lang.split('-')[0]}]=" in text, (name, lang)
         if name.startswith("usr/bin/"):
-            assert path.name in {*dbus.values(), "phone-voice", "phone-recording"}, name
+            assert path.name in {*dbus.values(), "phone-voice", "phone-recording", "phone-transcribe"}, name
             assert entry.mode & 0o111 and data.startswith(b"\x7fELF"), name
         if name.endswith("/Devices.js"):
             boards = json.loads(data.split(b"var boards = ", 1)[1].split(b"\n\n", 1)[0])
