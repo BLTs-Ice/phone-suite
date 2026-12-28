@@ -46,7 +46,7 @@ Local contacts, saved messages and call history work offline. Calls, SMS, mobile
 | --- | --- | --- |
 | iPhone 8 Plus, Intel (D211) | Installation and setup, ringtones, 2G calls, SMS, VoLTE, Wi-Fi Calling and the Mobile Data panel. Separate modem tests confirmed LTE data. | [Earlier app tests](CHANGELOG.md#hardware-tests) and [provider tests](https://github.com/BLTs-Ice/cellular/blob/b0c0dad23700acfa036ae239d88c9ff8c563212e/README.md#what-has-been-tested) |
 | iPhone 7, Intel (D101) | A contributor verified modem startup, SIM detection and mobile data, including disconnecting and reconnecting. Phone Suite was tested in simulation. | [Provider only](https://github.com/BLTs-Ice/cellular/pull/4) |
-| iPhone XR (N841) | The provider started the modem, registered on LTE and sent a text to the same SIM. Mobile data remains unverified. The current provider has no call support on this model. | [Partial provider test](https://github.com/BLTs-Ice/cellular/blob/b0c0dad23700acfa036ae239d88c9ff8c563212e/README.md#what-has-been-tested) |
+| iPhone XR (N841) | Testers confirmed LTE data, two-way SMS and data after sleep. The current provider has no call support on this model. The [reported VoLTE calls](https://github.com/BLTs-Ice/cellular/issues/6#issuecomment-8140664787) used a modified provider. | Provider only. [Telstra](https://github.com/OrchardLinux/packages/pull/97#issuecomment-8107881115) and [AT&T network](https://github.com/BLTs-Ice/cellular/issues/6) reports. |
 
 ### Expected support and limits
 
