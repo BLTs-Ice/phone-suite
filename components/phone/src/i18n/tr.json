@@ -270,5 +270,5 @@
   "A stereo call recording is required.": "İki kanallı bir görüşme kaydı gerekiyor.",
   "Another recording is being transcribed.": "Başka bir kayıt metne dökülüyor.",
   "Delete the model and download it again.": "Modeli silip tekrar indir.",
-  "Could not transcribe this recording.": "Bu kayıt metne dökülemedi."
+  "Could not transcribe this recording. Close other apps or try a smaller model.": "Bu kayıt metne dökülemedi. Diğer uygulamaları kapat ya da daha küçük bir model dene."
 }

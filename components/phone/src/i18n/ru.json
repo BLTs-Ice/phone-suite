@@ -276,5 +276,5 @@
   "A stereo call recording is required.": "Нужна стереозапись звонка.",
   "Another recording is being transcribed.": "Уже идёт расшифровка другой записи.",
   "Delete the model and download it again.": "Удалите модель и скачайте её заново.",
-  "Could not transcribe this recording.": "Не удалось расшифровать запись."
+  "Could not transcribe this recording. Close other apps or try a smaller model.": "Не удалось расшифровать запись. Закройте другие приложения или попробуйте модель меньшего размера."
 }

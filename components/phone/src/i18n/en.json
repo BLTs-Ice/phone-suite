@@ -270,5 +270,5 @@
   "A stereo call recording is required.": "A stereo call recording is required.",
   "Another recording is being transcribed.": "Another recording is being transcribed.",
   "Delete the model and download it again.": "Delete the model and download it again.",
-  "Could not transcribe this recording.": "Could not transcribe this recording."
+  "Could not transcribe this recording. Close other apps or try a smaller model.": "Could not transcribe this recording. Close other apps or try a smaller model."
 }

@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <ggml.h>
 #include <sndfile.h>
 #include <whisper.h>
 
@@ -17,7 +18,9 @@
 #include <cmath>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
+#include <new>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -38,16 +41,17 @@ whisper_model_loader reader(QFile &file) {
 }
 
 // Also verify models installed by hand. Hash and load the same open file.
-bool verified(QFile &file) {
+const Speech::Model *verified(QFile &file) {
     if (!file.open(QIODevice::ReadOnly))
-        return false;
+        return nullptr;
     for (const auto &model : Speech::Models) {
         if (QFileInfo(file).fileName() != model.file || file.size() != model.bytes)
             continue;
         QCryptographicHash hash(QCryptographicHash::Sha256);
-        return hash.addData(&file) && hash.result().toHex() == model.sha256 && file.seek(0);
+        if (hash.addData(&file) && hash.result().toHex() == model.sha256 && file.seek(0))
+            return &model;
     }
-    return false;
+    return nullptr;
 }
 
 struct Turn {
@@ -80,6 +84,7 @@ struct Recognizer {
     std::array<const char *, 2> languages;
     std::vector<Turn> turns;
     qint64 frames;
+    int minContext;
     int progress = -1;
 
     void report(qint64 processed) {
@@ -94,8 +99,9 @@ struct Recognizer {
         auto params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
         params.n_threads = Threads;
         // Whisper normally encodes 30 seconds even for a short answer.
-        // Keep two seconds of padding and at least ten seconds of context.
-        params.audio_ctx = std::clamp(size / 320 + 100, 512, 1500);
+        // Keep two seconds of padding. Base needs more context than the
+        // larger models to recognize the language switch in our call test.
+        params.audio_ctx = std::clamp(size / (Rate / 50) + 100, minContext, 1500);
         params.language = languages[channel];
         params.translate = false;
         params.no_context = true;
@@ -192,6 +198,10 @@ int main(int argc, char **argv) {
     prctl(PR_SET_PDEATHSIG, SIGTERM);
     setpriority(PRIO_PROCESS, 0, 10);
     setvbuf(stdout, nullptr, _IOLBF, 0);
+    // On allocation failure, let the UI offer a smaller model. Do not
+    // launch a debugger or print a backtrace from a private call.
+    std::set_new_handler([] { std::_Exit(5); });
+    ggml_set_abort_callback([](const char *) { std::_Exit(5); });
     whisper_log_set([](ggml_log_level, const char *, void *) {}, nullptr);
     const std::array<const char *, 2> languages{argc == 5 ? argv[3] : "auto", argc == 5 ? argv[4] : "auto"};
     for (const char *code : languages)
@@ -203,14 +213,15 @@ int main(int argc, char **argv) {
         return 3;
 
     QFile model(QFile::decodeName(argv[1]));
-    if (!verified(model))
+    const auto *weights = verified(model);
+    if (!weights)
         return 4;
     auto loader = reader(model);
     auto params = whisper_context_default_params();
     params.use_gpu = false;
     std::unique_ptr<whisper_context, decltype(&whisper_free)> speech(whisper_init_with_params(&loader, params), whisper_free);
     if (!speech || !whisper_is_multilingual(speech.get()))
-        return 4;
+        return 5;
 
     QFile detector(":/silero.bin");
     if (!detector.open(QIODevice::ReadOnly))
@@ -223,6 +234,6 @@ int main(int argc, char **argv) {
         whisper_vad_init_with_params(&vadLoader, options), whisper_vad_free);
     if (!vad)
         return 5;
-    Recognizer recognizer{speech.get(), vad.get(), languages, {}, info.frames};
+    Recognizer recognizer{speech.get(), vad.get(), languages, {}, info.frames, weights->minAudioContext};
     return recognizer.run(file.get()) ? 0 : 5;
 }

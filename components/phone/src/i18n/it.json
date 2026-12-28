@@ -273,5 +273,5 @@
   "A stereo call recording is required.": "È necessaria una registrazione stereo della chiamata.",
   "Another recording is being transcribed.": "È in corso la trascrizione di un’altra registrazione.",
   "Delete the model and download it again.": "Elimina il modello e scaricalo di nuovo.",
-  "Could not transcribe this recording.": "Impossibile trascrivere questa registrazione."
+  "Could not transcribe this recording. Close other apps or try a smaller model.": "Impossibile trascrivere questa registrazione. Chiudi le altre app o prova un modello più piccolo."
 }

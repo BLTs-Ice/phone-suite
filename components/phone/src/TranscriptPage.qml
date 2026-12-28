@@ -32,7 +32,7 @@ Item {
         case "model": return qsTr("Delete the model and download it again.")
         case "storage": return qsTr("Could not change the files on this phone.")
         case "call": return qsTr("There is a call. Try again after it.")
-        default: return qsTr("Could not transcribe this recording.")
+        default: return qsTr("Could not transcribe this recording. Close other apps or try a smaller model.")
         }
     }
 
@@ -117,7 +117,7 @@ Item {
                 spacing: 4 * page.unit
                 Note {
                     text: page.waiting ? qsTr("Another recording is being transcribed.")
-                          : page.job.running ? qsTr("Transcribing…") + " " + page.job.progress + "%"
+                          : page.job.running ? qsTr("Transcribing…") + (page.job.progress ? " " + page.job.progress + "%" : "")
                           : qsTr("Each side is transcribed separately on this phone. Select a language for short replies or let Whisper detect it.")
                 }
                 ProgressBar {
@@ -125,6 +125,7 @@ Item {
                     Layout.leftMargin: 20 * page.unit
                     Layout.rightMargin: 20 * page.unit
                     visible: page.job.running
+                    indeterminate: page.job.running && page.job.progress === 0
                     value: page.job.progress / 100
                 }
                 SettingsRow {
@@ -134,8 +135,12 @@ Item {
                     visible: !page.job.busy
                     glyph: "\u{F05CA}"
                     title: qsTr("Speech models")
-                    detail: page.models.downloading ? qsTr("Downloading…") + " " + page.models.progress + "%"
-                            : page.models.selected ? "Whisper " + page.models.selected : qsTr("Download a model")
+                    detail: {
+                        const active = page.models.selected ? "Whisper " + page.models.selected : ""
+                        if (page.models.downloading)
+                            return (active ? active + " · " : "") + page.models.downloading + " " + page.models.progress + "%"
+                        return active || qsTr("Download a model")
+                    }
                     chevron: true
                     onClicked: page.choosing = true
                 }

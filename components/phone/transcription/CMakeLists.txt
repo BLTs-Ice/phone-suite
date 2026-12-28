@@ -29,6 +29,10 @@ set(WHISPER_BUILD_TESTS OFF)
 set(WHISPER_BUILD_SERVER OFF)
 set(WHISPER_CURL OFF)
 FetchContent_MakeAvailable(whisper_cpp)
+# One CPU backend, no tensors copied between devices. At the upstream
+# default of 30 each of the five graphs reserves ~79 MiB of address space
+# for cross-device input metadata, even though we never split across devices.
+target_compile_definitions(ggml-base PRIVATE GGML_SCHED_MAX_SPLIT_INPUTS=4)
 # Keep upstream tools, headers and install rules out of Phone packages.
 set_property(DIRECTORY "${whisper_cpp_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
 

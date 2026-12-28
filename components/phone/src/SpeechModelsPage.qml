@@ -70,7 +70,7 @@ Item {
                         objectName: "speechModel-" + name
                         unit: page.unit
                         Layout.fillWidth: true
-                        enabled: !page.busy && (!page.models.downloading || loading)
+                        enabled: loading || (!page.busy && !page.models.downloading)
                         glyph: loading ? "\u{F0156}" : !installed ? "\u{F01DA}"
                              : selected ? "\u{F043E}" : "\u{F043D}"
                         glyphColor: installed && !selected ? Qt.alpha(theme.foreground, 0.5) : theme.accent

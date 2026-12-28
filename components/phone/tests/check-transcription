@@ -70,6 +70,14 @@ def check(worker, model, directory):
     assert [t["side"] for t in turns] == ["other", "me"] and turns[0]["end"] > turns[1]["start"], turns
     print("ok      simultaneous speech", flush=True)
 
+    # The remote speaker switches languages during the same call.
+    switch = audio("switch", "-i", "left.wav", "-i", "right.wav", "-filter_complex",
+                   "[0]adelay=800,apad=whole_dur=14s[a];[1]adelay=7600,apad=whole_dur=14s[b];"
+                   "[a][b]amix=inputs=2:normalize=0,pan=stereo|c0=c0|c1=0*c0")
+    turns = transcribe(switch)
+    assert [(t["side"], t["language"]) for t in turns] == [("other", "en"), ("other", "de")], turns
+    print("ok      one speaker switching languages", flush=True)
+
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:

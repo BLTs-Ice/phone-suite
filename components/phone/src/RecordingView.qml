@@ -221,7 +221,8 @@ Rectangle {
                 implicitHeight: 48 * page.unit
                 implicitWidth: Math.min(page.width - 108 * page.unit, caption.implicitWidth + 32 * page.unit)
                 focusPolicy: Qt.NoFocus
-                text: qsTr("Transcript") + (recordings.transcript.running ? " · " + recordings.transcript.progress + "%" : "")
+                text: qsTr("Transcript") + (recordings.transcript.running
+                        ? (recordings.transcript.progress ? " · " + recordings.transcript.progress + "%" : "…") : "")
                 onClicked: page.reading = true
                 background: Item {
                     Rectangle {
