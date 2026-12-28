@@ -3,6 +3,8 @@
 #ifdef PHONE_CALL_AUDIO
 #include "callpath.h"
 #include "residualecho.h"
+#include "streams.h"
+#include <cstring>
 #include <random>
 #endif
 
@@ -51,6 +53,58 @@ private slots:
     }
 
 #ifdef PHONE_CALL_AUDIO
+    void onlyAnExplicitSourceFlagDisablesGain() {
+        using Voice::MicGain;
+        pa_source_info source{};
+        source.name = "alsa_input.platform-sound.HiFi__Mic__source";
+        source.description = "Bottom Microphone";
+        std::unique_ptr<pa_proplist, decltype(&pa_proplist_free)> props(pa_proplist_new(), pa_proplist_free);
+        for (auto fallback : {MicGain::Adaptive, MicGain::Fixed}) {
+            source.proplist = nullptr;
+            QCOMPARE(Voice::microphoneGain(source, fallback), fallback);
+            pa_proplist_clear(props.get());
+            source.proplist = props.get();
+            QCOMPARE(Voice::microphoneGain(source, fallback), fallback);
+            for (auto value : {"false", "", "unrecognized", "true-ish", "true"}) {
+                QCOMPARE(pa_proplist_sets(source.proplist, "omarchy.microphone.gain-applied", value), 0);
+                QCOMPARE(Voice::microphoneGain(source, fallback), !std::strcmp(value, "true") ? MicGain::Unity : fallback);
+            }
+        }
+    }
+
+    void onlyLimitMicrophonesWithSystemGain() {
+        using Voice::MicGain;
+        for (const int rate : {8000, 16000, 24000}) {
+            Voice::Mode mode;
+            Voice::CallPath path(rate, mode);
+            for (const auto gain : {MicGain::Fixed, MicGain::Unity, MicGain::Fixed, MicGain::Unity}) {
+                path.setMicGain(gain);
+                QCOMPARE(path.speech.size(), 0U);
+                QVERIFY(!path.primed);
+                Voice::HighPass highPass(100, rate);
+                Voice::Level expected(gain == MicGain::Unity ? 1. : 2.5, 12500., rate);
+                // Include quiet words, a sudden overload and recovery.
+                for (int i = 0; i < rate * 2; ++i) {
+                    const double level = i < rate / 2 ? 2. : i == rate ? 31000. : 430.;
+                    const auto sample = int16_t(std::round(level * std::cos(2 * M_PI * 750 * i / rate)));
+                    path.record(&sample, 1);
+                    QCOMPARE(path.speech.pop(), expected(highPass(sample)));
+                }
+                path.change({true, false});
+                path.change({false, false});
+                const int16_t speech = 750;
+                path.record(&speech, 1);
+                const auto value = path.speech.peek(0);
+                QVERIFY(gain == MicGain::Unity ? value > 600 && value <= 750 : value > 1500);
+                path.primed = true;
+            }
+            path.setMicGain(MicGain::Adaptive);
+            const int16_t sample = 750;
+            path.record(&sample, 1);
+            QVERIFY(path.speech.pop() > 1500);
+        }
+    }
+
     void muteDiscardsSpeechAndSurvivesReopen() {
         for (const int hz : {8000, 16000, 24000}) {
             Voice::Mode mode;
@@ -263,10 +317,19 @@ private slots:
         }
     }
 
+    void speakerRejectsDelayedEchoAndKeepsNearSpeech_data() {
+        QTest::addColumn<Voice::MicGain>("gain");
+        QTest::newRow("adaptive") << Voice::MicGain::Adaptive;
+        QTest::newRow("fixed") << Voice::MicGain::Fixed;
+        QTest::newRow("system") << Voice::MicGain::Unity;
+    }
+
     void speakerRejectsDelayedEchoAndKeepsNearSpeech() {
+        QFETCH(Voice::MicGain, gain);
         for (const int hz : {8000, 16000, 24000}) {
             Voice::Mode mode{false, true};
             Voice::CallPath path(hz, mode);
+            path.setMicGain(gain);
             path.setDelay(60);
             const int n = hz / 100;
             std::vector<int16_t> history(6*n);

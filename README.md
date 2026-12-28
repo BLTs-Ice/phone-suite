@@ -22,6 +22,8 @@ Phone, Messages, Contacts and the Mobile Data panel in one package for **ARM64 O
 
 Recording needs compatible PipeWire or PulseAudio call streams. Files are stored locally in Opus format. **Get consent before recording.** Phone does not announce recording to the other person.
 
+If the active microphone reports `omarchy.microphone.gain-applied=true`, Phone uses the system level for your side of a recording and for calls handled by its optional voice helper. Other microphones keep adaptive gain. When the cellular service carries your voice, it controls the level the other person hears. Update that service separately for the same behavior.
+
 ### Messages, Contacts and Mobile Data
 
 | Component | Features |
@@ -101,11 +103,11 @@ The [installer](install.sh) checks the SHA-256 digest, package name and version 
 
 ### Manual installation
 
-Download the package and checksum list from the [ARM64 release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.15). In the download directory, verify the file before installing.
+Download the package and checksum list from the [ARM64 release](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.16). In the download directory, verify the file before installing.
 
 ```sh
-grep -F '  phone-suite-0.1.15-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.15 | sha256sum -c - &&
-  sudo pacman -U ./phone-suite-0.1.15-1-aarch64.pkg.tar.zst &&
+grep -F '  phone-suite-0.1.16-1-aarch64.pkg.tar.zst' SHA256SUMS-0.1.16 | sha256sum -c - &&
+  sudo pacman -U ./phone-suite-0.1.16-1-aarch64.pkg.tar.zst &&
   phone-suite-setup --apps-only
 ```
 
@@ -187,16 +189,18 @@ Build the native package on an aarch64 Arch Linux host with `base-devel`. Run ma
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.1.15 && makepkg)
-python3 tests/check_device.py out/device-0.1.15/phone-suite-0.1.15-1-aarch64.pkg.tar.zst
+(cd out/device-0.1.16 && makepkg)
+python3 tests/check_device.py out/device-0.1.16/phone-suite-0.1.16-1-aarch64.pkg.tar.zst
 ```
+
+To check the call helper and recorder, run `components/phone/tests/check-recording out/phone/recording_tests` after the native build. It uses private PipeWire sessions with synthetic audio and checks both microphone policies under the same source name. It needs PipeWire, pipewire-pulse, WirePlumber, pactl, pacat and permission to create an unprivileged user namespace.
 
 ### Optional image overlays for builders
 
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.1.15-$(uname -m).tar.gz out/mobile-data-0.1.15-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.1.16-$(uname -m).tar.gz out/mobile-data-0.1.16-any.tar.gz
 ```
 
 The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -246,9 +250,10 @@ tests/check-edge ../unpacked-root n61 --external
 tests/check-edge ../unpacked-root unlisted --external
 # For the native package, also test shell registration and the provisioning guard.
 tests/check-setup ../unpacked-root
-tests/check-installer ../unpacked-root out/device-0.1.15/phone-suite-0.1.15-1-aarch64.pkg.tar.zst
-tests/check-upgrade ../unpacked-root out/device-0.1.15/phone-suite-0.1.15-1-aarch64.pkg.tar.zst ../phone-suite-0.1.10-1-aarch64.pkg.tar.zst
-tests/check-update ../unpacked-root out/device-0.1.15/phone-suite-0.1.15-1-aarch64.pkg.tar.zst ../phone-suite-0.1.14-1-aarch64.pkg.tar.zst
+tests/check-installer ../unpacked-root out/device-0.1.16/phone-suite-0.1.16-1-aarch64.pkg.tar.zst
+# Use an image without Phone Suite for the tests that install packages.
+tests/check-upgrade ../clean-root out/device-0.1.16/phone-suite-0.1.16-1-aarch64.pkg.tar.zst ../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
+tests/check-update ../clean-root out/device-0.1.16/phone-suite-0.1.16-1-aarch64.pkg.tar.zst ../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
 ```
 
 `check-update` updates from one package to the other the way Phone's settings do.

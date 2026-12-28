@@ -21,6 +21,7 @@ public:
     bool muted() const { return mode.muted; }
     bool speaker() const { return mode.speaker; }
     void change(Mode next);
+    void setMicGain(MicGain gain);
     void resetInput();
     void listen(int16_t x);
     void render(int16_t *stereo);

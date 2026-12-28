@@ -1,4 +1,5 @@
 #include "capture.h"
+#include "streams.h"
 
 #include <algorithm>
 #include <cstring>
@@ -181,8 +182,11 @@ void Capture::found() {
         auto *operation = pa_context_get_source_info_by_index(m_context, m_near.device,
             [](pa_context *, const pa_source_info *info, int end, void *data) {
                 auto *self = static_cast<Capture *>(data);
-                if (!end && !self->m_near.stream && !self->m_paused)
+                if (!end && info && info->index == self->m_near.device &&
+                    self->m_near.wanted != PA_INVALID_INDEX && !self->m_near.stream && !self->m_paused) {
+                    self->m_path.setMicGain(Voice::microphoneGain(*info, Voice::MicGain::Adaptive));
                     self->open(self->m_near, info->name, false);
+                }
             }, this);
         if (operation)
             pa_operation_unref(operation);

@@ -1,25 +1,44 @@
 #!/bin/bash
 set -euo pipefail
-# Records and plays synthetic calls. Every test gets a sound server of its own,
-# so they run side by side. Needs pipewire, pipewire-pulse, wireplumber, pactl
+# Records and plays synthetic calls. Every test gets a sound server of its own.
+# Needs pipewire, pipewire-pulse, wireplumber, pactl
 # and pacat. Not part of ctest, because a container rarely allows it.
 top=$(cd "$(dirname "$0")/.." && pwd)
 program=${1:-"$top/build/recording_tests"}
 logs=$(mktemp -d)
 trap 'rm -rf -- "$logs"' EXIT
-declare -A running
-while read -r name; do
-    "$top/tests/with-sound" "$program" "${name%()}" >"$logs/$name" 2>&1 & running[$name]=$!
-done < <("$program" -functions)
 failed=0
-for name in "${!running[@]}"; do
-    if wait "${running[$name]}"; then
+run_case() {
+    local name=$1 test=$2 gain=$3
+    if PHONE_TEST_SYSTEM_GAIN=$gain "$top/tests/with-sound" "$program" "$test" >"$logs/$name" 2>&1; then
         grep -E '^QINFO' "$logs/$name" || true
         echo "ok      $name"
     else
-        failed=1
         echo "FAILED  $name"
         grep -vE 'mod[.-]rt|internal-comp' "$logs/$name" | tail -n 25
+        return 1
     fi
-done
+}
+
+# Measure the same source with and without system gain. Run these two alone
+# so competing sound servers cannot starve the tone generator mid-measurement.
+"$program" -functions >"$logs/cases"
+run_case 'bothSidesAndNothingElse()' bothSidesAndNothingElse 0 || failed=1
+run_case system-gain bothSidesAndNothingElse 1 || failed=1
+
+running=()
+finish_batch() {
+    local pid
+    for pid in "${running[@]}"; do
+        wait "$pid" || failed=1
+    done
+    running=()
+}
+while read -r name; do
+    [[ $name != 'bothSidesAndNothingElse()' ]] || continue
+    run_case "$name" "${name%()}" 0 &
+    running+=("$!")
+    if ((${#running[@]} == 4)); then finish_batch; fi
+done <"$logs/cases"
+finish_batch
 exit "$failed"

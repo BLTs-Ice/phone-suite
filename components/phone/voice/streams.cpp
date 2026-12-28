@@ -8,8 +8,14 @@ constexpr auto sink = "alsa_output.platform-sound.HiFi__Speaker__sink";
 constexpr auto source = "alsa_input.platform-sound.HiFi__Mic__source";
 }
 
-Streams::Streams(int hz, int call, Mode &mode, const char *app)
-    : path(hz, mode), rate(hz), name(app),
+MicGain microphoneGain(const pa_source_info &source, MicGain fallback) {
+    const auto *props = source.proplist;
+    const char *applied = props ? pa_proplist_gets(props, "omarchy.microphone.gain-applied") : nullptr;
+    return applied && !strcmp(applied, "true") ? MicGain::Unity : fallback;
+}
+
+Streams::Streams(int hz, int call, Mode &mode, const char *app, MicGain raw)
+    : path(hz, mode), rate(hz), name(app), rawGain(raw), selectedGain(raw),
       controls(call, mode, [this](Mode next) { return change(next); }) {}
 
 void Streams::release(pa_stream *&s) {
@@ -20,8 +26,18 @@ void Streams::release(pa_stream *&s) {
     }
 }
 
-Streams::~Streams() {
+void Streams::releaseMic() {
+    if (micInfo) {
+        pa_operation_cancel(micInfo);
+        pa_operation_unref(micInfo);
+        micInfo = nullptr;
+    }
+    checkedMic = false;
     release(mic);
+}
+
+Streams::~Streams() {
+    releaseMic();
     release(ear);
     if (ctx) {
         pa_context_disconnect(ctx);
@@ -41,11 +57,11 @@ bool Streams::start() {
 
 bool Streams::change(Mode next) {
     if (path.muted() && !next.muted && !stream(mic, true)) {
-        release(mic);
+        releaseMic();
         return false;
     }
     if (next.muted)
-        release(mic);
+        releaseMic();
     path.change(next);
     return true;
 }
@@ -89,8 +105,33 @@ bool Streams::stream(pa_stream *&s, bool record) {
     return PA_STREAM_IS_GOOD(pa_stream_get_state(s));
 }
 
+bool Streams::micReady() {
+    if (checkedMic)
+        return true;
+    // The raw and processed sources can have the same name. Look up this
+    // stream's actual source once per open, before processing the first sample.
+    if (!micInfo) {
+        selectedGain = rawGain;
+        micInfo = pa_context_get_source_info_by_index(ctx, pa_stream_get_device_index(mic),
+            [](pa_context *, const pa_source_info *info, int end, void *data) {
+                auto *self = static_cast<Streams *>(data);
+                if (!end && info && info->index == pa_stream_get_device_index(self->mic))
+                    self->selectedGain = microphoneGain(*info, self->rawGain);
+            }, this);
+    }
+    if (micInfo) {
+        if (pa_operation_get_state(micInfo) == PA_OPERATION_RUNNING)
+            return false;
+        pa_operation_unref(micInfo);
+        micInfo = nullptr;
+    }
+    path.setMicGain(selectedGain);
+    checkedMic = true;
+    return true;
+}
+
 bool Streams::read() {
-    if (path.muted() || !mic || pa_stream_get_state(mic) != PA_STREAM_READY)
+    if (path.muted() || !mic || pa_stream_get_state(mic) != PA_STREAM_READY || !micReady())
         return true;
     for (int i = 0; i < 8; ++i) {
         const void *data = nullptr;

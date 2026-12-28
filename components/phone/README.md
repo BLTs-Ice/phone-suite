@@ -72,6 +72,8 @@ The cellular service carries the sound of calls itself since the version that ha
 
 Each call starts on the earpiece. **Mute** disconnects microphone capture for that call. **Speaker** switches the route without changing the mute state. WebRTC echo cancellation and residual echo suppression run only on the speaker path. The hardware test covered 16 kHz in both directions. The 8 and 24 kHz paths have synthetic tests.
 
+When the active microphone reports `omarchy.microphone.gain-applied=true`, the call recorder and the optional voice helper use the system level without adding gain. They still limit loud peaks. Other inputs keep adaptive gain. On systems where the cellular service sends your voice, that service needs its own support for the same property.
+
 The active worker owns `org.omarchy.PhoneVoice.Active`. The window reads `State` on interface `org.omarchy.PhoneVoice` at `/org/omarchy/PhoneVoice`. Only the active Phone window may request `SetMuted` or `SetSpeaker` for the current call ID. An external provider can supply its own voice implementation.
 
 ### At the ear

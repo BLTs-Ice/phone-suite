@@ -92,6 +92,7 @@ class RecordingTests : public QObject {
     std::unique_ptr<Tone> m_voice, m_music;
     std::unique_ptr<Voice::Streams> m_call;
     Voice::Mode m_mode;
+    int m_uplinkPeak = 0;
     qint64 m_heard = 0;
     bool m_ended = false;
 
@@ -123,7 +124,9 @@ class RecordingTests : public QObject {
                 for (; fed < clock.elapsed() * 16; ++fed)
                     m_call->path.listen(int16_t(1950 * std::sin(2 * M_PI * (m_heard++) * Far / 16000)));
                 QVERIFY(m_call->service() && m_call->write());
-                m_call->path.speech.clear();
+                auto &sent = m_call->path.speech;
+                while (sent.size())
+                    m_uplinkPeak = std::max(m_uplinkPeak, std::abs(int(sent.pop())));
             }
             QTest::qWait(4);
         }
@@ -147,6 +150,7 @@ private slots:
     }
 
     void init() {
+        m_uplinkPeak = 0;
         m_mode = {};
         connectCall();
         talk(700);
@@ -172,6 +176,16 @@ private slots:
               level(right, Near, 1, 3), level(right, Music, 1, 3), QFile(file("both.opus")).size());
         QVERIFY(level(left, Far, 1, 3) > 2000 && level(right, Far, 1, 3) < 60);
         QVERIFY(level(right, Near, 1, 3) > 2000 && level(left, Near, 1, 3) < 60);
+        // Both clients get the same 3500-peak signal, independently.
+        const bool calibrated = qEnvironmentVariableIntValue("PHONE_TEST_SYSTEM_GAIN") == 1;
+        qInfo("system gain %d, uplink peak %d", calibrated, m_uplinkPeak);
+        if (calibrated) {
+            QVERIFY(m_uplinkPeak > 3000 && m_uplinkPeak < 4500);
+            QVERIFY(level(right, Near, 1, 3) < 4300);
+        } else {
+            QVERIFY(m_uplinkPeak > 6000);
+            QVERIFY(level(right, Near, 1, 3) > 5500);
+        }
         QVERIFY(level(left, Music, 1, 3) < 60 && level(right, Music, 1, 3) < 60);
         QCOMPARE(QFile::permissions(file("both.opus")) & 0x0077, QFile::Permissions());
     }

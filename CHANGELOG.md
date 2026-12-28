@@ -2,6 +2,11 @@
 
 Release dates use UTC. See the [device support table](README.md#device-support) for compatibility and [Phone's update instructions](README.md#update) for installation.
 
+## Unreleased
+
+- Phone checks the microphone each time it opens. When the system already applies gain, the recorder and optional call helper skip the second boost. Peak limiting, speakerphone echo cancellation and mute stay active. Other inputs keep their previous gain.
+- Added tests for both kinds of input under the same device name, including the recorded track and the voice sent by the helper. Providers that handle call audio, including `cellular-intel`, need their own update.
+
 ## [0.1.15](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.15) — 2026-12-27
 
 - Setup now uses a running modem service on the shared socket before attempting Intel provisioning. A compatible service can supply features on an unlisted device.

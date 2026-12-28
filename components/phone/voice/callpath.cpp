@@ -83,10 +83,22 @@ CallPath::CallPath(int hz, Mode &initial)
 
 CallPath::~CallPath() = default;
 
+void CallPath::setMicGain(MicGain gain) {
+    if (gain == toNetwork.mode())
+        return;
+    // Never carry learned gain, queued speech or partial echo frames across inputs.
+    resetInput();
+    toNetwork = Loudness(rate, gain);
+    if (echo)
+        echo = std::make_unique<Echo>(rate, toNetwork.lift());
+}
+
 void CallPath::resetInput() {
     speech.clear();
     primed = false;
     rumble = HighPass(100, rate);
+    if (toNetwork.mode() != MicGain::Adaptive)
+        toNetwork = Loudness(rate, toNetwork.mode());
     if (echo)
         echo->in = 0;
 }
