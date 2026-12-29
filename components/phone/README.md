@@ -78,8 +78,8 @@ The active worker owns `org.omarchy.PhoneVoice.Active`. The window reads `State`
 
 During a call on the earpiece Phone reads the proximity sensor ten times a second. While something is near, a black cover fills the window and takes every touch, so a cheek cannot hang up or press a key. The cover goes when the phone moves away. A ringing call stays uncovered and nothing is covered on the speaker. If the sensor stays silent for a second, the cover goes too.
 
-- **Sensor.** The kernel has to offer it under `/sys/bus/iio/devices` with `in_proximity_raw` and a level above zero in `in_proximity_nearlevel`. Phone changes nothing on devices without one. The iPhone 8 Plus needs a kernel driver for its sensor that no Orchard release has yet.
-- **Dark panel.** To turn the panel and its touch off as well, Phone asks Omarchy A's power service with `omarchy-powerctl near`, repeated every second, and `far`. No released Omarchy A knows these requests yet. The black cover does the work alone there, with the panel still lit.
+- **Sensor.** The kernel has to offer it under `/sys/bus/iio/devices` with `in_proximity_raw` and a level above zero in `in_proximity_nearlevel`. Phone changes nothing on devices without one. The [Apple A11 driver](https://github.com/OrchardLinux/linux/pull/638) provides both values on the Intel iPhone 8 Plus. We verified two near and far cycles on each of two devices running the 20261229.1645 Edge kernel.
+- **Dark panel.** To turn the panel and its touch off as well, Phone asks Omarchy A's power service with `omarchy-powerctl near`, repeated every second, and `far`. Omarchy A Edge build 1521 returns `unknown` for both requests. On that build the black cover blocks touches inside Phone while the panel stays lit.
 
 ### Recording
 

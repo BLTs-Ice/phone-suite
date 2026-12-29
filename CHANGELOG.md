@@ -2,6 +2,12 @@
 
 Release dates use UTC. See the [device support table](README.md#device-support) for compatibility and [Phone's update instructions](README.md#update) for installation.
 
+## [0.2.2](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.2) — 2026-12-29
+
+- Restored the Mobile Data tile in Control Center and cellular signal bars on the lock screen on Omarchy A Edge. If the screen was locked during the update, unlock it once to load the controls.
+- Control Center releases touch input as soon as it starts closing. We checked the layout at 24 screen sizes and orientations, including both orientations of the iPhone 8 Plus.
+- The device packages support the previous desktop too. They check each supported set of shell files together and keep the stock controls on an unknown version.
+
 ## [0.2.1](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.1) — 2026-12-29
 
 - Messages and Contacts now use a continuous two-pixel divider in wide windows. It stays visible beside the message composer on iPads and landscape iPhones in light and dark themes.

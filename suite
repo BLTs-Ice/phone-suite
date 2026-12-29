@@ -237,17 +237,27 @@ def stage_surfaces(shell, dest):
     lib = dest / "usr/lib/phone-suite"
     maps = lib / "imports"
     maps.mkdir(parents=True)
-    checks = []
-    for file, checksum in manifest()["omarchy_a"]["files"].items():
-        if not file.endswith(".qml"):
-            continue
+    pin = manifest()["omarchy_a"]
+    files = sorted(name for name in pin["files"] if name.endswith(".qml"))
+    for file in files:
         source = shell / file
         target = dest / "usr/share/omarchy" / file
         target.parent.mkdir(parents=True, exist_ok=True)
         target = target.with_name("PhoneSuite" + target.name)
         shutil.copyfile(source, target)
-        checks.append(f"{checksum}  {file}\n")
-    (lib / "stock.sha256").write_text("".join(checks))
+
+    # Keep each supported shell together. Mixing files from different
+    # revisions can select a combination that has never been tested.
+    def write_checks(name, checks):
+        if sorted(checks) != files or any(not re.fullmatch(r"[a-f0-9]{64}", s) for s in checks.values()):
+            raise ValueError(f"Invalid shell file set for {name}")
+        (lib / name).write_text("".join(f"{checks[file]}  {file}\n" for file in files))
+
+    write_checks("stock.sha256", {file: pin["files"][file] for file in files})
+    for commit, checks in pin.get("compatible_shells", {}).items():
+        if not re.fullmatch(r"[a-f0-9]{40}", commit):
+            raise ValueError("Invalid Omarchy A commit")
+        write_checks(f"stock-{commit}.sha256", checks)
     for name in ("controlcenter", "status"):
         shutil.copyfile(DEVICE / (name + ".qmldir"), maps / name)
     shutil.copyfile(DEVICE / "select-shell", lib / "select-shell")

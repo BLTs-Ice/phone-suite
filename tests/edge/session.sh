@@ -173,11 +173,11 @@ if [[ -f /tmp/qs/plugins/panels/cellular/Standalone.qml ]]; then
     test -f /tmp/qs/plugins/status/qmldir
     export SUITE_SURFACES=1
     # Feed the packaged Control Center the logical sizes of the target screens.
-    # Change only the output geometry in the private copy, exposing the card
-    # for assertions without adding a test interface to the installed desktop.
+    # Change geometry and expose the card and input region only in this test copy.
     sed -i -e 's/readonly property real screenWidth:.*/property real screenWidth: 320/' \
            -e 's/readonly property real screenHeight:.*/property real screenHeight: 480/' \
            -e '/^  id: root$/a\  readonly property alias measuredCard: card' \
+           -e '/^  id: root$/a\  readonly property real inputHeight: popupInputArea.height' \
            -e 's/width: root.phone ? parent.width : root.cardWidth/width: root.cardWidth/' \
            -e 's/height: root.phone ? parent.height - root.barInset/height: root.phone ? root.screenHeight - root.barInset/' \
            /tmp/qs/controlcenter/PhoneSuiteControlCenter.qml
@@ -190,6 +190,7 @@ WAYLAND_DISPLAY=wayland-0 QT_QPA_PLATFORM=wayland \
   }
 if [[ ${SUITE_SURFACES:-} == 1 ]]; then
   grep -F 'Control Center sizes OK' /tmp/qs.log || { cat /tmp/qs.log >&2; exit 1; }
+  grep -F 'Control Center released input' /tmp/qs.log || { cat /tmp/qs.log >&2; exit 1; }
 fi
 grep -F 'Mobile Data integration OK' /tmp/qs.log || { cat /tmp/qs.log >&2; exit 1; }
 if grep -E 'TypeError|ReferenceError|is not a type|Cannot assign|Unable to assign|Binding loop' /tmp/qs.log; then

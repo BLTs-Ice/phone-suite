@@ -9,11 +9,12 @@ import subprocess
 import tarfile
 
 
-def check(package, image=None):
+def check(package, image=None, pkgrel="1"):
     root = Path(__file__).resolve().parents[1]
     lock = (root / "components.lock").read_bytes()
     version = json.loads(lock)["version"]
-    match = re.fullmatch(rf"(phone-suite(?:-tablet)?)-{re.escape(version)}-1-(aarch64|armv7h)\.pkg\.tar\.zst", package.name)
+    assert re.fullmatch(r"[1-9][0-9]*(?:\.[0-9]+)?", pkgrel)
+    match = re.fullmatch(rf"(phone-suite(?:-tablet)?)-{re.escape(version)}-{re.escape(pkgrel)}-(aarch64|armv7h)\.pkg\.tar\.zst", package.name)
     assert match, package.name
     edition, arch = match.groups()
     tablet = edition == "phone-suite-tablet"
@@ -70,15 +71,22 @@ def check(package, image=None):
         "usr/share/polkit-1/actions/org.omarchy.phone-suite.policy": "org.omarchy.phone-suite.policy",
     }.items():
         assert files[installed] == (device / source).read_bytes(), installed
-    expected = "".join(f"{checksum}  {name}\n" for name, checksum in
-                       json.loads(lock)["omarchy_a"]["files"].items() if name.endswith(".qml"))
-    assert files["usr/lib/phone-suite/stock.sha256"].decode() == expected
+    pin = json.loads(lock)["omarchy_a"]
+    profiles = {"stock.sha256": {k: v for k, v in pin["files"].items() if k.endswith(".qml")}}
+    for commit, hashes in pin.get("compatible_shells", {}).items():
+        assert hashes.keys() == profiles["stock.sha256"].keys()
+        profiles[f"stock-{commit}.sha256"] = hashes
+    assert {Path(p).name for p in files if p.startswith("usr/lib/phone-suite/stock")} == profiles.keys()
+    for name, checks in profiles.items():
+        expected = "".join(f"{checks[path]}  {path}\n" for path in sorted(checks))
+        assert files[f"usr/lib/phone-suite/{name}"].decode() == expected
     center = files[shell + "controlcenter/PhoneSuiteControlCenter.qml"]
     assert b'focusKey: "cellular"' in center and b"content.compact" in center and b"content.wide" in center
+    assert b"takesTouch: root.opened || root.pulling" in center and b"height: panel.takesTouch ?" in center
     assert b'"mobile.data": cellular' in files[shell + "controlcenter/PhoneSuiteControlCenterModules.qml"]
     assert b"Cellular.SignalIcon" in files[shell + "plugins/status/PhoneSuiteStatusCluster.qml"]
     assert f"pkgname = {edition}" in metadata
-    assert f"pkgver = {version}-1" in metadata and f"arch = {arch}" in metadata
+    assert f"pkgver = {version}-{pkgrel}" in metadata and f"arch = {arch}" in metadata
     assert files[f"usr/share/licenses/{edition}/components.lock"] == lock
     programs = {"contacts", "messages"}
     icons = {"messages": "messages", "contacts": "contacts"}
@@ -131,7 +139,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
     parser.add_argument("--image", type=Path)
+    parser.add_argument("--pkgrel", default="1", help="Exact Arch package release to expect")
     args = parser.parse_args()
     if args.image and not (args.image / "usr/share/omarchy/shell/shell.qml").is_file():
         parser.error("Specify an extracted Omarchy A image")
-    check(args.package, args.image)
+    check(args.package, args.image, args.pkgrel)

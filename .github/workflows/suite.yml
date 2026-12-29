@@ -23,8 +23,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: OrchardLinux/omarchy-a
-          ref: c7b732b9128c90419fb51db8053d6e664dd5d4d3
+          ref: 98c4209ffe2dd78ee6353dba0fd3e4c77b21c256
           path: fixture
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: OrchardLinux/omarchy-a
+          ref: c7b732b9128c90419fb51db8053d6e664dd5d4d3
+          path: previous-shell
           persist-credentials: false
       - name: Test as a desktop user
         run: |
@@ -43,6 +49,7 @@ jobs:
             python3 -m py_compile tests/preview-panel tests/edge/{provider,check-radio}.py tests/edge/external-client
             python3 tests/check_recipes.py
             python3 tests/check_devices.py
+            python3 tests/check_shell.py fixture previous-shell
             ./suite panel fixture
             ./suite package fixture -j 2
             python3 tests/check_package.py out/phone-suite-*.tar.gz out/mobile-data-*.tar.gz'

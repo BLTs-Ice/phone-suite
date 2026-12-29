@@ -2,7 +2,7 @@
 
 Calls, SMS, contacts and mobile data for iPhone and cellular iPad on **Omarchy A**. One installer selects the device and the 32-bit or 64-bit package.
 
-[Install](#install) · [Device list](docs/devices.md) · [Hardware tests](#tested-on-hardware) · [Gallery](docs/gallery/) · [Visual guide (PDF)](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.1/Phone-Suite-0.2.1.pdf) · [Changelog](CHANGELOG.md)
+[Install](#install) · [Device list](docs/devices.md) · [Hardware tests](#tested-on-hardware) · [Gallery](docs/gallery/) · [Visual guide (PDF)](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.2/Phone-Suite-0.2.2.pdf) · [Changelog](CHANGELOG.md)
 
 [![Phone Suite on an iPhone and a cellular iPad in two Omarchy themes](docs/gallery/cover.png)](docs/gallery/)
 
@@ -41,22 +41,24 @@ On iPhone, open **Phone → Settings → Update**, check the release notes and t
 
 On iPad or iPhone, run `phone-suite-update` as your desktop user. Use `phone-suite-update check` to check without installing. Updates follow the [latest stable release](https://github.com/BLTs-Ice/phone-suite/releases/latest) for the installed edition and architecture. They preserve user data and modem preferences. Close any active call before updating.
 
+If the screen was locked during the update, unlock it once to load the updated controls. To check the running desktop, use `omarchy-shell phone.suite status`. The result is `ready` when the Mobile Data module is loaded.
+
 Local transcription and assistant features from the 0.1.16.2 preview remain on the development branch. Development builds are on [phone-suite-dev](https://github.com/BLTs-Ice/phone-suite/tree/phone-suite-dev). See the [releases page](https://github.com/BLTs-Ice/phone-suite/releases) for pre-release instructions.
 
 ### Manual installation
 
-Use `pacman-conf Architecture` to identify your system. Download the matching file and `SHA256SUMS-0.2.1` from [v0.2.1](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.1).
+Use `pacman-conf Architecture` to identify your system. Download the matching file and `SHA256SUMS-0.2.2` from [v0.2.2](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.2).
 
 | System | iPhone | Cellular iPad |
 | --- | --- | --- |
-| `aarch64` | `phone-suite-0.2.1-1-aarch64.pkg.tar.zst` | `phone-suite-tablet-0.2.1-1-aarch64.pkg.tar.zst` |
-| `armv7h` | `phone-suite-0.2.1-1-armv7h.pkg.tar.zst` | `phone-suite-tablet-0.2.1-1-armv7h.pkg.tar.zst` |
+| `aarch64` | `phone-suite-0.2.2-1-aarch64.pkg.tar.zst` | `phone-suite-tablet-0.2.2-1-aarch64.pkg.tar.zst` |
+| `armv7h` | `phone-suite-0.2.2-1-armv7h.pkg.tar.zst` | `phone-suite-tablet-0.2.2-1-armv7h.pkg.tar.zst` |
 
 In the download directory, replace the example filename below with the file for your device.
 
 ```sh
-file=phone-suite-tablet-0.2.1-1-aarch64.pkg.tar.zst
-grep -F "  $file" SHA256SUMS-0.2.1 | sha256sum -c - &&
+file=phone-suite-tablet-0.2.2-1-aarch64.pkg.tar.zst
+grep -F "  $file" SHA256SUMS-0.2.2 | sha256sum -c - &&
   sudo pacman -U "./$file" &&
   phone-suite-setup --apps-only
 ```
@@ -97,7 +99,7 @@ SIM contact import requires provider support. It skips duplicates and discards a
 
 The [device list](docs/devices.md) covers the 21 iPhone and 21 cellular iPad models for which Orchard builds an Omarchy A desktop at the linked revision. It distinguishes image availability from installation and modem support. Local contacts and saved messages work offline. Calls require compatible audio routing. The iPad edition can use SMS if the provider and SIM allow it.
 
-We tested 0.2.1 in isolated ARM64 desktop sessions and under ARMv7 emulation. The physical Phone Suite tests below were on earlier versions on the Intel iPhone 8 Plus. Provider reports cover the modem service alone.
+We tested the 0.2.2 shell changes on two Intel iPhone 8 Plus devices running Omarchy A Edge. Both loaded the Mobile Data module after unlock and kept their modem preferences. The [offline tests](#test-an-edge-image-offline) also cover ARM64 desktop sessions and ARMv7 emulation. The calls and messages in the table below were tested on earlier releases. Provider reports cover the modem service alone.
 
 ### Tested on hardware
 
@@ -124,7 +126,7 @@ We also tested a model absent from the device list. On both that model and N61, 
 
 Tap **Mobile Data** in Control Center to switch data on or off. Hold the tile to open the network settings. The top bar and lock screen show the signal and connection type reported by the provider. With a mouse, click the signal bars to open the panel. The phone edition notifies you of missed calls. Both editions notify you of new texts. **Answering a call still requires unlocking the session.**
 
-The Control Center and lock screen integrations use the [pinned Omarchy A shell](https://github.com/OrchardLinux/omarchy-a/tree/c7b732b9128c90419fb51db8053d6e664dd5d4d3/desktop/shell). If an update changes the expected files, the stock controls take over and the top bar popup remains available with a mouse. Setup waits for an unlocked session before refreshing the desktop.
+The Control Center and lock screen integrations use the [pinned Omarchy A shell](https://github.com/OrchardLinux/omarchy-a/tree/98c4209ffe2dd78ee6353dba0fd3e4c77b21c256/desktop/shell). The device packages also support the [previous shell](https://github.com/OrchardLinux/omarchy-a/tree/c7b732b9128c90419fb51db8053d6e664dd5d4d3/desktop/shell). Each supported revision must match a complete set of three QML files. If an update introduces an unknown set, the stock controls take over and the top bar popup remains available with a mouse. Setup waits for an unlocked session before refreshing the desktop.
 
 ## Preview
 
@@ -134,7 +136,7 @@ On iPhone Plus in landscape and on large iPad windows, the list stays on the lef
 |:---:|:---:|
 | <img src="docs/gallery/tokyo-night/contacts-768x432.png" width="424" alt="Contacts in landscape on iPhone Plus"> | <img src="docs/gallery/tokyo-night/messages-768x432.png" width="424" alt="Messages in landscape on iPhone Plus"> |
 
-[See the apps, icons and Mobile Data in three themes](docs/gallery/) · [Download the 54-page PDF](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.1/Phone-Suite-0.2.1.pdf)
+[See the apps, icons and Mobile Data in three themes](docs/gallery/) · [Download the 54-page PDF](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.2/Phone-Suite-0.2.2.pdf)
 
 ### Notifications
 
@@ -183,7 +185,7 @@ Use a native Linux system with Python 3.11+, Git, CMake, a C++17 compiler, Make,
 ```sh
 ./suite verify
 git clone https://github.com/OrchardLinux/omarchy-a.git ../omarchy-a
-git -C ../omarchy-a checkout --detach c7b732b9128c90419fb51db8053d6e664dd5d4d3
+git -C ../omarchy-a checkout --detach 98c4209ffe2dd78ee6353dba0fd3e4c77b21c256
 ```
 
 The [component lock](components.lock) records the upstream commit and original tree digest (`upstream_sha256`) for each component. The `sha256` value covers the source in this repository, including the suite’s changes.
@@ -192,9 +194,9 @@ Build both editions on an `aarch64` or `armv7h` Arch Linux system with `base-dev
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.2.1 && makepkg)
-(cd out/tablet-0.2.1 && makepkg)
-for pkg in out/{device,tablet}-0.2.1/*.pkg.tar.zst; do
+(cd out/device-0.2.2 && makepkg)
+(cd out/tablet-0.2.2 && makepkg)
+for pkg in out/{device,tablet}-0.2.2/*.pkg.tar.zst; do
   python3 tests/check_device.py "$pkg"
 done
 ```
@@ -208,7 +210,7 @@ Each package has its own update file. Run `packaging/device/make-update PACKAGE`
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.2.1-$(uname -m).tar.gz out/mobile-data-0.2.1-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.2.2-$(uname -m).tar.gz out/mobile-data-0.2.2-any.tar.gz
 ```
 
 Use the tablet device package above for an iPad installation. The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -260,10 +262,10 @@ tests/check-edge ../iphone-root unlisted --external
 tests/check-edge ../ipad-root j97 --external
 tests/check-setup ../iphone-root
 tests/check-setup ../ipad-root
-phone=out/device-0.2.1/phone-suite-0.2.1-1-aarch64.pkg.tar.zst
-tablet=out/tablet-0.2.1/phone-suite-tablet-0.2.1-1-aarch64.pkg.tar.zst
+phone=out/device-0.2.2/phone-suite-0.2.2-1-aarch64.pkg.tar.zst
+tablet=out/tablet-0.2.2/phone-suite-tablet-0.2.2-1-aarch64.pkg.tar.zst
 old=../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
-old_tablet=../phone-suite-tablet-0.2.0-1-aarch64.pkg.tar.zst
+old_tablet=../phone-suite-tablet-0.2.1-1-aarch64.pkg.tar.zst
 tests/check-installer ../iphone-root "$phone"
 tests/check-installer ../ipad-root "$tablet"
 tests/check-upgrade ../clean-root "$phone" "$old"
@@ -279,4 +281,4 @@ The installer tests reject corrupt downloads and downgrades. The upgrade test ru
 
 ## Licenses
 
-Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/c7b732b9128c90419fb51db8053d6e664dd5d4d3) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.
+Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/98c4209ffe2dd78ee6353dba0fd3e4c77b21c256) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.

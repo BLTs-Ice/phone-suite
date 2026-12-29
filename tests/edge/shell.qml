@@ -29,7 +29,7 @@ ShellRoot {
         id: sizes
         readonly property var screens: [[320, 480], [480, 320], [320, 568], [568, 320],
             [375, 667], [667, 375], [432, 768], [768, 432], [375, 812], [812, 375],
-            [414, 896], [896, 414], [768, 1024], [1024, 768], [810, 1080], [1080, 810],
+            [414, 736], [736, 414], [414, 896], [896, 414], [768, 1024], [1024, 768], [810, 1080], [1080, 810],
             [834, 1112], [1112, 834], [834, 1194], [1194, 834], [1024, 1366], [1366, 1024]]
         property int index: 0
         property bool done: false
@@ -55,7 +55,18 @@ ShellRoot {
             if (++index === screens.length) {
                 console.log("Control Center sizes OK", screens.length)
                 done = true
+                if (!(control.inputHeight > 0)) {
+                    console.error("Control Center did not accept input while open")
+                    Qt.quit()
+                    return
+                }
                 control.close()
+                if (control.inputHeight !== 0) {
+                    console.error("Control Center still captures input while closing")
+                    Qt.quit()
+                    return
+                }
+                console.log("Control Center released input")
                 return
             }
             control.screenWidth = screens[index][0]
