@@ -114,6 +114,7 @@ with tarfile.open(sys.argv[1]) as archive:
     assert json.loads(shared[f"{panel}/manifest.json"])["id"] == "mobile.data"
     control = shared[f"{shell}/controlcenter/ControlCenter.qml"]
     assert control.count(b'page: "mobile.data"') == 1
+    assert b"content.compact" in control and b"content.wide" in control
     assert all(fragment in control for fragment in (b"cellular.canChange", b"omarchy.nightlight", b"toggleFocus"))
     assert b'"mobile.data": cellular' in shared[f"{shell}/controlcenter/ControlCenterModules.qml"]
     assert b"cellular.barLabel" in shared[f"{shell}/plugins/status/StatusCluster.qml"]

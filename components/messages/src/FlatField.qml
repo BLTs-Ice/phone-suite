@@ -32,7 +32,7 @@ TextField {
             text: field.hint
             elide: Text.ElideRight
             font: field.font
-            color: theme.colors.muted || Qt.alpha(theme.foreground, 0.5)
+            color: Qt.alpha(theme.foreground, 0.84)
         }
     }
 }

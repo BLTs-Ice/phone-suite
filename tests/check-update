@@ -3,9 +3,9 @@
 # GitHub, the password dialog and the modem are played by this file.
 set -eEu -o pipefail
 if [[ ${0##*/} == check-update ]]; then
-  [[ $# == 3 ]] || { echo 'Usage: tests/check-update ROOT NEW_PACKAGE INSTALLED_PACKAGE' >&2; exit 2; }
+  [[ $# == 2 || $# == 3 ]] || { echo 'Usage: tests/check-update ROOT NEW_PACKAGE [INSTALLED_PACKAGE]' >&2; exit 2; }
   suite=$(cd "$(dirname "$0")/.." && pwd)
-  root=$(realpath -e -- "$1") new=$(realpath -e -- "$2") old=$(realpath -e -- "$3")
+  root=$(realpath -e -- "$1") new=$(realpath -e -- "$2") old=$(realpath -e -- "${3:-$2}")
   [[ ! -L "$root/usr" && ! "$root/usr" -ef /usr && ! "$root/etc" -ef /etc ]]
   fakes=(); for name in curl pkexec runuser systemctl systemd-inhibit phone-suite-setup; do fakes+=(--ro-bind "$0" "/probe/bin/$name"); done
   exec timeout -k 3 55 bwrap --unshare-all --new-session --die-with-parent --clearenv \
@@ -13,7 +13,7 @@ if [[ ${0##*/} == check-update ]]; then
     --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib \
     --dev /dev --proc /proc --size 134217728 --tmpfs /tmp --tmpfs /run --tmpfs /var --dir /home/tablet \
     --tmpfs /usr/share/libalpm/hooks --setenv LANG C.UTF-8 --setenv PATH /usr/bin:/bin \
-    --setenv HOME /home/tablet --setenv XDG_RUNTIME_DIR /tmp/rt \
+    --setenv HOME /home/tablet --setenv XDG_RUNTIME_DIR /tmp/rt --setenv INPUTS "$#" \
     --ro-bind "$old" /probe/old --ro-bind "$new" /probe/new --ro-bind "$0" /probe/test "${fakes[@]}" \
     --ro-bind "$suite/packaging/device" /probe/device --chdir /home/tablet /usr/bin/bash /probe/test
 fi
@@ -30,8 +30,11 @@ case "${0##*/}" in
     echo "$url" >>/tmp/asked
     [[ ! -e /tmp/offline ]] || exit 6
     case $url in
-      */latest/download/update.json) cat /tmp/update.json 2>/dev/null || exit 22 ;;
-      *.pkg.tar.zst) cat /tmp/served ;;
+      */latest/download/"$(cat /tmp/manifest)") cat /tmp/update.json 2>/dev/null || exit 22 ;;
+      *.pkg.tar.zst)
+        version=$(jq -r .version /tmp/update.json)
+        [[ $url == "https://github.com/BLTs-Ice/phone-suite/releases/download/v$version/$(cat /tmp/edition)-$version-1-$(pacman-conf Architecture).pkg.tar.zst" ]]
+        cat /tmp/served ;;
       *) exit 22 ;;
     esac
     exit ;;
@@ -50,7 +53,18 @@ trap 'echo "Failed at line $LINENO" >&2; cat /tmp/rt/*.json /tmp/log >&2 2>/dev/
 mkdir -p -m 700 /tmp/rt
 mkdir -p /var/lib/pacman/local /var/log /var/cache/pacman/pkg /var/tmp /run/cellular /probe/run 2>/dev/null || mkdir -p /tmp/run
 echo 9 >/var/lib/pacman/local/ALPM_DB_VERSION
-printf '[options]\nArchitecture = auto\nSigLevel = Optional\n' >/etc/pacman.conf
+info=$(bsdtar -xOf /probe/new .PKGINFO)
+edition=$(sed -n 's/^pkgname = //p' <<<"$info")
+arch=$(sed -n 's/^arch = //p' <<<"$info")
+case $edition:$arch in
+  phone-suite:aarch64) manifest=update.json ;;
+  phone-suite:armv7h) manifest=update-armv7h.json ;;
+  phone-suite-tablet:aarch64|phone-suite-tablet:armv7h) manifest="update-tablet-$arch.json" ;;
+  *) exit 2 ;;
+esac
+echo "$manifest" >/tmp/manifest
+echo "$edition" >/tmp/edition
+printf '[options]\nArchitecture = %s\nSigLevel = Optional\n' "$arch" >/etc/pacman.conf
 for package in /probe/old /probe/new; do bsdtar -tf $package; done | grep '^usr/.*[^/]$' | sort -u | sed 's|^|/|' | xargs -d '\n' rm -f --
 for package in /probe/old /probe/new; do bsdtar -xOf $package .PKGINFO | sed -n 's/^depend = \([a-z0-9@._+-]*\).*/\1/p'; done | sort -u | while read -r name; do
   mkdir "/var/lib/pacman/local/$name-99-1"
@@ -58,31 +72,46 @@ for package in /probe/old /probe/new; do bsdtar -xOf $package .PKGINFO | sed -n 
   printf '%%FILES%%\n\n' >"/var/lib/pacman/local/$name-99-1/files"
 done
 unshare --user --map-root-user pacman -U --noconfirm /probe/old >/tmp/log 2>&1
-have=$(pacman -Q phone-suite) want=$(pacman -Qp /probe/new)
+want=$(pacman -Qp /probe/new)
+if [[ $INPUTS == 2 ]]; then
+  # The first release of an edition has no predecessor. Change only the
+  # installed version in this private test database, leaving its files intact.
+  db=/var/lib/pacman/local
+  mv "$db/${want/ /-}" "$db/$edition-0.0.2-1"
+  sed -i '/^%VERSION%$/{n;s/.*/0.0.2-1/;}' "$db/$edition-0.0.2-1/desc"
+fi
+have=$(pacman -Q "$edition")
 [[ $have != "$want" ]]
 version=${want#* } version=${version%-*}
 
-# The programs find the players of this file before the real ones.
-for name in phone-suite-update install-update; do
-  sed -e 's|^export PATH=/usr/bin:/bin|export PATH=/probe/bin:/usr/bin:/bin|' -e 's|/usr/bin/phone-suite-setup|/probe/bin/phone-suite-setup|' \
-    "/probe/device/$name" >"/probe/run/$name"
-  chmod +x "/probe/run/$name"
-done
+# Redirect only the test doubles in the private namespace. The current
+# scripts handle error cases even if the installed version predates a feed.
+use_updaters() {
+  local path name
+  for path; do
+    name=${path##*/}
+    sed -e 's|^export PATH=/usr/bin:/bin|export PATH=/probe/bin:/usr/bin:/bin|' \
+        -e 's|/usr/bin/phone-suite-setup|/probe/bin/phone-suite-setup|' "$path" >"/probe/run/$name"
+    chmod +x "/probe/run/$name"
+  done
+}
+use_updaters /probe/device/{phone-suite-update,install-update}
 update() { /probe/run/phone-suite-update "$@" 2>>/tmp/log; }
 serve() { # VERSION SHA256
-  jq -nc --arg v "$1" --arg s "$2" --argjson n "$(stat -Lc %s /probe/new)" '{version: $v, sha256: $s, size: $n, news: {en: ["New"], tr: ["Yeni"]}}' >/tmp/update.json
+  jq -c --arg v "$1" --arg s "$2" '.version = $v | .sha256 = $s | .news = {en: ["New"], tr: ["Yeni"]}' /tmp/release.json >/tmp/update.json
 }
 refused() { # PROBLEM
   if update install; then echo "Installed in spite of $1" >&2; false; fi
   [[ $(jq -r '.phase + " " + .problem' /tmp/rt/phone-suite-update.json) == "failed $1" ]]
-  [[ $(pacman -Q phone-suite) == "$have" && -z $(ls -A /var/tmp) && ! -e /tmp/setup ]]
+  [[ $(pacman -Q "$edition") == "$have" && -z $(ls -A /var/tmp) && ! -e /tmp/setup ]]
 }
 sha=$(sha256sum /probe/new | cut -c1-64); cp /probe/new /tmp/served
 # What a release says about itself is what the programs expect.
-cp /probe/new "/tmp/phone-suite-$version-1-aarch64.pkg.tar.zst"
-/probe/device/make-update "/tmp/phone-suite-$version-1-aarch64.pkg.tar.zst" >/tmp/release.json
+cp /probe/new "/tmp/$edition-$version-1-$arch.pkg.tar.zst"
+/probe/device/make-update "/tmp/$edition-$version-1-$arch.pkg.tar.zst" >/tmp/release.json
 [[ $(jq -r '.version + " " + .sha256' /tmp/release.json) == "$version $sha" ]]
 [[ $(jq -r '.news | [.[] | length] | unique | length' /tmp/release.json) == 1 && $(jq '.news | length' /tmp/release.json) == 8 ]]
+[[ $(jq -r '.package + " " + .arch' /tmp/release.json) == "$edition $arch" ]]
 known=.local/state/phone-suite/update.json
 
 # Looking changes nothing and keeps what was known when there is no answer.
@@ -93,6 +122,21 @@ cp $known /tmp/known
 touch /tmp/offline; code=0; update check || code=$?; [[ $code == 3 ]]; refused network; rm /tmp/offline
 echo '<html>' >/tmp/update.json; code=0; update check || code=$?; [[ $code == 4 ]]; refused check
 cmp $known /tmp/known
+
+# Both the desktop client and privileged installer protect the edition and ABI.
+for mutation in '.package = (if .package == "phone-suite" then "phone-suite-tablet" else "phone-suite" end)' \
+                '.arch = (if .arch == "armv7h" then "aarch64" else "armv7h" end)'; do
+  jq "$mutation" /tmp/release.json >/tmp/update.json
+  code=0; update check || code=$?; [[ $code == 4 ]]; refused check
+  cmp $known /tmp/known
+done
+# Only 64-bit phones can read the original unqualified update.json format.
+jq 'del(.package, .arch)' /tmp/release.json >/tmp/update.json
+if [[ $manifest == update.json ]]; then
+  update check; cp /tmp/known $known
+else
+  code=0; update check || code=$?; [[ $code == 4 ]]; refused check
+fi
 
 # A release without the file is no reason to worry if it is not newer.
 rm /tmp/update.json; was=${have#* } was=${was%-*}
@@ -112,10 +156,16 @@ touch /tmp/no-password; refused password; rm /tmp/no-password
 echo '{"call":"active"}' >/run/cellular/status.json; refused call; rm /run/cellular/status.json
 touch /var/lib/pacman/db.lck; refused busy; rm /var/lib/pacman/db.lck
 
-# And then it works, with the phone kept awake and the modem left alone.
+# Perform the actual update with the installed client's own scripts. This
+# also verifies that older phone releases can read the new manifest.
+if [[ -x /usr/bin/phone-suite-update && -x /usr/lib/phone-suite/install-update ]]; then
+  use_updaters /usr/bin/phone-suite-update /usr/lib/phone-suite/install-update
+fi
+update check
+[[ $(jq -r .version $known) == "$version" ]]
 update install
-[[ $(jq -r .phase /tmp/rt/phone-suite-update.json) == done && $(pacman -Q phone-suite) == "$want" ]]
+[[ $(jq -r .phase /tmp/rt/phone-suite-update.json) == done && $(pacman -Q "$edition") == "$want" ]]
 [[ $(cat /tmp/setup) == 'setup --apps-only' && -s /tmp/awake && -z $(ls -A /var/tmp) ]]
-pacman -Qkq phone-suite
+pacman -Qkq "$edition"
 rm /tmp/setup; have=$want; refused current
-echo "Updated to $want. Ten broken updates changed nothing."
+echo "Updated to $want ($arch) via $manifest. Invalid updates left the installation intact."

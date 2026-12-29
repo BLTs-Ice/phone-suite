@@ -1,0 +1,13 @@
+[Unit]
+Description=Deliver SMS and notify about messages
+Conflicts=phone-agent.service
+
+[Service]
+Type=dbus
+BusName=org.omarchy.Phone
+ExecStart=/usr/lib/phone-suite/messages-agent
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

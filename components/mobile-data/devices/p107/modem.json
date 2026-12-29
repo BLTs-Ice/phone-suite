@@ -1,5 +1,7 @@
 {
   "name": "iPad mini (Global)",
-  "compatible": [],
+  "compatible": [
+    "apple,p107ap"
+  ],
   "provider": "external"
 }

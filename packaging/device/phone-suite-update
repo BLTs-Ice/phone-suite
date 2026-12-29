@@ -4,8 +4,10 @@
 set -euo pipefail
 export PATH=/usr/bin:/bin
 umask 077
+package=phone-suite
+if [[ -x /usr/lib/phone-suite/messages-agent ]]; then package=phone-suite-tablet; fi
 
-latest=https://github.com/BLTs-Ice/phone-suite/releases/latest/download/update.json
+latest=https://github.com/BLTs-Ice/phone-suite/releases/latest/download
 known=${XDG_STATE_HOME:-$HOME/.local/state}/phone-suite/update.json
 state=${XDG_RUNTIME_DIR:-/run/user/$EUID}/phone-suite-update.json
 
@@ -16,7 +18,7 @@ usage() {
 
 installed() {
   local line
-  line=$(pacman -Q phone-suite 2>/dev/null) || return 1
+  line=$(pacman -Q "$package" 2>/dev/null) || return 1
   line=${line#* }
   echo "${line%-*}"
 }
@@ -28,21 +30,29 @@ put() { # FILE: whole or not at all
 
 # 3: GitHub can't be reached. 4: the answer makes no sense.
 check() {
-  local answer code=0 newest
+  local answer code=0 newest arch manifest
+  arch=$(pacman-conf Architecture) || return 4
+  case $package:$arch in
+    phone-suite:aarch64) manifest=update.json ;;
+    phone-suite:armv7h) manifest=update-armv7h.json ;;
+    phone-suite-tablet:aarch64|phone-suite-tablet:armv7h) manifest="update-tablet-$arch.json" ;;
+    *) return 4 ;;
+  esac
   answer=$(curl -q --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 12 --max-time 30 \
-    --max-filesize 65536 "$latest") || code=$?
+    --max-filesize 65536 "$latest/$manifest") || code=$?
   if [[ $code == 22 ]]; then
     # The release says nothing about itself. Its page's address has the version,
     # which will do if there is nothing newer to install.
     newest=$(curl -q --proto '=https' -fsS --connect-timeout 12 --max-time 30 -o /dev/null \
-      -w '%{redirect_url}' "${latest%/download/*}") || return 3
+      -w '%{redirect_url}' "${latest%/download}") || return 3
     newest=${newest##*/v}
     [[ $newest =~ ^[0-9]+([.][0-9]+){2,3}$ && $(vercmp "$newest" "$(installed)") -le 0 ]] || return 4
-    answer=$(jq -nc --arg version "$newest" '{version: $version, size: 0, news: {}}')
+    answer=$(jq -nc --arg version "$newest" --arg arch "$arch" --arg package "$package" '{package: $package, version: $version, arch: $arch, size: 0, news: {}}')
   elif [[ $code != 0 ]]; then
     return 3
   fi
-  answer=$(jq -ce --argjson now "$(date +%s)" '
+  answer=$(jq -ce --argjson now "$(date +%s)" --arg arch "$arch" --arg package "$package" '
+    select((.arch // "aarch64") == $arch and (.package // "phone-suite") == $package) |
     select((.version | test("^[0-9]+([.][0-9]+){2,3}$")) and (.size | type == "number") and (.news | type == "object"))
     | {checked: $now, version, size, news}' <<<"$answer" 2>/dev/null) || return 4
   put "$known" <<<"$answer"

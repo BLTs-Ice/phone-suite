@@ -12,6 +12,7 @@ Item {
     required property var phoneKinds
     required property var emailKinds
     property bool showBack: true
+    readonly property bool compact: height < 460
 
     readonly property var phones: contact.phones || []
     readonly property var emails: contact.emails || []
@@ -38,7 +39,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: false
-            Layout.preferredHeight: 72 * details.unit
+            Layout.preferredHeight: (details.compact ? 52 : 72) * details.unit
             Layout.leftMargin: 4 * details.unit
             Layout.rightMargin: 8 * details.unit
             GlyphButton {
@@ -76,14 +77,14 @@ Item {
                     objectName: "detailsAvatar"
                     Layout.alignment: Qt.AlignHCenter
                     Layout.topMargin: 8 * details.unit
-                    unit: details.unit * 2
+                    unit: details.unit * (details.compact ? 1.25 : 2)
                     name: details.contact.name || ""
                     photo: details.contact.photo || ""
                 }
                 Label {
                     objectName: "contactName"
                     Layout.fillWidth: true
-                    Layout.topMargin: 16 * details.unit
+                    Layout.topMargin: (details.compact ? 6 : 16) * details.unit
                     Layout.leftMargin: 24 * details.unit
                     Layout.rightMargin: 24 * details.unit
                     horizontalAlignment: Text.AlignHCenter
@@ -111,8 +112,8 @@ Item {
                     Layout.alignment: Qt.AlignHCenter
                     Layout.fillWidth: false
                     Layout.fillHeight: false
-                    Layout.topMargin: 20 * details.unit
-                    Layout.bottomMargin: 12 * details.unit
+                    Layout.topMargin: (details.compact ? 10 : 20) * details.unit
+                    Layout.bottomMargin: (details.compact ? 4 : 12) * details.unit
                     visible: details.firstNumber !== ""
                     spacing: 32 * details.unit
                     Repeater {
@@ -123,6 +124,7 @@ Item {
                         delegate: ColumnLayout {
                             required property var modelData
                             required property int index
+                            visible: index !== 0 || backend.calling
                             Layout.fillHeight: false
                             spacing: 6 * details.unit
                             GlyphButton {
@@ -211,6 +213,7 @@ Item {
                             GlyphButton {
                                 unit: details.unit
                                 glyph: "\u{F03F2}" // md-phone
+                                visible: backend.calling
                                 onClicked: backend.call(modelData.value)
                             }
                         }

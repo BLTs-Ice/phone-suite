@@ -7,8 +7,8 @@ ApplicationWindow {
     id: win
     width: 432
     height: 768
-    minimumWidth: 320
-    minimumHeight: 480
+    minimumWidth: 280
+    minimumHeight: 240
     visible: true
     title: qsTr("Messages")
     header: SimNotice { unit: win.u }
@@ -20,12 +20,9 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    // A landscape window shows the list and the conversation side by side; a
-    // portrait one (a phone) shows one page at a time.
-    readonly property bool wide: width > height && width >= 760
-    // The size unit: a phone's portrait window is 432 units wide whatever its
-    // scale, so the app reads the same at 1x (1080 px) as at 2.5x (432 px).
-    readonly property real u: wide ? 1 : Math.max(1, width / 432)
+    // Give the list its own pane whenever the detail view can still fit.
+    readonly property bool wide: width >= 720
+    readonly property real u: Math.max(0.92, Math.min(1.20, width / (wide ? 768 : 432), height / 600))
     // The page a portrait window shows: the list, a conversation, a new message.
     property int page: 0
     readonly property bool typing: search.activeFocus || composer.field.activeFocus
@@ -125,7 +122,7 @@ ApplicationWindow {
                 visible: win.wide || win.page === 0
                 Layout.fillHeight: true
                 Layout.fillWidth: !win.wide
-                Layout.preferredWidth: win.wide ? 380 : -1
+                Layout.preferredWidth: win.wide ? Math.max(320, Math.min(420, Math.round(win.width * 0.4))) : -1
                 color: win.wide ? (theme.colors.lighter_background || Qt.alpha(theme.foreground, 0.03)) : theme.background
 
                 ColumnLayout {
@@ -134,7 +131,7 @@ ApplicationWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 72 * win.u
+                        Layout.preferredHeight: (win.height < 460 ? 56 : 72) * win.u
                         Layout.leftMargin: 20 * win.u
                         Layout.rightMargin: 8 * win.u
                         Label {
@@ -195,7 +192,7 @@ ApplicationWindow {
                             text: backend.filter !== "" ? qsTr("No conversation matches “%1”").arg(backend.filter)
                                                         : qsTr("No messages yet")
                             font.pixelSize: Math.round(16 * win.u)
-                            color: theme.colors.muted || Qt.alpha(theme.foreground, 0.6)
+                            color: Qt.alpha(theme.foreground, 0.84)
                         }
                     }
 
@@ -240,7 +237,7 @@ ApplicationWindow {
                         width: parent.width - 64
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
-                        color: theme.colors.muted || Qt.alpha(theme.foreground, 0.6)
+                        color: Qt.alpha(theme.foreground, 0.84)
                     }
                 }
 
@@ -253,7 +250,7 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 72 * win.u
+                            Layout.preferredHeight: (win.height < 460 ? 56 : 72) * win.u
                             Layout.leftMargin: 4 * win.u
                             Layout.rightMargin: 12 * win.u
                             spacing: 8 * win.u
@@ -272,6 +269,7 @@ ApplicationWindow {
                             Label {
                                 objectName: "threadTitle"
                                 Layout.fillWidth: true
+                                textFormat: Text.PlainText
                                 text: backend.peerName
                                 elide: Text.ElideRight
                                 font.pixelSize: Math.round(19 * win.u)
@@ -334,7 +332,7 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 72 * win.u
+                            Layout.preferredHeight: (win.height < 460 ? 56 : 72) * win.u
                             Layout.leftMargin: 4 * win.u
                             Layout.rightMargin: 12 * win.u
                             spacing: 8 * win.u
@@ -371,6 +369,8 @@ ApplicationWindow {
                             Layout.rightMargin: 20 * win.u
                             Layout.topMargin: 6 * win.u
                             visible: toField.text !== ""
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
                             text: backend.numberFrom(toField.text) !== ""
                                   ? backend.displayName(backend.numberFrom(toField.text))
                                   : qsTr("Not a phone number")
@@ -435,45 +435,62 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
-        padding: 24 * win.u
+        width: Math.min(win.width - 16 * win.u, 480 * win.u)
+        height: Math.min(win.height - 16 * win.u, shortcuts.implicitHeight + 2 * padding)
+        padding: 16 * win.u
         background: Rectangle {
             color: theme.background
             border.color: theme.colors.selection
             radius: theme.radius
         }
 
-        ColumnLayout {
-            spacing: 8 * win.u
-            // A popup is not an Item and doesn't inherit the window's
-            // mirroring, so its content opts in.
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
+        contentItem: Flickable {
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentHeight: shortcuts.implicitHeight
+            ScrollBar.vertical: ScrollBar {}
 
-            Repeater {
-                model: [
-                    { keys: "N", action: qsTr("Write a new message") },
-                    { keys: "/", action: qsTr("Search the conversations") },
-                    { keys: "↑ ↓", action: qsTr("Pick a conversation") },
-                    { keys: "Enter", action: qsTr("Open it, or send what is written") },
-                    { keys: "Shift+Enter", action: qsTr("Start a new line") },
-                    { keys: "Esc", action: qsTr("Leave the field, or go back") },
-                    { keys: "?", action: qsTr("Show or hide the shortcuts") },
-                    { keys: "Q", action: qsTr("Quit") }
-                ]
-                delegate: RowLayout {
-                    required property var modelData
-                    spacing: 24 * win.u
+            ColumnLayout {
+                id: shortcuts
+                width: parent.width
+                spacing: 8 * win.u
+                // A popup is not an Item and doesn't inherit the window's
+                // mirroring, so its content opts in.
+                LayoutMirroring.enabled: win.rightToLeft
+                LayoutMirroring.childrenInherit: true
 
-                    Label {
-                        Layout.preferredWidth: 110 * win.u
-                        text: modelData.keys
-                        color: theme.accent
-                        font.bold: true
-                        font.pixelSize: Math.round(15 * win.u)
-                    }
-                    Label {
-                        text: modelData.action
-                        font.pixelSize: Math.round(15 * win.u)
+                Repeater {
+                    model: [
+                        { keys: "N", action: qsTr("Write a new message") },
+                        { keys: "/", action: qsTr("Search the conversations") },
+                        { keys: "↑ ↓", action: qsTr("Pick a conversation") },
+                        { keys: "Enter", action: qsTr("Open it, or send what is written") },
+                        { keys: "Shift+Enter", action: qsTr("Start a new line") },
+                        { keys: "Esc", action: qsTr("Leave the field, or go back") },
+                        { keys: "?", action: qsTr("Show or hide the shortcuts") },
+                        { keys: "Q", action: qsTr("Quit") }
+                    ]
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 10 * win.u
+
+                        Label {
+                            Layout.preferredWidth: 110 * win.u
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: Math.round(10 * win.u)
+                            text: modelData.keys
+                            color: theme.accent
+                            font.bold: true
+                            font.pixelSize: Math.round(15 * win.u)
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            wrapMode: Text.Wrap
+                            text: modelData.action
+                            font.pixelSize: Math.round(15 * win.u)
+                        }
                     }
                 }
             }

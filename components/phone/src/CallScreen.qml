@@ -19,7 +19,12 @@ Rectangle {
     readonly property color red: theme.colors.red || "#e06c75"
     readonly property color green: theme.colors.green || "#98c379"
     readonly property bool compact: height < 640 * unit
-    readonly property bool tight: compact && keypadShown
+    readonly property bool landscape: width >= 420 && width > height
+    readonly property bool sidePad: landscape && keypadShown
+    readonly property real padWidth: sidePad ? Math.min(width * 0.44, 382 * unit) : 0
+    readonly property real controlsWidth: width - padWidth
+    readonly property bool tight: (height < 720 * unit && keypadShown) || (landscape && (active || recordable))
+    readonly property bool shortWindow: height < 350
     property double now: Date.now()
 
     // A recording can be asked for before the other side answers.
@@ -55,7 +60,7 @@ Rectangle {
         required property bool selected
         signal tapped()
 
-        Layout.preferredWidth: Math.min(112 * screen.unit, (screen.width - 12) / (recordings.available ? 4 : 3))
+        Layout.preferredWidth: Math.min(112 * screen.unit, (screen.controlsWidth - 12) / (recordings.available ? 4 : 3))
         Layout.fillHeight: false
         Layout.alignment: Qt.AlignTop
         spacing: (screen.tight ? 3 : 7) * screen.unit
@@ -131,8 +136,9 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.topMargin: (screen.tight ? 6 : screen.keypadShown || screen.compact ? 18 : 48) * screen.unit
-        anchors.bottomMargin: (screen.tight ? 6 : screen.compact ? 18 : 40) * screen.unit
+        anchors.rightMargin: screen.padWidth
+        anchors.topMargin: (screen.shortWindow ? 4 : screen.tight ? 6 : screen.keypadShown || screen.compact ? 18 : 48) * screen.unit
+        anchors.bottomMargin: (screen.shortWindow ? 4 : screen.tight ? 6 : screen.compact ? 18 : 40) * screen.unit
         spacing: 0
 
         Label {
@@ -146,7 +152,7 @@ Rectangle {
             objectName: "callAvatar"
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: (screen.compact ? 12 : 28) * screen.unit
-            visible: !screen.keypadShown
+            visible: !screen.keypadShown && !screen.tight && (!screen.shortWindow || (screen.incoming && screen.height >= 290))
             unit: screen.unit * (screen.compact ? 1.65 : 2.2)
             name: backend.callName
             photo: backend.callPhoto
@@ -154,7 +160,7 @@ Rectangle {
         Label {
             objectName: "callName"
             Layout.fillWidth: true
-            Layout.topMargin: (screen.keypadShown ? 4 : 20) * screen.unit
+            Layout.topMargin: (screen.tight || screen.keypadShown ? 4 : screen.shortWindow ? 10 : 20) * screen.unit
             Layout.leftMargin: 24 * screen.unit
             Layout.rightMargin: 24 * screen.unit
             horizontalAlignment: Text.AlignHCenter
@@ -175,9 +181,13 @@ Rectangle {
                 onTriggered: audioStatus.timedOut = true
             }
             Layout.fillWidth: true
-            Layout.topMargin: (screen.keypadShown ? 3 : 12) * screen.unit
-            Layout.leftMargin: 32 * screen.unit
-            Layout.rightMargin: 32 * screen.unit
+            Layout.topMargin: (screen.tight || screen.keypadShown ? 3 : 12) * screen.unit
+            Layout.leftMargin: (screen.sidePad ? 4 : 32) * screen.unit
+            Layout.rightMargin: Layout.leftMargin
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Math.round(10 * screen.unit)
+            maximumLineCount: screen.shortWindow ? 1 : 2
+            elide: Text.ElideRight
             visible: screen.active
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
@@ -192,7 +202,7 @@ Rectangle {
             readonly property string text: recordingText.text
             Layout.alignment: Qt.AlignHCenter
             Layout.fillHeight: false
-            Layout.topMargin: (screen.keypadShown ? 3 : 10) * screen.unit
+            Layout.topMargin: (screen.tight || screen.keypadShown ? 3 : 10) * screen.unit
             visible: screen.recordable && recordings.callState !== ""
             spacing: 8 * screen.unit
             Rectangle {
@@ -205,6 +215,10 @@ Rectangle {
             }
             Label {
                 id: recordingText
+                width: Math.min(implicitWidth, screen.controlsWidth - 36 * screen.unit)
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Math.round(10 * screen.unit)
+                elide: Text.ElideRight
                 text: {
                     switch (recordings.callState) {
                     case "armed": return qsTr("Records when the call is answered")
@@ -233,15 +247,26 @@ Rectangle {
             elide: Text.ElideLeft
             font.pixelSize: Math.round((screen.tight ? 17 : 25) * screen.unit)
         }
-        Keypad {
-            objectName: "callKeypad"
-            Layout.alignment: Qt.AlignHCenter
-            Layout.topMargin: (screen.tight ? 2 : 10) * screen.unit
-            Layout.bottomMargin: (screen.tight ? 5 : 20) * screen.unit
+        Item {
+            id: padSlot
             visible: screen.keypadShown
-            unit: Math.max(0.60, Math.min(0.90 * screen.unit, (screen.height - (screen.tight ? 270 : 385) * screen.unit) / 362))
-            plus: false
-            onKey: (key) => backend.tone(key)
+            Layout.fillWidth: true
+            Layout.preferredHeight: screen.sidePad ? 0 : tones.implicitHeight
+            Layout.topMargin: screen.sidePad ? 0 : (screen.tight ? 2 : 10) * screen.unit
+            Layout.bottomMargin: screen.sidePad ? 0 : (screen.tight ? 5 : 20) * screen.unit
+            Keypad {
+                id: tones
+                objectName: "callKeypad"
+                parent: screen.sidePad ? screen : padSlot
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: screen.sidePad ? screen.controlsWidth / 2 : 0
+                visible: screen.keypadShown
+                unit: Math.max(0.42, Math.min(0.90 * screen.unit,
+                      ((screen.sidePad ? screen.padWidth : screen.width) - 12) / 296,
+                      (screen.height - (screen.sidePad ? 16 : (screen.tight ? 270 : 420) * screen.unit)) / 362))
+                plus: false
+                onKey: (key) => backend.tone(key)
+            }
         }
 
         // Keep all targets in place while the DTMF pad is open.
@@ -300,7 +325,7 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
             Layout.fillHeight: false
             visible: !screen.ended
-            spacing: 96 * screen.unit
+            spacing: Math.min(96 * screen.unit, screen.controlsWidth * 0.24)
 
             ColumnLayout {
                 Layout.fillHeight: false

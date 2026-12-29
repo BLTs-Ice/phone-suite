@@ -14,6 +14,8 @@ if [[ $0 != /probe/check-setup ]]; then
   unit=usr/lib/systemd/system/cellular.service
   profile=usr/lib/cellular/devices/d211/modem.json
   test -f "$root/$unit" -a -f "$root/$profile"
+  board=d211
+  if [[ -x $root/usr/lib/phone-suite/messages-agent ]]; then board=j97; fi
   exec timeout -k 5 95 bwrap --unshare-all --new-session --die-with-parent --clearenv \
     --ro-bind "$root/usr" /usr --ro-bind "$root/etc" /etc \
     --symlink /usr/lib/phone-suite/imports /var/lib/phone-suite-shell \
@@ -34,7 +36,7 @@ if [[ $0 != /probe/check-setup ]]; then
     --file 3 /sys/firmware/devicetree/base/compatible --file 4 /probe/isolated \
     --file 5 /sys/bus/pci/devices/0000:01:00.0/vendor --file 6 /sys/bus/pci/devices/0000:01:00.0/device \
     --chdir /home/tablet /bin/bash /probe/check-setup \
-    3< <(printf 'apple,d211\0apple,t8015\0') 4</dev/null 5< <(echo 0x8086) 6< <(echo 0x7480) \
+    3< <(printf 'apple,%s\0apple,soc\0' "$board") 4</dev/null 5< <(echo 0x8086) 6< <(echo 0x7480) \
     7<"$root/$unit" 8<"$root/$profile"
 fi
 test -f /probe/isolated
@@ -84,8 +86,19 @@ assert expected == after, after
 actions = Path("/tmp/service-actions").read_text().splitlines()
 assert not any(line.startswith("sudo ") for line in actions)
 assert not any("cellular.service" in line for line in actions)
-assert actions.count("systemctl --user enable --now phone-agent.service") == 2
+tablet = Path("/usr/lib/phone-suite/messages-agent").exists()
+service = "messages-agent" if tablet else "phone-agent"
+assert actions.count(f"systemctl --user enable --now {service}.service") == 2
+if tablet:
+    assert not any("enable" in line and "phone-" in line for line in actions)
 PY
+if [[ -x /usr/lib/phone-suite/messages-agent ]]; then
+  phone-suite-setup >/tmp/tablet.log 2>&1
+  grep -qF "Start a compatible data or SMS provider" /tmp/tablet.log
+  if grep -Eq '^sudo |enable .*phone-(agent|voice)' /tmp/service-actions; then exit 1; fi
+  echo "iPad installed the widget once, started only the SMS agent and skipped Intel provisioning."
+  exit 0
+fi
 # An update replaces the program of a running agent. Setup restarts it, but not during a call.
 restarts() { grep -cFx 'systemctl --user restart phone-agent.service' /tmp/service-actions || :; }
 cp /usr/bin/sleep /tmp/agent

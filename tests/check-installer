@@ -7,28 +7,40 @@ if [[ ${0##*/} == check-installer ]]; then
   root=$(realpath -e -- "$1")
   [[ ! -L "$root/usr" && ! "$root/usr" -ef /usr && ! "$root/etc" -ef /etc ]]
   test -x "$root/usr/bin/phone-suite-setup"
+  name=${2##*/}
+  [[ $name =~ ^(phone-suite(-tablet)?)-[0-9.]+-1-(aarch64|armv7h)[.]pkg[.]tar[.]zst$ ]]
+  package=${BASH_REMATCH[1]} arch=${BASH_REMATCH[3]}
+  case $package:$arch in
+    phone-suite:aarch64) board=d211 ;;
+    phone-suite:armv7h) board=n94ap ;;
+    phone-suite-tablet:aarch64) board=j97 ;;
+    phone-suite-tablet:armv7h) board=p107ap ;;
+  esac
   exec timeout -k 3 50 bwrap --unshare-all --new-session --die-with-parent --clearenv \
     --ro-bind "$root/usr" /usr --ro-bind "$root/etc" /etc \
     --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib \
     --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --dir /home/tablet \
     --dir /var/lib/pacman/local --dir /var/log --setenv LANG C.UTF-8 \
     --setenv PATH /usr/bin:/bin --setenv HOME /home/tablet \
+    --setenv expected "$package" --setenv expected_arch "$arch" --file 8 /sys/firmware/devicetree/base/compatible \
+    --ro-bind "$0" /usr/bin/pacman-conf \
     --ro-bind "$suite/install.sh" /probe/install.sh --ro-bind "$root/usr/bin/pacman" /probe/pkginfo \
     --ro-bind "$2" /probe/package --ro-bind "$0" /probe/test \
     --ro-bind "$0" /usr/bin/curl --ro-bind "$0" /usr/bin/sudo \
     --ro-bind "$0" /usr/bin/pacman --ro-bind "$0" /usr/share/omarchy/bin/omarchy-shell \
     --ro-bind "$0" /usr/bin/phone-suite-setup --chdir /home/tablet \
-    /usr/bin/script -qec 'bash /probe/test' /dev/null
+    /usr/bin/script -qec 'bash /probe/test' /dev/null 8< <(printf 'apple,%s\0apple,soc\0' "$board")
 fi
 test -f /probe/package && test -f /probe/test && test ! -e /run/systemd
 case "$0" in
+  /usr/bin/pacman-conf) [[ $* == Architecture ]]; echo "$expected_arch"; exit ;;
   /usr/bin/omarchy-shell) [[ "$*" == "shell ping" ]]; exit ;;
   /usr/bin/curl)
     echo curl >> /tmp/steps
     [[ $* == *'--proto =https --proto-redir =https'* ]]
     while [[ $1 != -o ]]; do shift; done
     [[ $2 == /tmp/phone-suite.*/phone-suite-*.pkg.tar.zst ]]
-    [[ $3 == "https://github.com/BLTs-Ice/phone-suite/releases/download/v$version/phone-suite-$version-1-aarch64.pkg.tar.zst" ]]
+    [[ $3 == "https://github.com/BLTs-Ice/phone-suite/releases/download/v$version/$expected-$version-1-$expected_arch.pkg.tar.zst" ]]
     cp /probe/package "$2"
     if [[ -e /tmp/incomplete ]]; then exit 18; fi
     if [[ -e /tmp/corrupt ]]; then echo broken >> "$2"; fi
@@ -36,7 +48,7 @@ case "$0" in
   /usr/bin/pacman)
     case $1 in
       -Qp) exec /probe/pkginfo "$@" ;;
-      -Q) test -e /tmp/installed; cat /tmp/installed ;;
+      -Q) test -e /tmp/installed; grep -F "$2 " /tmp/installed ;;
       -Qkq) test -e /tmp/installed ;;
       *) exit 2 ;;
     esac
@@ -44,7 +56,7 @@ case "$0" in
   /usr/bin/sudo)
     [[ $1 == /usr/bin/pacman && $2 == -U && -t 0 && $# == 3 ]]
     cmp -s "$3" /probe/package
-    echo "phone-suite $version-1" >/tmp/installed
+    echo "$expected $version-1" >/tmp/installed
     echo pacman >> /tmp/steps
     exit ;;
   /usr/bin/phone-suite-setup) echo "setup$*" >>/tmp/steps; exit ;;
@@ -69,7 +81,7 @@ run
 [[ $(cat /tmp/steps) == $'curl\npacman\nsetup' ]]
 run --apps-only
 [[ $(cat /tmp/steps) == 'setup--apps-only' ]]
-echo 'phone-suite 99.0.0-1' >/tmp/installed
+echo "$expected 99.0.0-1" >/tmp/installed
 if run; then exit 1; fi
 test ! -s /tmp/steps
 echo "Verified package, terminal prompt, repeat install, apps-only and downgrade guard."

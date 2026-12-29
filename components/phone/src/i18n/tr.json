@@ -14,6 +14,8 @@
   "This sound can't be played.": "Bu ses çalınamıyor.",
   "Not available during a call or while the modem is busy": "Arama sırasında ya da modem meşgulken kullanılamaz",
   "Not available with this SIM or modem": "Bu SIM ya da modemle kullanılamaz",
+  "Enter the SIM PIN in Mobile Data": "SIM PIN kodunu Mobil Veri’de girin",
+  "Enter the PUK in Mobile Data": "PUK kodunu Mobil Veri’de girin",
   "Enter the SIM PIN in Phone settings": "SIM PIN’ini Telefon ayarlarından gir",
   "Enter the PUK in Phone settings": "PUK kodunu Telefon ayarlarından gir",
   "SIM security": "SIM güvenliği",

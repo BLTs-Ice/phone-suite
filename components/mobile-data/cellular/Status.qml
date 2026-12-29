@@ -71,7 +71,7 @@ Item {
   }
   readonly property var networks: modeKey ? modeKey.split(",") : []
   function supportsVoice(key) {
-    if (!hardware || s.ims_supported === false || profile[key] === false) return false
+    if (tablet || !hardware || s.ims_supported === false || profile[key] === false) return false
     return legacy ? s.ims_supported === true && profile[key] === true : caps[key] === true
   }
   readonly property bool volteSupported: networks.includes("4g") && supportsVoice("volte")
@@ -84,7 +84,8 @@ Item {
   // Phone has a page for the PIN in its settings, and its launcher says so.
   // Then this panel only points there while the card is locked.
   WatchedFile { id: phoneApp; path: "/usr/share/applications/phone.desktop" }
-  readonly property bool simInPhone: /^Exec=phone --sim$/m.test(phoneApp.text)
+  readonly property bool tablet: profile.tablet === true || Devices.tabletPackage
+  readonly property bool simInPhone: !tablet && /^Exec=phone --sim$/m.test(phoneApp.text)
   readonly property bool simEntry: simControls && (!simInPhone || waitingForSim)
   readonly property string simState: {
     if (!modem || caps.sim_pin !== true || s.sim_lock === "ready") return ""

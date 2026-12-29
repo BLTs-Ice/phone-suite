@@ -52,14 +52,19 @@ def calls_and_messages(server, subscriber, status):
         subscriber.sendall(json.dumps({"event": kind, **values}).encode() + b"\n")
 
     number = "+12025550165"
-    command(b"dial +12025550165")
-    status.update(call="active", call_id=17, ims_call="volte")
-    publish(status)
-    event("call", number=number, direction="outgoing", id=17, state="active", bearer="volte")
-    command(b"hang-up 17")
-    status.update(call="idle", call_id=None, ims_call="")
-    publish(status)
-    event("call", number=number, direction="outgoing", id=17, state="ended")
+    if os.environ.get("SUITE_TEST_TABLET") == "1":
+        # An unsolicited call must not bring up a dialler or create a call log.
+        event("call", number=number, direction="incoming", id=17, state="incoming", bearer="volte")
+        event("call", number=number, direction="incoming", id=17, state="ended")
+    else:
+        command(b"dial +12025550165")
+        status.update(call="active", call_id=17, ims_call="volte")
+        publish(status)
+        event("call", number=number, direction="outgoing", id=17, state="active", bearer="volte")
+        command(b"hang-up 17")
+        status.update(call="idle", call_id=None, ims_call="")
+        publish(status)
+        event("call", number=number, direction="outgoing", id=17, state="ended")
     command(b"sms-send +12025550165 aGVsbG8=", {"reference": [7]})
     event("sms", record="42.json")
     command(b"sms-read 42.json", {
@@ -79,7 +84,7 @@ def swap_and_unlock(server, subscriber, status):
                        b'{"event":"sim","kind":"state","state":"pin"}\n')
     status.update(sim_lock="pin", registered=False, rat="", bars=0)
     publish(status)
-    # The panel's button opens Phone, whose page asks for a token at once.
+    # Opening SIM settings requests a token, in Phone or in the tablet panel.
     stream, _ = server.accept()
     with stream:
         assert request(stream) == b"sim pin unlock"
@@ -123,7 +128,10 @@ def main():
             if not external:
                 phonebook(server)
             calls_and_messages(server, subscriber, status)
-            for expected in (b"data on", b"data off", b"max 3g", b"max 4g", b"ims volte on", b"ims wifi on"):
+            requests = [b"data on", b"data off", b"max 3g", b"max 4g"]
+            if os.environ.get("SUITE_TEST_TABLET") != "1":
+                requests.extend([b"ims volte on", b"ims wifi on"])
+            for expected in requests:
                 stream, _ = server.accept()
                 with stream:
                     actual = request(stream)

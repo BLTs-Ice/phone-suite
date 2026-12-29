@@ -1,30 +1,34 @@
 {
-  "version": "0.1.15",
+  "version": "0.2.0",
   "components": {
     "contacts": {
       "repository": "https://github.com/BLTs-Ice/contacts",
       "commit": "703d5ad73de31e21a03866d85ba9f1ca16cccda1",
-      "sha256": "93932dada2b50b28b10a7b769c41cec6b2844bbf49245af6f09b81167520abde"
+      "sha256": "4a44b5281575925d889c5aac23bc16990d2a0a81762e4ca9e9a2a9c6fedd7996",
+      "upstream_sha256": "93932dada2b50b28b10a7b769c41cec6b2844bbf49245af6f09b81167520abde"
     },
     "messages": {
       "repository": "https://github.com/BLTs-Ice/messages",
       "commit": "75c19de69207795797725e9d9d443d5ee7510df8",
-      "sha256": "d9144f69d81b1f29f004e5730b05f6aa35d9e1dbb3893d9f790cc4c786aa4fca"
+      "sha256": "089d9d6973db2921f7373db1681ffbc2f7da46044c8e3474d5666bd7f6f9ff9f",
+      "upstream_sha256": "d9144f69d81b1f29f004e5730b05f6aa35d9e1dbb3893d9f790cc4c786aa4fca"
     },
     "phone": {
       "repository": "https://github.com/BLTs-Ice/phone",
       "commit": "a2f4a514217df424788f51a63741a40a974609ee",
-      "sha256": "ef940abafdbaa487c4750e36daa5b914692d235f16a5ad7203dab970d7339eba"
+      "sha256": "8fbb74d4c8005436163a8ac53338d8ae35489fd169a5a7be0f548f9f238933c0",
+      "upstream_sha256": "ef940abafdbaa487c4750e36daa5b914692d235f16a5ad7203dab970d7339eba"
     },
     "mobile-data": {
       "repository": "https://github.com/BLTs-Ice/mobile-data",
       "commit": "781515c953886a38142a2b0a445314e80770b6bb",
-      "sha256": "d94aaea0479f8e3c396b5610a61afb33b74edf96cdc83eddb773530b7676c1db"
+      "sha256": "814689dd36a6ce761a8cd855e43f1eaa9b63a70f5b2ce24b665fde8a901afabc",
+      "upstream_sha256": "d94aaea0479f8e3c396b5610a61afb33b74edf96cdc83eddb773530b7676c1db"
     }
   },
   "omarchy_a": {
     "repository": "https://github.com/OrchardLinux/omarchy-a",
-    "commit": "fd0d458d9308a3d75ebc3678f2f0b7887ce68611",
+    "commit": "c7b732b9128c90419fb51db8053d6e664dd5d4d3",
     "files": {
       "config/omarchy/shell.json": "7749a342a88b36d9d69d31c4584ace1eaccc73f54c7dc1a179969c65dbab896f",
       "shell/plugins/status/StatusCluster.qml": "de4d720208fa79a5651848d6599a17103382c604e31e4488165a14cf8d66e1ce",

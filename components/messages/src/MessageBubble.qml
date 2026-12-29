@@ -40,7 +40,7 @@ Item {
             Layout.bottomMargin: 6 * message.unit
             text: message.day
             font.pixelSize: Math.round(13 * message.unit)
-            color: theme.colors.muted || Qt.alpha(theme.foreground, 0.6)
+            color: Qt.alpha(theme.foreground, 0.84)
         }
 
         Rectangle {
@@ -81,7 +81,7 @@ Item {
                 text: message.failed ? qsTr("Not sent") : message.clock
                 font.pixelSize: Math.round(12 * message.unit)
                 color: message.failed ? (theme.colors.red || "#e06c75")
-                                      : (theme.colors.muted || Qt.alpha(theme.foreground, 0.6))
+                                      : (Qt.alpha(theme.foreground, 0.84))
             }
             GlyphLabel {
                 visible: message.outgoing
@@ -90,7 +90,7 @@ Item {
                     : message.status === "delivered" ? "\u{F012D}" : "\u{F05D6}"
                 color: message.failed ? (theme.colors.red || "#e06c75")
                      : message.status === "delivered" ? theme.accent
-                     : (theme.colors.muted || Qt.alpha(theme.foreground, 0.6))
+                     : (Qt.alpha(theme.foreground, 0.84))
                 font.pixelSize: Math.round(15 * message.unit)
             }
             Button {

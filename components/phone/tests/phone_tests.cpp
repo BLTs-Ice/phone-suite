@@ -848,6 +848,12 @@ private slots:
         QVERIFY(book.save("phone", person));
 
         QStringList warnings;
+        RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
+        Proximity proximity(dir.path() + "/iio");
+        Updates updates({"/none", "/none"});
         QQmlApplicationEngine engine;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
@@ -856,16 +862,10 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
-        RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
-        ringtones.setProgram("/bin/true");
-        SimSecurity sim;
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
-        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
         engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
-        Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);
-        Updates updates({"/none", "/none"});
         engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1114,6 +1114,8 @@ private slots:
         ringtones.setProgram("/bin/true");
         SimSecurity sim;
         QStringList warnings;
+        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
+        Updates updates({"/none", "/none"});
         QQmlApplicationEngine engine;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
@@ -1123,11 +1125,9 @@ private slots:
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
-        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
         engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
         engine.rootContext()->setContextProperty("proximity", &proximity);
-        Updates updates({"/none", "/none"});
         engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
@@ -1189,6 +1189,14 @@ private slots:
         QTest::newRow("short") << QSize(390,640) << QString("en");
         QTest::newRow("D211") << QSize(432,768) << QString("tr");
         QTest::newRow("large") << QSize(1080,1920) << QString("en");
+        QTest::newRow("small-portrait") << QSize(320,440) << QString("en");
+        QTest::newRow("landscape-short") << QSize(480,280) << QString("de");
+        QTest::newRow("landscape-4s") << QSize(480,320) << QString("tr");
+        QTest::newRow("landscape-5") << QSize(568,320) << QString("fr");
+        QTest::newRow("landscape-8") << QSize(667,375) << QString("en");
+        QTest::newRow("landscape-Plus") << QSize(768,432) << QString("en");
+        QTest::newRow("landscape-X") << QSize(812,375) << QString("en");
+        QTest::newRow("landscape-XR") << QSize(896,414) << QString("es-MX");
     }
 
     void callControlsFitWithAndWithoutKeypad() {
@@ -1214,6 +1222,12 @@ private slots:
         QVERIFY(book.save("phone", person));
         backend.setContactBook(&book);
         QStringList warnings;
+        RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
+        Proximity proximity(dir.path() + "/iio");
+        Updates updates({"/none", "/none"});
         QQmlApplicationEngine engine;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
@@ -1222,16 +1236,10 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
-        RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
-        ringtones.setProgram("/bin/true");
-        SimSecurity sim;
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
-        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
         engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
-        Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);
-        Updates updates({"/none", "/none"});
         engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
@@ -1256,10 +1264,15 @@ private slots:
         QVERIFY(mute && speaker && pad && status && hang);
         backend.callEvent(256, "incoming", "incoming", "+905555550104");
         QVERIFY(!mute->isVisible() && !speaker->isVisible());
+        const QRectF view(QPointF(), size);
+        const auto rect = [](QQuickItem *i) { return i->mapRectToScene(i->boundingRect()); };
+        const auto answer = find("answerButton");
+        QTRY_VERIFY(view.contains(rect(answer)) && view.contains(rect(hang)) && !rect(answer).intersects(rect(hang)));
+        QVERIFY(view.contains(rect(find("callName"))) && view.contains(rect(find("callStatus"))));
         backend.callEvent(256, "incoming", "active", "+905555550104");
         QVERIFY(!mute->isEnabled() && !speaker->isEnabled());
         client.setVoice({256});
-        QTRY_VERIFY(mute->mapToScene({}).y() > size.height()/2);
+        QTRY_VERIFY(mute->mapToScene({}).y() > size.height() / (size.width() > size.height() ? 4 : 2));
         shot("active");
         tap(mute);
         QCOMPARE(client.controls, 1);
@@ -1283,11 +1296,25 @@ private slots:
         shot("muted");
         tap(pad);
         auto *keys = find("callKeypad");
-        QTRY_VERIFY(keys->isVisible() && bounds(keys).top() > 0 && bounds(keys).bottom() < bounds(mute).top());
-        QTRY_VERIFY(qAbs(bounds(item(keys, "key5")).center().x() - size.width()/2) < 2);
+        QTRY_VERIFY(keys->isVisible() && view.contains(bounds(keys)));
+        const bool split = size.width() > size.height();
+        if (split) {
+            QTRY_VERIFY(bounds(keys).left() > bounds(record).right());
+            QTRY_VERIFY(bounds(keys).left() > bounds(hang).right());
+        } else {
+            QTRY_VERIFY(bounds(keys).bottom() < bounds(mute).top());
+            QTRY_VERIFY(qAbs(bounds(item(keys, "key5")).center().x() - size.width()/2) < 2);
+        }
         tap(item(keys, "key5"));
         QCOMPARE(client.tones, QStringList{"5"});
-        QTRY_VERIFY(bounds(find("sentTones")).bottom() <= bounds(keys).top());
+        QTest::qWait(40);
+        for (auto *control : {mute, speaker, pad, status, record, hang, find("callName"), find("sentTones")}) {
+            const auto area = bounds(control);
+            const auto diagnostic = QDebug::toString(QVariantList{control->objectName(), area, bounds(keys), size});
+            QVERIFY2(view.contains(area) && !area.intersects(bounds(keys)), qPrintable(diagnostic));
+        }
+        if (!split)
+            QTRY_VERIFY(bounds(find("sentTones")).bottom() <= bounds(keys).top());
         QTRY_VERIFY(bounds(mute).bottom() < bounds(hang).top());
         QVERIFY(bounds(hang).bottom() <= size.height());
         QVERIFY(bounds(find("callStatus")).top() >= 0);
@@ -1357,16 +1384,16 @@ private slots:
         QSignalSpy restarts(&updates, &Updates::restartRequested);
 
         QStringList warnings;
+        RingtonePicker ringtones(Ringtones(settings, dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        Proximity proximity(dir.path() + "/iio");
         QQmlApplicationEngine engine;
         connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
                 warnings << error.toString();
         });
-        RingtonePicker ringtones(Ringtones(settings, dir.path() + "/own", dir.path()));
-        ringtones.setProgram("/bin/true");
-        SimSecurity sim;
-        Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
@@ -1594,15 +1621,16 @@ private slots:
         recordings.setKeepAwake([awake] { return awake; });
 
         QStringList warnings;
+        RingtonePicker ringtones(Ringtones(settings, dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        Proximity proximity(dir.path() + "/iio");
+        Updates updates({"/none", "/none"});
         QQmlApplicationEngine engine;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
                 warnings << error.toString();
         });
-        RingtonePicker ringtones(Ringtones(settings, dir.path() + "/own", dir.path()));
-        ringtones.setProgram("/bin/true");
-        SimSecurity sim;
-        Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
@@ -1610,7 +1638,6 @@ private slots:
         engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
         engine.rootContext()->setContextProperty("proximity", &proximity);
-        Updates updates({"/none", "/none"});
         engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY2(!engine.rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
@@ -2042,8 +2069,11 @@ private slots:
         RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
         ringtones.setProgram(program);
 
-        QQmlApplicationEngine engine;
         QStringList warnings;
+        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
+        Proximity proximity(dir.path() + "/iio");
+        Updates updates({"/none", "/none"});
+        QQmlApplicationEngine engine;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
                 warnings << error.toString();
@@ -2052,12 +2082,9 @@ private slots:
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
-        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
         engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
-        Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);
-        Updates updates({"/none", "/none"});
         engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -2173,8 +2200,14 @@ private slots:
         FakeClient client;
         Backend backend(&store, &client);
 
-        QQmlApplicationEngine engine;
         QStringList warnings;
+        RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
+        ringtones.setProgram("/bin/true");
+        SimSecurity sim;
+        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
+        Proximity proximity(dir.path() + "/iio");
+        Updates updates({"/none", "/none"});
+        QQmlApplicationEngine engine;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
                 warnings << error.toString();
@@ -2182,16 +2215,10 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
-        RingtonePicker ringtones(Ringtones(dir.path() + "/settings.json", dir.path() + "/own", dir.path()));
-        ringtones.setProgram("/bin/true");
-        SimSecurity sim;
         engine.rootContext()->setContextProperty("ringtones", &ringtones);
-        Recordings recordings(&store, &client, &backend, dir.path() + "/settings.json", "/bin/true");
         engine.rootContext()->setContextProperty("recordings", &recordings);
         engine.rootContext()->setContextProperty("sim", &sim);
-        Proximity proximity(dir.path() + "/iio");
         engine.rootContext()->setContextProperty("proximity", &proximity);
-        Updates updates({"/none", "/none"});
         engine.rootContext()->setContextProperty("updates", &updates);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -2207,6 +2234,34 @@ private slots:
         for (const char c : QByteArray("05555550102"))
             QTest::keyClick(window, c);
         QCOMPARE(entry->property("text").toString(), QString("05555550102"));
+        // Resize the same window in both directions. Keep the current selection and actions.
+        for (const auto &panel : {QSize(320, 440), QSize(320, 480), QSize(320, 568), QSize(375, 667),
+                                  QSize(414, 736), QSize(432, 768), QSize(375, 812), QSize(414, 896)}) {
+            for (const auto &size : {panel, panel.transposed()}) {
+                window->resize(size);
+                QTRY_COMPARE(window->size(), size);
+                QTest::qWait(35);
+                const auto bounds = [window](const QString &id) {
+                    auto *control = item(window->contentItem(), id);
+                    if (!control || !control->isVisible()) return QRectF();
+                    return control->mapRectToScene(control->boundingRect());
+                };
+                const QRectF view(QPointF(), size);
+                const auto keys = bounds("dialPad");
+                const auto call = bounds("callButton");
+                const auto back = bounds("backspaceButton");
+                QTRY_VERIFY(view.contains(bounds("entry")) && view.contains(bounds("dialPad")));
+                QVERIFY(view.contains(call) && view.contains(back));
+                QVERIFY(!call.intersects(keys) && !call.intersects(back) && !back.intersects(keys));
+                QVERIFY(!bounds("entry").intersects(keys));
+                QVERIFY(bounds("key5").width() >= 42 && call.width() >= 44);
+                QVERIFY(bounds("keypadTab").top() >= std::max(keys.bottom(), call.bottom()));
+                QCOMPARE(backend.entry(), QString("05555550102"));
+            }
+        }
+        window->resize(432, 768);
+        QTest::qWait(45);
+
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(backend.entry(), QString("0555555010"));
         QTest::keyClick(window, '3');

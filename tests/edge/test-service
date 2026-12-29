@@ -4,6 +4,8 @@ set -eu
 [[ -e /probe/isolated && ! -e /run/systemd ]]
 printf '%s %s\n' "$(basename "$0")" "$*" >> /tmp/service-actions
 case "$(basename "$0") $*" in
+  "systemctl --user enable --now messages-agent.service"|"systemctl --user disable --now phone-agent.service"|"systemctl --user disable --now phone-voice.service") exit 0 ;;
+  "systemctl --user show -P MainPID messages-agent.service") echo 0 ;;
   "systemctl --user daemon-reload"|"systemctl --user enable --now phone-agent.service"|"systemctl --user enable --now phone-voice.service") exit 0 ;;
   "systemctl --user show -P MainPID phone-agent.service") cat /tmp/agent-pid 2>/dev/null || echo 0 ;;
   "systemctl --user restart phone-agent.service") [[ -e /tmp/may-restart ]] ;;

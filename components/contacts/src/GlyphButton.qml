@@ -11,8 +11,8 @@ AbstractButton {
     property bool filled: false
     property color glyphColor: filled ? theme.accentForeground : theme.foreground
 
-    implicitWidth: 48 * unit
-    implicitHeight: 48 * unit
+    implicitWidth: Math.max(48, 48 * unit)
+    implicitHeight: implicitWidth
     focusPolicy: Qt.NoFocus
     opacity: enabled ? 1 : 0.4
 

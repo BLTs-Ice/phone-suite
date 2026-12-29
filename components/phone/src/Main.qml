@@ -7,8 +7,8 @@ ApplicationWindow {
     id: win
     width: 432
     height: 768
-    minimumWidth: 320
-    minimumHeight: 480
+    minimumWidth: 280
+    minimumHeight: 240
     visible: true
     title: qsTr("Phone")
     header: SimNotice { unit: win.u }
@@ -20,10 +20,8 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    // The size unit: a phone's portrait window is 432 units wide whatever its
-    // scale, so it reads the same at 1x (1080 px) as at 2.5x (432 px). A
-    // landscape window keeps the keypad's size and centres it.
-    readonly property real u: Math.max(1, Math.min(width, height * 0.5625) / 432)
+    readonly property real u: Math.max(0.92, Math.min(1.4, width / 432, height / 680))
+    readonly property bool shortWindow: height < 450
     readonly property int contactsTab: 1
     readonly property int keypadTab: 2
     readonly property int settingsTab: 3
@@ -254,73 +252,82 @@ ApplicationWindow {
 
                 // ------------------------------------------------- the keypad
                 Item {
+                    id: dialer
                     objectName: "keypadPage"
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 0
+                    readonly property bool split: width >= 420 && width > height
+                    readonly property real infoWidth: split ? Math.round(width * 0.48) : width
+                    readonly property real buttonSize: Math.min(78 * win.u, Math.max(52, height * (split ? 0.29 : 0.135)))
+                    readonly property real gap: Math.max(5, Math.min(22 * win.u, height * 0.026))
+                    readonly property real keySpace: height - (split ? 2 * gap : number.height + buttonSize + 4 * gap)
 
-                        Item { Layout.fillHeight: true }
-
+                    Column {
+                        id: number
+                        width: dialer.infoWidth
+                        y: dialer.split ? (parent.height - height - dialer.buttonSize - dialer.gap) / 2
+                           : (parent.height - height - keys.height - dialer.buttonSize - 2 * dialer.gap) / 2
                         Label {
                             objectName: "entry"
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 24 * win.u
-                            Layout.rightMargin: 24 * win.u
-                            Layout.preferredHeight: 56 * win.u
+                            width: parent.width
+                            height: Math.min(62 * win.u, dialer.height * (dialer.split ? 0.26 : 0.13))
+                            leftPadding: 12 * win.u
+                            rightPadding: leftPadding
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             text: backend.entry
                             elide: Text.ElideLeft
                             fontSizeMode: Text.HorizontalFit
-                            minimumPixelSize: Math.round(20 * win.u)
+                            minimumPixelSize: Math.round(16 * win.u)
                             font.pixelSize: Math.round(38 * win.u)
                         }
                         Label {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 24 * win.u
+                            width: parent.width
+                            leftPadding: 8 * win.u
+                            rightPadding: leftPadding
                             horizontalAlignment: Text.AlignHCenter
-                            text: backend.isEmergency(backend.entry) ? qsTr("Emergency calls aren't supported yet") : ""
+                            visible: backend.isEmergency(backend.entry)
+                            text: qsTr("Emergency calls aren't supported yet")
+                            wrapMode: Text.Wrap
                             color: theme.colors.red || "#e06c75"
                             font.pixelSize: Math.round(14 * win.u)
                         }
+                    }
 
-                        Keypad {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.topMargin: 16 * win.u
+                    Keypad {
+                        id: keys
+                        objectName: "dialPad"
+                        unit: Math.max(0.32, Math.min(win.u, dialer.keySpace / 362,
+                              ((dialer.split ? dialer.width - dialer.infoWidth : dialer.width) - 16) / 296))
+                        x: (dialer.width + (dialer.split ? dialer.infoWidth : 0) - width) / 2
+                        y: dialer.split ? (dialer.height - height) / 2 : number.y + number.height + dialer.gap
+                        onKey: (key) => backend.press(key)
+                    }
+
+                    Item {
+                        width: dialer.infoWidth
+                        height: dialer.buttonSize
+                        y: (dialer.split ? number.y + number.height : keys.y + keys.height) + dialer.gap
+                        GlyphButton {
+                            objectName: "callButton"
+                            anchors.centerIn: parent
+                            unit: dialer.buttonSize / 48
+                            glyph: "\u{F03F2}" // md-phone
+                            glyphColor: theme.background
+                            enabled: backend.entry !== "" && backend.agentAvailable && !backend.radio.blocked
+                            background: Rectangle { radius: width / 2; color: win.green }
+                            onClicked: backend.callEntry()
+                        }
+                        GlyphButton {
+                            objectName: "backspaceButton"
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.horizontalCenterOffset: Math.min(120 * win.u, (parent.width - width) / 2 - 8)
+                            visible: backend.entry !== ""
                             unit: win.u
-                            onKey: (key) => backend.press(key)
+                            glyph: win.rightToLeft ? "\u{F006E}" : "\u{F0B5C}" // md-backspace(_outline)
+                            glyphColor: win.secondary
+                            onClicked: backend.backspace()
+                            onPressAndHold: backend.clearEntry()
                         }
-
-                        // Call, with backspace beside it once something is typed.
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 96 * win.u
-                            Layout.topMargin: 20 * win.u
-                            GlyphButton {
-                                objectName: "callButton"
-                                anchors.centerIn: parent
-                                unit: win.u * 1.6
-                                glyph: "\u{F03F2}" // md-phone
-                                glyphColor: theme.background
-                                enabled: backend.entry !== "" && backend.agentAvailable && !backend.radio.blocked
-                                background: Rectangle { radius: width / 2; color: win.green }
-                                onClicked: backend.callEntry()
-                            }
-                            GlyphButton {
-                                objectName: "backspaceButton"
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.right: parent.right
-                                anchors.rightMargin: parent.width / 2 - 160 * win.u
-                                visible: backend.entry !== ""
-                                unit: win.u
-                                glyph: win.rightToLeft ? "\u{F006E}" : "\u{F0B5C}" // md-backspace(_outline)
-                                glyphColor: win.secondary
-                                onClicked: backend.backspace()
-                                onPressAndHold: backend.clearEntry()
-                            }
-                        }
-
-                        Item { Layout.fillHeight: true }
                     }
                 }
 
@@ -374,7 +381,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: false
-                Layout.preferredHeight: 68 * win.u
+                Layout.preferredHeight: (win.shortWindow ? 54 : 68) * win.u
                 uniformCellSizes: true
                 spacing: 0
                 Repeater {
@@ -405,7 +412,7 @@ ApplicationWindow {
                         }
                         readonly property color tint: win.tab === index ? theme.accent : win.secondary
                         contentItem: Column {
-                            topPadding: 8 * win.u
+                            topPadding: (win.shortWindow ? 2 : 8) * win.u
                             spacing: 2 * win.u
                             GlyphLabel {
                                 anchors.horizontalCenter: parent.horizontalCenter
@@ -511,6 +518,7 @@ ApplicationWindow {
         modal: true
         focus: true
         width: Math.min(win.width - 16 * win.u, 480 * win.u)
+        height: Math.min(win.height - 16 * win.u, shortcuts.implicitHeight + 2 * padding)
         padding: 16 * win.u
         background: Rectangle {
             color: theme.background
@@ -518,40 +526,51 @@ ApplicationWindow {
             radius: theme.radius
         }
 
-        contentItem: ColumnLayout {
-            spacing: 8 * win.u
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
+        contentItem: Flickable {
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentHeight: shortcuts.implicitHeight
+            ScrollBar.vertical: ScrollBar {}
 
-            Repeater {
-                model: [
-                    { keys: "0-9 * #", action: qsTr("Type a number, or send a tone during a call") },
-                    { keys: "Enter", action: qsTr("Call, or answer an incoming call") },
-                    { keys: "Ctrl+Enter", action: qsTr("Hang up, or decline") },
-                    { keys: "Backspace", action: qsTr("Delete the last digit") },
-                    { keys: "Esc", action: qsTr("Clear the number") },
-                    { keys: "R", action: qsTr("Record the call, or stop") },
-                    { keys: "Tab", action: qsTr("Switch tabs") },
-                    { keys: "?", action: qsTr("Show or hide the shortcuts") },
-                    { keys: "Q", action: qsTr("Quit") }
-                ]
-                delegate: RowLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: 10 * win.u
-                    Label {
-                        Layout.preferredWidth: 100 * win.u
-                        text: modelData.keys
-                        color: theme.accent
-                        font.bold: true
-                        font.pixelSize: Math.round(15 * win.u)
-                    }
-                    Label {
+            ColumnLayout {
+                id: shortcuts
+                width: parent.width
+                spacing: 8 * win.u
+                LayoutMirroring.enabled: win.rightToLeft
+                LayoutMirroring.childrenInherit: true
+
+                Repeater {
+                    model: [
+                        { keys: "0-9 * #", action: qsTr("Type a number, or send a tone during a call") },
+                        { keys: "Enter", action: qsTr("Call, or answer an incoming call") },
+                        { keys: "Ctrl+Enter", action: qsTr("Hang up, or decline") },
+                        { keys: "Backspace", action: qsTr("Delete the last digit") },
+                        { keys: "Esc", action: qsTr("Clear the number") },
+                        { keys: "R", action: qsTr("Record the call, or stop") },
+                        { keys: "Tab", action: qsTr("Switch tabs") },
+                        { keys: "?", action: qsTr("Show or hide the shortcuts") },
+                        { keys: "Q", action: qsTr("Quit") }
+                    ]
+                    delegate: RowLayout {
+                        required property var modelData
                         Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        wrapMode: Text.Wrap
-                        text: modelData.action
-                        font.pixelSize: Math.round(15 * win.u)
+                        spacing: 10 * win.u
+                        Label {
+                            Layout.preferredWidth: 100 * win.u
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: Math.round(10 * win.u)
+                            text: modelData.keys
+                            color: theme.accent
+                            font.bold: true
+                            font.pixelSize: Math.round(15 * win.u)
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            wrapMode: Text.Wrap
+                            text: modelData.action
+                            font.pixelSize: Math.round(15 * win.u)
+                        }
                     }
                 }
             }

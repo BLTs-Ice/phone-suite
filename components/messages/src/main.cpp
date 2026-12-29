@@ -1,6 +1,7 @@
 // messages: text messages (SMS) through the phone agent.
 
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
@@ -54,6 +55,7 @@ int main(int argc, char *argv[]) {
     MessageStore store(qEnvironmentVariable("MESSAGES_STORE",
         QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/phone/phone.sqlite"));
     DBusPhoneClient client;
+    client.radio.setTablet(QFileInfo::exists(QCoreApplication::applicationDirPath() + "/../lib/phone-suite/messages-agent"));
     Backend backend(&store, &client);
     ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
     backend.setContactBook(&book);

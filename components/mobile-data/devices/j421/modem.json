@@ -1,5 +1,7 @@
 {
   "name": "iPad Pro 4 (12.9-inch, Cellular)",
-  "compatible": [],
+  "compatible": [
+    "apple,j421"
+  ],
   "provider": "external"
 }

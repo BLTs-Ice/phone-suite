@@ -26,6 +26,14 @@ ItemDelegate {
         color: row.current ? theme.colors.selection
              : row.down ? Qt.alpha(theme.foreground, 0.08) : "transparent"
         radius: Math.min(4, theme.radius)
+        Rectangle {
+            visible: row.current
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: 3 * row.unit
+            height: parent.height * 0.64
+            color: theme.accent
+        }
     }
 
     contentItem: RowLayout {
@@ -55,7 +63,7 @@ ItemDelegate {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.pixelSize: Math.round(14 * row.unit)
-                color: Qt.alpha(theme.foreground, 0.68)
+                color: Qt.alpha(theme.foreground, 0.84)
             }
         }
     }

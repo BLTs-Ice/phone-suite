@@ -160,6 +160,14 @@ class DeviceTest(unittest.TestCase):
             self.assertIsNone(index["apple," + board]["networks"])
             self.assertNotIn("legacy_status", index["apple," + board])
 
+    def test_tablet_profiles_and_old_phones(self):
+        index = devices.catalog()
+        for key in ("apple,j2aap", "apple,p107ap", "apple,j72", "apple,j418", "apple,j421"):
+            self.assertTrue(index[key]["tablet"])
+            self.assertEqual(index[key]["sim_socket"], "/run/cellular/control.sock")
+        for key in ("apple,n94ap", "apple,n41ap", "apple,n49ap", "apple,d211"):
+            self.assertNotIn("tablet", index[key])
+
     def test_invalid_capabilities(self):
         sample = {"command": "/usr/bin/cellular", "status": "/run/test/status.json", "networks": ["2g", "3g"]}
         devices.check(sample)

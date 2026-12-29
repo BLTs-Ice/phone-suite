@@ -75,10 +75,17 @@ QString RadioStatus::unsupported(Feature feature) {
     return feature == Calls ? tr("This service does not support calls") : tr("This service does not support SMS");
 }
 
+QString RadioStatus::simPrompt(const QString &state, bool tablet) {
+    if (state == "pin")
+        return tablet ? tr("Enter the SIM PIN in Mobile Data") : tr("Enter the SIM PIN in Phone settings");
+    if (state == "puk")
+        return tablet ? tr("Enter the PUK in Mobile Data") : tr("Enter the PUK in Phone settings");
+    return {};
+}
+
 QString RadioStatus::warning() const {
     if (const QString modem = modemText(m_modem); !modem.isEmpty()) return modem;
-    if (m_sim == "pin") return tr("Enter the SIM PIN in Phone settings");
-    if (m_sim == "puk") return tr("Enter the PUK in Phone settings");
+    if (m_sim == "pin" || m_sim == "puk") return simPrompt(m_sim, m_tablet);
     if (m_sim == "absent") return tr("No SIM card");
     if (m_sim == "blocked") return tr("SIM blocked. Contact your carrier.");
     if (!m_sim.isEmpty() && m_sim != "ready") return tr("SIM is not ready");

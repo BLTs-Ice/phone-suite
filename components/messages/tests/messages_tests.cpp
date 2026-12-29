@@ -741,6 +741,31 @@ private slots:
         QTRY_VERIFY(field->hasActiveFocus());
         typeText(window, "On my way");
         QCOMPARE(item(root, "cost")->property("text").toString(), QStringLiteral("9/160 · 1 SMS"));
+        // Resize the same window in both directions. Keep the current selection and actions.
+        for (const auto &panel : {QSize(320, 440), QSize(320, 480), QSize(320, 568), QSize(375, 667),
+                                  QSize(414, 736), QSize(432, 768), QSize(375, 812), QSize(414, 896), QSize(768, 1024),
+                                  QSize(810, 1080), QSize(834, 1112), QSize(834, 1194), QSize(1024, 1366)}) {
+            for (const auto &size : {panel, panel.transposed()}) {
+                window->resize(size);
+                QTRY_COMPARE(window->size(), size);
+                QTest::qWait(35);
+                const auto bounds = [window](const QString &id) {
+                    auto *control = item(window->contentItem(), id);
+                    if (!control || !control->isVisible()) return QRectF();
+                    return control->mapRectToScene(control->boundingRect());
+                };
+                const QRectF view(QPointF(), size);
+                QVERIFY(view.contains(bounds("threadTitle")));
+                QVERIFY(view.contains(bounds("thread")) && bounds("thread").height() >= 60);
+                QVERIFY(view.contains(bounds("sendButton")));
+                QVERIFY(!bounds("thread").intersects(bounds("sendButton")));
+                QCOMPARE(item(root, "listPage")->isVisible(), size.width() >= 720);
+                QCOMPARE(field->property("text").toString(), QString("On my way"));
+            }
+        }
+        window->resize(432, 768);
+        QTest::qWait(45);
+
         QTest::keyClick(window, Qt::Key_Return);
         QCOMPARE(client.sent.last(), qMakePair(QStringLiteral("+905321234567"), QStringLiteral("On my way")));
         QCOMPARE(field->property("text").toString(), QString());

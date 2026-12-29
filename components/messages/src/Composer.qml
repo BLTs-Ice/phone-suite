@@ -63,7 +63,7 @@ Rectangle {
                 id: scroller
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(messageField.contentHeight + messageField.topPadding
-                                                 + messageField.bottomPadding, 160 * composer.unit)
+                                                 + messageField.bottomPadding, Math.max(48, Math.min(160 * composer.unit, composer.Window.height * 0.22)))
                 background: Rectangle {
                     radius: Math.min(22 * composer.unit, theme.radius * 2)
                     color: theme.background
@@ -76,7 +76,7 @@ Rectangle {
                         visible: messageField.text === "" && messageField.preeditText === ""
                         text: qsTr("Message")
                         font: messageField.font
-                        color: theme.colors.muted || Qt.alpha(theme.foreground, 0.5)
+                        color: Qt.alpha(theme.foreground, 0.84)
                     }
                 }
 
@@ -124,7 +124,7 @@ Rectangle {
             text: composer.describe(composer.cost, translator.language)
             elide: Text.ElideRight
             font.pixelSize: Math.round(12 * composer.unit)
-            color: composer.cost.parts > 1 ? theme.accent : (theme.colors.muted || Qt.alpha(theme.foreground, 0.6))
+            color: composer.cost.parts > 1 ? theme.accent : (Qt.alpha(theme.foreground, 0.84))
         }
     }
 }

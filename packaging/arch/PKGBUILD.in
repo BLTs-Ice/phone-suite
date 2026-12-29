@@ -1,9 +1,9 @@
-# Built locally by Phone Suite from @repository@ at @commit@
+# Phone Suite sources based on @repository@ at @commit@
 pkgname=@name@
 pkgver=@version@
 pkgrel=1
 pkgdesc='@description@'
-arch=(aarch64)
+arch=(aarch64 armv7h)
 url='@repository@'
 license=(MIT)
 depends=(gcc-libs glibc qt6-base qt6-declarative qt6-imageformats qt6-svg qt6-wayland @requires@)

@@ -33,12 +33,12 @@ def module(root,name,parts):
     (target/"qmldir").write_text("\n".join(lines)+"\n")
 
 
-def main(work):
+def prepare(work, tablet=False):
     for name in ("Panel","Status","BarSignal","SignalIcon","SimPin","SimRequest"):
         subprocess.run([QT/"qmlformat",PANEL/(name+".qml")],check=True,
                        stdout=subprocess.DEVNULL,timeout=5)
     shutil.copytree(PANEL,work/"page")
-    generate(work/"page/Devices.js")
+    generate(work/"page/Devices.js", tablet=tablet)
     # Keep the shell's real Translations component. Its WatchedFile sees only
     # the staged catalogs and simulated device state.
     catalogs={str(p.resolve()):p.read_text() for p in sorted((work/"page/i18n").glob("*.json"))}
@@ -154,6 +154,9 @@ def main(work):
         "BorderOverlay":'Item { property var borderSpec; property real radius }'
     })
 
+
+def main(work):
+    prepare(work)
     (work/"tst_page.qml").write_text("""import QtQuick
 import QtTest
 import Quickshell
@@ -624,6 +627,57 @@ Rectangle {
             compare(Quickshell.sent,["/usr/bin/cellular ims volte on"])
             setState({ims_volte:true})
         }
+        function test_tablet_data() {
+            return ["apple,j97", "apple,p107ap", "apple,j418"].map(id => ({tag:id, board:id}))
+        }
+        function test_tablet(row) {
+            Quickshell.board = row.board
+            // The service may advertise voice. An iPad never enables it.
+            const caps = {data:true, sms:true, calls:true, networks:["2g","3g","4g"],
+                          volte:true, wifi_calling:true, sim_pin:true}
+            setState({capabilities:caps, sim_lock:"ready", signal:81, bars:3})
+            verify(status.tablet && status.hardware && status.connected)
+            verify(!wifi.visible && !volte.visible && !status.imsSupported)
+            compare(status.rat, "4G")
+            compare(status.bars, 3)
+            verify(findChild(page.item, "network4g").visible)
+            status.toggleIms("wifi")
+            status.toggleIms("volte")
+            compare(Quickshell.sent, [])
+            Quickshell.phone = "[Desktop Entry]\\nExec=phone %u\\n[Desktop Action Sim]\\nExec=phone --sim\\n"
+            setState({capabilities:caps, sim_lock:"pin", data:false, data_wanted:false})
+            verify(!status.simInPhone && status.simControls)
+            verify(findChild(page.item, "simSecurity").visible)
+            compare(status.profile.sim_socket, "/run/cellular/control.sock")
+            compare(Quickshell.sent, [])
+        }
+        function test_rotatedPanel() {
+            const shell = page.parent
+            const width = shell.width, height = shell.height
+            try {
+                setState({signal:75, bars:3})
+                for (const size of [[280,365], [320,420], [444,208], [540,232], [346,620], [400,360]]) {
+                    shell.width = size[0]
+                    shell.height = size[1]
+                    wait(30)
+                    const button = findChild(page.item, "network4g")
+                    const data = findChild(page.item, "mobileData")
+                    verify(data.visible && button.visible)
+                    panel.cursor = panel.generationIndex
+                    wait(35)
+                    const end = button.mapToItem(page, button.width, button.height)
+                    verify(end.x <= page.width + 1 && end.y <= page.height + 1, JSON.stringify([size, end]))
+                    panel.cursor = panel.dataIndex
+                    wait(35)
+                    const start = data.mapToItem(page, 0, 0)
+                    verify(start.y >= -1 && start.x + data.width <= page.width + 1)
+                }
+                compare(Quickshell.sent, [])
+            } finally {
+                shell.width = width
+                shell.height = height
+            }
+        }
         function test_external_data() {
             return ["apple,n61", "apple,n71m", "apple,d10", "apple,n841", "apple,j71t", "apple,unlisted", ""]
                 .map(name => ({tag:name || "no device tree", board:name}))
@@ -728,8 +782,9 @@ Rectangle {
 """)
     subprocess.run([QT/"qmltestrunner","-input",work,"-import",work],cwd=work,
                    env={**os.environ,"QT_QPA_PLATFORM":"offscreen","QT_QUICK_BACKEND":"software",
-                        "QML_DISABLE_DISK_CACHE":"1"},check=True,timeout=12)
+                        "QML_DISABLE_DISK_CACHE":"1"},check=True,timeout=25)
 
 
-with tempfile.TemporaryDirectory(prefix="d211-panel-") as tmp:
-    main(Path(tmp))
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="suite-panel-") as tmp:
+        main(Path(tmp))

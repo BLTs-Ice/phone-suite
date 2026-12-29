@@ -479,6 +479,20 @@ private slots:
         QCOMPARE(backend.total(), 0);
     }
 
+    void tabletKeepsMessagingWithoutPhoneActions() {
+        QTemporaryDir dir;
+        ContactBook book(dir.path());
+        FakeLauncher launcher;
+        Backend backend(&book, &launcher, nullptr, nullptr, nullptr, false);
+        QVERIFY(!backend.calling());
+        QVERIFY(!backend.call("05555550110"));
+        backend.countRecordings({QVariantMap{{"value", "05555550110"}}});
+        QVERIFY(!backend.showRecordings());
+        QVERIFY(launcher.calls.isEmpty() && launcher.asked.isEmpty() && launcher.shown.isEmpty());
+        QVERIFY(backend.message("05555550110"));
+        QCOMPARE(launcher.messages, QStringList{"05555550110"});
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
@@ -1024,6 +1038,32 @@ private slots:
         auto *name = item(window->contentItem(), "contactName");
         QVERIFY(name);
         QTRY_COMPARE(name->property("text").toString(), QString("Ada Lovelace"));
+        // Resize the same window in both directions. Keep the current selection and actions.
+        for (const auto &panel : {QSize(320, 440), QSize(320, 480), QSize(320, 568), QSize(375, 667),
+                                  QSize(414, 736), QSize(432, 768), QSize(375, 812), QSize(414, 896), QSize(768, 1024),
+                                  QSize(810, 1080), QSize(834, 1112), QSize(834, 1194), QSize(1024, 1366)}) {
+            for (const auto &size : {panel, panel.transposed()}) {
+                window->resize(size);
+                QTRY_COMPARE(window->size(), size);
+                QTest::qWait(35);
+                const auto bounds = [window](const QString &id) {
+                    auto *control = item(window->contentItem(), id);
+                    if (!control || !control->isVisible()) return QRectF();
+                    return control->mapRectToScene(control->boundingRect());
+                };
+                const QRectF view(QPointF(), size);
+                QVERIFY(view.contains(bounds("editButton")) && view.contains(bounds("detailsPage")));
+                QCOMPARE(item(window->contentItem(), "listPage")->isVisible(), size.width() >= 720);
+                if (size.width() >= 720) {
+                    QVERIFY(view.contains(bounds("contacts")));
+                    QVERIFY(!bounds("contacts").intersects(bounds("detailsPage")));
+                }
+                QCOMPARE(name->property("text").toString(), QString("Ada Lovelace"));
+            }
+        }
+        window->resize(432, 768);
+        QTest::qWait(45);
+
         QTest::keyClick(window, 'C');
         QTest::keyClick(window, 'M');
         QCOMPARE(launcher.calls, QStringList{"05555550110"});

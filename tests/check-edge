@@ -28,6 +28,10 @@ else
   programs=(--ro-bind "$root/usr" /usr)
 fi
 test -f "$root/usr/share/omarchy/shell/plugins/panels/cellular/Status.qml"
+if [[ -x $root/usr/lib/phone-suite/messages-agent ]]; then
+  [[ ${3:-} == --external && ! -e $root/usr/bin/phone && ! -e $root/usr/bin/phone-voice ]]
+  programs+=(--setenv SUITE_TEST_TABLET 1)
+fi
 imports=()
 if [[ -L $root/var/lib/phone-suite-shell ]]; then
   test "$(readlink "$root/var/lib/phone-suite-shell")" = /usr/lib/phone-suite/imports

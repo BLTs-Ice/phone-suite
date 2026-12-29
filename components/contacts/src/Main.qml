@@ -7,8 +7,8 @@ ApplicationWindow {
     id: win
     width: 432
     height: 768
-    minimumWidth: 320
-    minimumHeight: 480
+    minimumWidth: 280
+    minimumHeight: 240
     visible: true
     title: qsTr("Contacts")
     color: theme.background
@@ -19,12 +19,9 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    // A landscape window shows the list and a contact side by side; a
-    // portrait one (a phone) shows one page at a time.
-    readonly property bool wide: width > height && width >= 760
-    // The size unit: a phone's portrait window is 432 units wide whatever its
-    // scale.
-    readonly property real u: wide ? 1 : Math.max(1, width / 432)
+    // Give the list its own pane whenever the detail view can still fit.
+    readonly property bool wide: width >= 720
+    readonly property real u: Math.max(0.92, Math.min(1.20, width / (wide ? 768 : 432), height / 600))
     // 0 the list, 1 a contact, 2 the editor.
     property int page: 0
     // The contact shown or edited ("" in the editor: a new one).
@@ -146,7 +143,7 @@ ApplicationWindow {
     Shortcut { sequence: "I"; enabled: !win.typing && win.page === 0 && !win.importing; onActivated: win.importContacts() }
     Shortcut { sequence: "/"; enabled: !win.typing; onActivated: { win.page = 0; search.forceActiveFocus() } }
     Shortcut { sequence: "E"; enabled: !win.typing && win.page === 1; onActivated: win.startEdit() }
-    Shortcut { sequence: "C"; enabled: !win.typing && win.page === 1 && details.firstNumber !== ""; onActivated: backend.call(details.firstNumber) }
+    Shortcut { sequence: "C"; enabled: backend.calling && !win.typing && win.page === 1 && details.firstNumber !== ""; onActivated: backend.call(details.firstNumber) }
     Shortcut { sequence: "M"; enabled: !win.typing && win.page === 1 && details.firstNumber !== ""; onActivated: backend.message(details.firstNumber) }
     Shortcut { sequence: "Ctrl+S"; enabled: win.page === 2 && !editor.pickingPhoto; onActivated: win.save() }
     Shortcut {
@@ -183,7 +180,7 @@ ApplicationWindow {
                 visible: win.wide || win.page === 0
                 Layout.fillHeight: true
                 Layout.fillWidth: !win.wide
-                Layout.preferredWidth: win.wide ? 380 : -1
+                Layout.preferredWidth: win.wide ? Math.max(320, Math.min(420, Math.round(win.width * 0.4))) : -1
                 color: win.wide ? (theme.colors.lighter_background || Qt.alpha(theme.foreground, 0.03)) : theme.background
 
                 ColumnLayout {
@@ -193,7 +190,7 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: false
-                        Layout.preferredHeight: 72 * win.u
+                        Layout.preferredHeight: (win.height < 460 ? 56 : 72) * win.u
                         Layout.leftMargin: 20 * win.u
                         Layout.rightMargin: 8 * win.u
                         Label {
@@ -272,7 +269,7 @@ ApplicationWindow {
                             text: backend.filter !== "" ? qsTr("No contact matches “%1”").arg(backend.filter)
                                                         : qsTr("No contacts yet. Add one, or import a .vcf file.")
                             font.pixelSize: Math.round(16 * win.u)
-                            color: theme.colors.muted || Qt.alpha(theme.foreground, 0.6)
+                            color: Qt.alpha(theme.foreground, 0.84)
                         }
                     }
                 }
@@ -299,7 +296,7 @@ ApplicationWindow {
                         width: parent.width - 64
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
-                        color: theme.colors.muted || Qt.alpha(theme.foreground, 0.6)
+                        color: Qt.alpha(theme.foreground, 0.84)
                     }
                 }
 
@@ -365,46 +362,64 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
-        padding: 24 * win.u
+        width: Math.min(win.width - 16 * win.u, 480 * win.u)
+        height: Math.min(win.height - 16 * win.u, shortcuts.implicitHeight + 2 * padding)
+        padding: 16 * win.u
         background: Rectangle {
             color: theme.background
             border.color: theme.colors.selection
             radius: theme.radius
         }
 
-        ColumnLayout {
-            spacing: 8 * win.u
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
+        contentItem: Flickable {
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentHeight: shortcuts.implicitHeight
+            ScrollBar.vertical: ScrollBar {}
 
-            Repeater {
-                model: [
-                    { keys: "N", action: qsTr("Add a contact") },
-                    { keys: "I", action: qsTr("Import") },
-                    { keys: "/", action: qsTr("Search the contacts") },
-                    { keys: "↑ ↓", action: qsTr("Pick a contact") },
-                    { keys: "Enter", action: qsTr("Open it") },
-                    { keys: "C / M", action: qsTr("Call or text the open contact") },
-                    { keys: "E", action: qsTr("Edit the open contact") },
-                    { keys: "Ctrl+S", action: qsTr("Save the contact being edited") },
-                    { keys: "Esc", action: qsTr("Leave the field, or go back") },
-                    { keys: "?", action: qsTr("Show or hide the shortcuts") },
-                    { keys: "Q", action: qsTr("Quit") }
-                ]
-                delegate: RowLayout {
-                    required property var modelData
-                    spacing: 24 * win.u
+            ColumnLayout {
+                id: shortcuts
+                width: parent.width
+                spacing: 8 * win.u
+                LayoutMirroring.enabled: win.rightToLeft
+                LayoutMirroring.childrenInherit: true
 
-                    Label {
-                        Layout.preferredWidth: 90 * win.u
-                        text: modelData.keys
-                        color: theme.accent
-                        font.bold: true
-                        font.pixelSize: Math.round(15 * win.u)
-                    }
-                    Label {
-                        text: modelData.action
-                        font.pixelSize: Math.round(15 * win.u)
+                Repeater {
+                    model: [
+                        { keys: "N", action: qsTr("Add a contact") },
+                        { keys: "I", action: qsTr("Import") },
+                        { keys: "/", action: qsTr("Search the contacts") },
+                        { keys: "↑ ↓", action: qsTr("Pick a contact") },
+                        { keys: "Enter", action: qsTr("Open it") },
+                        backend.calling ? { keys: "C / M", action: qsTr("Call or text the open contact") }
+                                        : { keys: "M", action: qsTr("Message") },
+                        { keys: "E", action: qsTr("Edit the open contact") },
+                        { keys: "Ctrl+S", action: qsTr("Save the contact being edited") },
+                        { keys: "Esc", action: qsTr("Leave the field, or go back") },
+                        { keys: "?", action: qsTr("Show or hide the shortcuts") },
+                        { keys: "Q", action: qsTr("Quit") }
+                    ]
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 10 * win.u
+
+                        Label {
+                            Layout.preferredWidth: 90 * win.u
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: Math.round(10 * win.u)
+                            text: modelData.keys
+                            color: theme.accent
+                            font.bold: true
+                            font.pixelSize: Math.round(15 * win.u)
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            wrapMode: Text.Wrap
+                            text: modelData.action
+                            font.pixelSize: Math.round(15 * win.u)
+                        }
                     }
                 }
             }

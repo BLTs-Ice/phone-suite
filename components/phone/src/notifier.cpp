@@ -60,6 +60,7 @@ void Notifier::withdraw(const QString &key) {
     QDBusConnection::sessionBus().asyncCall(call);
 }
 
+#ifndef SMS_AGENT_ONLY
 Ringer::~Ringer() { stop(); }
 
 Ringer::Ringer(const Ringtones &tones, QObject *parent) : QObject(parent), m_tones(tones) {}
@@ -129,3 +130,4 @@ void Ringer::stop() {
         player->kill();
     }
 }
+#endif

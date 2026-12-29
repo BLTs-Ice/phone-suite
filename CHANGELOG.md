@@ -2,6 +2,14 @@
 
 Release dates use UTC. See the [device support table](README.md#device-support) for compatibility and [Phone's update instructions](README.md#update) for installation.
 
+## [0.2.0](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.0) — 2026-12-29
+
+- One [installer](README.md#install) reads the iPhone or iPad device tree and selects the matching `aarch64` or `armv7h` package before downloading it. Both editions have their own update feeds for each architecture.
+- The iPad edition includes Messages, Contacts, Mobile Data and an SMS service. It omits the dialler, call agent, recording tools, voice helper and call audio dependencies. On an iPad with an older combined installation, run the installer once to switch editions and keep your data.
+- Messages and Contacts keep the list beside the selected item in wide windows, including iPhone Plus in landscape. Rotating preserves the current selection and message draft. Compact call controls and a shorter Control Center layout fit small phones.
+- The signal indicator follows the provider and device profile. On iPad the SIM PIN and PUK controls stay in Mobile Data. Voice settings remain on iPhone.
+- Added [themed screenshots](docs/gallery/), a [device list](docs/devices.md) and an [illustrated guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.0/Phone-Suite-0.2.0.pdf). Installer, layout and isolated desktop tests cover both editions. ARMv7 tests ran under emulation. The [hardware tests](#hardware-tests) below are from earlier releases.
+
 ## [0.1.15](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.1.15) — 2026-12-27
 
 - Setup now uses a running modem service on the shared socket before attempting Intel provisioning. A compatible service can supply features on an unlisted device.

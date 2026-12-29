@@ -1,5 +1,7 @@
 {
   "name": "iPad 2 (Mid 2012)",
-  "compatible": [],
+  "compatible": [
+    "apple,k93aap"
+  ],
   "provider": "external"
 }

@@ -22,6 +22,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
     // How many calls with the open contact are recorded.
+    Q_PROPERTY(bool calling READ calling CONSTANT)
     Q_PROPERTY(int recorded READ recorded NOTIFY recordedChanged)
 
 public:
@@ -29,7 +30,7 @@ public:
     static constexpr auto Account = "phone";
 
     Backend(ContactBook *book, Launcher *launcher, FilePicker *picker = nullptr, QObject *parent = nullptr,
-            SimImport *sim = nullptr);
+            SimImport *sim = nullptr, bool calling = true);
 
     QObject *contacts() { return &m_rows; }
     QObject *sim() { return m_sim; }
@@ -38,6 +39,7 @@ public:
     void setFilter(const QString &filter);
     QString error() const { return m_error; }
     QString notice() const { return m_notice; }
+    bool calling() const { return m_calling; }
     int recorded() const { return m_recorded; }
 
     // A contact as the details and the editor show it: key, name, given,
@@ -88,6 +90,7 @@ private:
     Launcher *m_launcher;
     FilePicker *m_picker;
     SimImport *m_sim;
+    const bool m_calling;
     RowsModel m_rows;
     QString m_filter;
     QString m_error;

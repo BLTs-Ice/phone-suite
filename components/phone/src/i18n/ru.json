@@ -14,6 +14,8 @@
   "This sound can't be played.": "Не удаётся воспроизвести этот звук.",
   "Not available during a call or while the modem is busy": "Недоступно во время звонка или когда модем занят",
   "Not available with this SIM or modem": "Недоступно с этой SIM-картой или модемом",
+  "Enter the SIM PIN in Mobile Data": "Введите PIN-код SIM-карты в разделе «Мобильные данные»",
+  "Enter the PUK in Mobile Data": "Введите PUK-код в разделе «Мобильные данные»",
   "Enter the SIM PIN in Phone settings": "Введите PIN-код SIM в настройках Телефона",
   "Enter the PUK in Phone settings": "Введите PUK-код в настройках Телефона",
   "SIM security": "Защита SIM",

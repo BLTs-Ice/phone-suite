@@ -30,6 +30,7 @@ private:
     QHash<QString, uint> m_ids;
 };
 
+#ifndef SMS_AGENT_ONLY
 // The ring of an incoming call: the chosen ringtone, played on the speakers
 // until stopped.
 class Ringer : public QObject {
@@ -60,3 +61,4 @@ private:
     bool m_standard = false;
     QElapsedTimer m_started;
 };
+#endif

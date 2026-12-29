@@ -172,7 +172,7 @@ Item {
                         required property int index
                         readonly property string number: person.numbers[index] || ""
                         width: person.width
-                        height: (index === 0 ? 64 : 48) * page.unit
+                        height: Math.max(48, (index === 0 ? 64 : 48) * page.unit)
                         // Give the handset its own hit area. The rest opens
                         // details, including a card with no phone number.
                         AbstractButton {

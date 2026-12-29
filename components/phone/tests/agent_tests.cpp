@@ -190,6 +190,7 @@ private slots:
     void quickSwapAsksForTheCard();
     void statusEventsCarryModemAndBearer();
     void providerCanLimitCallsAndMessagesSeparately();
+    void tabletAllowsSmsButNeverHandlesCalls();
     void disabledSmsStopsQueuedMessages();
     void bearerOutlastsASecondCall();
     void errorsAreExplained();
@@ -246,7 +247,7 @@ private:
         r.service->events->abort();
         QTRY_VERIFY(!r.link->connected());
     }
-    std::unique_ptr<Rig> rig() {
+    std::unique_ptr<Rig> rig(bool allowCalls = true) {
         auto r = std::make_unique<Rig>();
         r->spool = r->dir.filePath("spool");
         QDir().mkpath(r->spool);
@@ -256,7 +257,7 @@ private:
         r->store = std::make_unique<Store>(r->dir.filePath("phone.sqlite"));
         r->store->open();
         r->link = std::make_unique<CellularLink>(socket);
-        r->agent = std::make_unique<Agent>(r->store.get(), r->link.get(), &r->notifier, &r->ringer, r->spool);
+        r->agent = std::make_unique<Agent>(r->store.get(), r->link.get(), &r->notifier, &r->ringer, r->spool, nullptr, allowCalls);
         r->agent->setWindowOpener([rig = r.get()](std::function<void(bool)> done) {
             ++rig->windowAsked;
             done(rig->windowShows);
@@ -898,6 +899,32 @@ void AgentTests::quickSwapAsksForTheCard() {
     r->service->results["sim"] = QJsonObject{{"state", "ready"}};
     QTRY_VERIFY(r->agent->RadioState().contains("\"sim\":\"ready\""));
     QCOMPARE(r->notifier.shown.last().summary, "SIM card inserted");
+}
+
+void AgentTests::tabletAllowsSmsButNeverHandlesCalls() {
+    auto r = rig(false);
+    r->service->current = true;
+    present(*r, {call(4, "incoming", "incoming")});
+    started(*r);
+    QTRY_VERIFY(r->agent->RadioState().contains("\"sim\":\"ready\""));
+    const QJsonObject features{{"calls", true}, {"sms", true}};
+    const QJsonObject status{{"modem_state", "ready"}, {"capabilities", features}};
+    r->service->emitEvent({{"event","status"}, {"status",status}});
+    r->service->emitEvent(call(4, "incoming", "ended"));
+    emit r->link->statusEvent(status);
+    QVERIFY(r->agent->RadioState().contains("\"calls\":false"));
+    r->agent->Dial(Number);
+    r->agent->Answer();
+    r->agent->HangUp();
+    r->agent->HangUp(4);
+    r->agent->SendDtmf("1");
+    QVERIFY(r->agent->SendSms(Number, "hello") > 0);
+    QTRY_COMPARE(r->service->commands, QStringList{"sms-send " + Number + " aGVsbG8="});
+    QCOMPARE(r->windowAsked, 0);
+    QCOMPARE(r->ringer.starts, 0);
+    QCOMPARE(r->store->count("calls"), 0);
+    QCOMPARE(r->store->count("messages"), 1);
+    QVERIFY(r->notifier.shown.isEmpty());
 }
 
 void AgentTests::providerCanLimitCallsAndMessagesSeparately() {

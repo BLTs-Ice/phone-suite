@@ -17,6 +17,8 @@ public:
     enum Feature { Calls, Sms };
     explicit RadioStatus(Feature feature = Calls) : m_feature(feature) {}
     static QString unsupported(Feature feature);
+    static QString simPrompt(const QString &state, bool tablet);
+    void setTablet(bool tablet) { m_tablet = tablet; }
     void subscribe();
     void refresh(bool available);
     QString sim() const { return m_sim; }
@@ -25,7 +27,7 @@ public:
     Q_INVOKABLE void openSettings() const;
     QString warning() const;
     bool blocked() const;
-    bool canUnlock() const { return modemText(m_modem).isEmpty() && (m_sim == "pin" || m_sim == "puk"); }
+    bool canUnlock() const { return !m_tablet && modemText(m_modem).isEmpty() && (m_sim == "pin" || m_sim == "puk"); }
     // What is wrong with a modem in this state, or nothing.
     static QString modemText(const QString &state);
 
@@ -38,6 +40,7 @@ signals:
 private:
     Feature m_feature;
     bool m_supported = true;
+    bool m_tablet = false;
     QString m_sim, m_modem, m_bearer;
     int m_id = -1;
     quint64 m_revision = 0;

@@ -9,6 +9,7 @@ ShellRoot {
     id: root
     property int step: 0
     property int ticks: 0
+    readonly property bool tablet: Quickshell.env("SUITE_TEST_TABLET") === "1"
     readonly property bool standalone: Quickshell.env("SUITE_STANDALONE") === "1"
     readonly property bool integrated: !standalone || Quickshell.env("SUITE_SURFACES") === "1"
 
@@ -24,6 +25,43 @@ ShellRoot {
 
     Cellular.Status { id: state }
     Center.ControlCenter { id: control; modules: pages; shell: null }
+    Timer {
+        id: sizes
+        readonly property var screens: [[320, 480], [480, 320], [320, 568], [568, 320],
+            [375, 667], [667, 375], [432, 768], [768, 432], [375, 812], [812, 375],
+            [414, 896], [896, 414], [768, 1024], [1024, 768], [810, 1080], [1080, 810],
+            [834, 1112], [1112, 834], [834, 1194], [1194, 834], [1024, 1366], [1366, 1024]]
+        property int index: 0
+        property bool done: false
+        interval: 55
+        repeat: true
+        running: root.standalone && root.integrated && !done
+        onTriggered: {
+            if (!state.hardware) return
+            if (!control.opened) { control.open(); return }
+            const box = control.measuredCard
+            const cells = control.focusables.filter(c => c && c.visible)
+            if (cells.length !== 14) return
+            const size = screens[index]
+            for (const cell of cells) {
+                const pos = cell.mapToItem(box, 0, 0)
+                if (cell.height < 44 || cell.width < 44 || pos.x < 0 || pos.y < 0 ||
+                        pos.x + cell.width > box.width + 0.5 || pos.y + cell.height > box.height + 0.5) {
+                    console.error("Control outside card", size, cell.focusKey, pos, cell.width, cell.height, box.width, box.height)
+                    Qt.quit()
+                    return
+                }
+            }
+            if (++index === screens.length) {
+                console.log("Control Center sizes OK", screens.length)
+                done = true
+                control.close()
+                return
+            }
+            control.screenWidth = screens[index][0]
+            control.screenHeight = screens[index][1]
+        }
+    }
     Center.ControlCenterModules {
         id: pages
         shell: null
@@ -77,12 +115,13 @@ ShellRoot {
                 Qt.quit()
                 return
             }
+            if (sizes.running) return
             // The panel has closed and Phone has opened its own page.
             if (root.step === 7) {
                 if (state.simState || !state.registered || !state.canChange) return
                 console.log("Mobile Data integration OK,", root.standalone ? "standalone bar popup" : "image bar",
                             root.integrated ? "with Control Center and lock indicator" : "with stock shell",
-                            "and SIM security in Phone")
+                            root.tablet ? "and SIM security in Mobile Data" : "and SIM security in Phone")
                 Qt.quit()
                 return
             }
@@ -97,6 +136,16 @@ ShellRoot {
             const popup = root.standalone ? Array.from(panel.children).find(c => c.loadedContent) : null
             const content = root.standalone ? (popup ? popup.loadedContent : null) : view.item
             if (!content || !panel.opened) return
+            if (root.tablet && root.step === 4) {
+                if (!state.tablet || state.simInPhone || state.volteSupported || state.wifiCallingSupported) return
+                if (state.maximumTechnology !== "4g" || state.simState !== "pin" || !state.simControls) return
+                const action = root.findItem(content, "simSecurity")
+                if (!action || !action.enabled || !action.visible) return
+                action.clicked()
+                if (!root.findItem(content, "simPinPage")) return
+                root.step = 7
+                return
+            }
             if (root.step === 6) {
                 if (!state.volteOn || !state.wifiCallingOn || state.maximumTechnology !== "4g" || state.simState !== "pin" ||
                     !state.simControls || state.registered || state.canChange || state.canSetRadio) return

@@ -31,6 +31,14 @@ ItemDelegate {
         color: row.current ? theme.colors.selection
              : row.down ? Qt.alpha(theme.foreground, 0.08) : "transparent"
         radius: Math.min(4, theme.radius)
+        Rectangle {
+            visible: row.current
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: 3 * row.unit
+            height: parent.height * 0.64
+            color: theme.accent
+        }
     }
 
     contentItem: RowLayout {
@@ -52,6 +60,7 @@ ItemDelegate {
                 spacing: 8 * row.unit
                 Label {
                     Layout.fillWidth: true
+                    textFormat: Text.PlainText
                     text: row.name
                     elide: Text.ElideRight
                     font.pixelSize: Math.round(17 * row.unit)
@@ -60,7 +69,7 @@ ItemDelegate {
                 Label {
                     text: row.when
                     font.pixelSize: Math.round(13 * row.unit)
-                    color: row.unread > 0 ? theme.accent : (theme.colors.muted || Qt.alpha(theme.foreground, 0.6))
+                    color: row.unread > 0 ? theme.accent : (Qt.alpha(theme.foreground, 0.84))
                 }
             }
             RowLayout {
@@ -68,11 +77,12 @@ ItemDelegate {
                 spacing: 8 * row.unit
                 Label {
                     Layout.fillWidth: true
+                    textFormat: Text.PlainText
                     text: (row.direction === "out" ? qsTr("You: ") : "") + row.body.replace(/\s+/g, " ")
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     font.pixelSize: Math.round(15 * row.unit)
-                    color: row.unread > 0 ? theme.foreground : (theme.colors.muted || Qt.alpha(theme.foreground, 0.6))
+                    color: row.unread > 0 ? theme.foreground : (Qt.alpha(theme.foreground, 0.84))
                 }
                 GlyphLabel {
                     visible: row.direction === "out" && row.status === "failed"

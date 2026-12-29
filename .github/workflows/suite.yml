@@ -1,7 +1,7 @@
 name: Build the suite
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/*']
   pull_request:
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: OrchardLinux/omarchy-a
-          ref: fd0d458d9308a3d75ebc3678f2f0b7887ce68611
+          ref: c7b732b9128c90419fb51db8053d6e664dd5d4d3
           path: fixture
           persist-credentials: false
       - name: Test as a desktop user
@@ -37,11 +37,12 @@ jobs:
           su tester -c 'set -e
             export LANG=en_US.UTF-8
             for script in install.sh packaging/device/{phone-suite-setup,phone-suite-update,install-update,make-update,select-shell,phone-suite.install} \
-                tests/check-{edge,setup,installer,upgrade,update} tests/edge/{session.sh,test-service}; do
+                tests/check-{edge,setup,installer,upgrade,update} tests/preview tests/edge/{session.sh,test-service}; do
               bash -n "$script"
             done
-            python3 -m py_compile tests/edge/{provider,check-radio}.py tests/edge/external-client
+            python3 -m py_compile tests/preview-panel tests/edge/{provider,check-radio}.py tests/edge/external-client
             python3 tests/check_recipes.py
+            python3 tests/check_devices.py
             ./suite panel fixture
             ./suite package fixture -j 2
             python3 tests/check_package.py out/phone-suite-*.tar.gz out/mobile-data-*.tar.gz'

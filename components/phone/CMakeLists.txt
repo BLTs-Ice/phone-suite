@@ -28,6 +28,18 @@ target_compile_options(phone_core PUBLIC -Wall -Wextra)
 add_executable(phone src/main.cpp src/resources.qrc)
 target_link_libraries(phone PRIVATE phone_core)
 
+option(PHONE_BUILD_SMS_AGENT "Build a separate messaging service for tablets" OFF)
+if(PHONE_BUILD_SMS_AGENT)
+  add_executable(messages-agent tablet/main.cpp tablet/translations.qrc
+    src/agent.cpp src/contactbook.cpp src/vcard.cpp src/notifier.cpp src/phonenumber.cpp
+    src/radiostatus.cpp src/settingsfile.cpp src/store.cpp src/translator.cpp)
+  target_compile_definitions(messages-agent PRIVATE SMS_AGENT_ONLY)
+  target_compile_options(messages-agent PRIVATE -Wall -Wextra)
+  target_link_libraries(messages-agent PRIVATE phone_modem Qt6::Core Qt6::Network Qt6::Gui Qt6::Sql Qt6::DBus)
+  install(TARGETS messages-agent RUNTIME DESTINATION lib/phone-suite COMPONENT tablet EXCLUDE_FROM_ALL)
+  install(FILES share/messages-agent.service DESTINATION lib/systemd/user COMPONENT tablet EXCLUDE_FROM_ALL)
+endif()
+
 # The D211 has a separate duplex PCM for the modem. Keep builds for other
 # machines independent of the board's audio libraries.
 option(PHONE_BUILD_VOICE "Build the optional D211 PCM audio adapter when dependencies are present" ON)
@@ -83,7 +95,7 @@ if(TARGET call_audio)
   # A test starts the app a second time.
   add_dependencies(control_tests phone)
   add_test(NAME control_tests COMMAND dbus-run-session
-    --config-file=${CMAKE_SOURCE_DIR}/tools/demo-bus.conf -- $<TARGET_FILE:control_tests>)
+    --config-file=${CMAKE_SOURCE_DIR}/tools/demo-bus.conf -- ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:control_tests>)
   # Deliberately not installed. Requires the isolated PipeWire lab.
   add_executable(modem_fixture EXCLUDE_FROM_ALL tests/modem_fixture.cpp voice/audio.cpp)
   target_compile_options(modem_fixture PRIVATE -UNDEBUG -Wall -Wextra)

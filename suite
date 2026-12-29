@@ -81,19 +81,23 @@ def qt_hints():
     return ["--no-warn-unused-cli", *args]
 
 
-def apps(jobs, test=True):
+def apps(jobs, test=True, cross=None):
     env = {"QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "software"}
     for name in APPS:
         src = COMPONENTS / name
         build = OUT / name
         args = ["-DCMAKE_INSTALL_PREFIX=/usr", "-DCMAKE_BUILD_TYPE=Release",
                 "-DOMARCHY_ICON_SETS=ON", f"-D{name.upper()}_DBUS_SOFTWARE=ON"]
-        run("cmake", "-S", src, "-B", build, *qt_hints(), *args)
+        if name == "phone":
+            args.append("-DPHONE_BUILD_SMS_AGENT=ON")
+        hints = qt_hints() if not cross else [
+            f"-DCMAKE_TOOLCHAIN_FILE={cross[0]}", f"-DCMAKE_CROSSCOMPILING_EMULATOR={cross[1]}"]
+        run("cmake", "-S", src, "-B", build, *hints, *args)
         run("cmake", "--build", build, "--parallel", str(jobs), limit=900)
         if test:
             run("dbus-run-session", "--config-file=" + str(COMPONENTS / "phone/tools/demo-bus.conf"),
                 "--", "ctest", "--test-dir", build, "--no-tests=error", "--output-on-failure",
-                env=env, limit=240)
+                env=env, limit=600 if cross else 240)
     if test:
         run(sys.executable, "-m", "unittest", "discover", "-s", ".", cwd=PANEL)
 
@@ -110,7 +114,7 @@ def migration(shell):
         shutil.copyfile(MIGRATION, target)
 
 
-def stage_panel(dest, standalone=False):
+def stage_panel(dest, standalone=False, tablet=False):
     if not standalone:
         migration(dest / "usr/share/omarchy")
     target = dest / "usr/share/omarchy" / BUNDLE
@@ -118,8 +122,8 @@ def stage_panel(dest, standalone=False):
         raise ValueError("Refusing a redirected panel directory")
     shutil.copytree(PANEL / "cellular", target, dirs_exist_ok=True)
     run(sys.executable, "-c",
-        "import sys, pathlib, devices; devices.generate(pathlib.Path(sys.argv[1]))",
-        str(target / "Devices.js"), cwd=PANEL)
+        "import sys, pathlib, devices; devices.generate(pathlib.Path(sys.argv[1]), sys.argv[2] == 'tablet')",
+        str(target / "Devices.js"), "tablet" if tablet else "phone", cwd=PANEL)
     if not (target / "manifest.json").is_file():
         raise ValueError("Missing Mobile Data plugin")
     if standalone:
@@ -140,16 +144,19 @@ def stage_licenses(dest, name):
         shutil.copyfile(ROOT / file, licenses / file)
 
 
-def stage(dest, standalone=False):
+def stage(dest, standalone=False, tablet=False):
     dest = dest.resolve()
     if dest in (Path("/"), Path("/usr"), ROOT, Path.home()) or dest in ROOT.parents:
         raise ValueError("Choose a package staging directory")
     dest.mkdir(parents=True, exist_ok=True)
-    stage_panel(dest, standalone)
-    stage_licenses(dest, "phone-suite")
+    stage_panel(dest, standalone, tablet)
+    stage_licenses(dest, "phone-suite-tablet" if tablet else "phone-suite")
     for name in APPS:
+        if tablet and name == "phone":
+            # This CMake component contains only the SMS service and its user unit.
+            run("cmake", "--install", OUT / name, "--component", "tablet", env={"DESTDIR": str(dest)})
+            continue
         run("cmake", "--install", OUT / name, env={"DESTDIR": str(dest)})
-    for name in APPS:
         if not (dest / "usr/bin" / name).is_file():
             raise ValueError(f"Missing executable for {name}")
     if standalone:
@@ -181,17 +188,21 @@ def integrated_shell(tree, project):
         dest.write_bytes(data)
     patch(project, check=True)
     patch(project)
+    center = project / SHELL / "shell/controlcenter/ControlCenter.qml"
+    center.write_text(fit_phone_controls(center.read_text()))
     return project / SHELL
 
 
 def fit_phone_controls(text):
     """Fit the extra tile without hiding the bottom rows on a rotated phone."""
-    # The shell has a fixed-height, non-scrolling main sheet. Keep its portrait
-    # layout. On a wide phone each group of three fits on a single row.
+    # The main sheet uses vertical swipes to dismiss the controls. Keep the
+    # two lower rows reachable without introducing a competing scroll gesture.
+    # Short phones use smaller cells. In landscape, put each group on one row.
     half = "(content.width - root.gap) / 2"
     edits = [
         ("        id: content\n", """        id: content
         readonly property bool wide: root.phone && root.screenWidth > root.screenHeight
+        readonly property bool compact: root.phone && root.screenHeight - root.barInset < Style.space(wide ? 312 : 528)
         readonly property real third: Math.floor((width - 2 * root.gap) / 3)
         readonly property real networkWidth: wide && cellular.hardware ? third : (width - root.gap) / 2
 """, 1),
@@ -202,8 +213,17 @@ def fit_phone_controls(text):
          "columns: content.wide ? 3 : 1\n          spacing: root.gap\n          Slider {", 1),
         ("Slider {\n            width: content.width",
          "Slider {\n            width: content.wide ? content.third : content.width", 3),
+        ("height: root.phone ? Style.space(64) : Style.space(56)",
+         "height: content.compact ? 52 : root.phone ? Style.space(64) : Style.space(56)", 1),
+        ("height: Style.space(root.phone ? 48 : 44)",
+         "height: content.compact ? 44 : Style.space(root.phone ? 48 : 44)", 3),
         ("height: root.phone ? width : Style.space(64)",
-         "height: root.phone && !content.wide ? width : Style.space(64)", 2),
+         "height: content.compact ? 52 : root.phone && !content.wide ? width : Style.space(64)", 2),
+        ("text: toggle.label\n", """text: toggle.label
+        width: Math.max(0, toggle.width - Style.space(6))
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
+""", 1),
     ]
     for before, after, count in edits:
         if text.count(before) != count:
@@ -225,10 +245,7 @@ def stage_surfaces(shell, dest):
         target = dest / "usr/share/omarchy" / file
         target.parent.mkdir(parents=True, exist_ok=True)
         target = target.with_name("PhoneSuite" + target.name)
-        if source.name == "ControlCenter.qml":
-            target.write_text(fit_phone_controls(source.read_text()))
-        else:
-            shutil.copyfile(source, target)
+        shutil.copyfile(source, target)
         checks.append(f"{checksum}  {file}\n")
     (lib / "stock.sha256").write_text("".join(checks))
     for name in ("controlcenter", "status"):
@@ -256,36 +273,62 @@ def archive_tree(source, dest, name):
             stream.add(source, arcname=name, filter=clean_metadata)
 
 
-def device(tree, jobs):
+def device(tree, jobs, cross=None):
     """Build an additive Arch package for an already running Omarchy A."""
-    if platform.machine() != "aarch64":
-        raise ValueError("The device package needs an aarch64 build host")
+    arch = "armv7h" if cross else {"aarch64": "aarch64", "armv7l": "armv7h",
+                                   "armv8l": "armv7h", "armv7h": "armv7h"}.get(platform.machine())
+    if not arch:
+        raise ValueError("Use an aarch64 or armv7h host, or provide an ARMv7 toolchain and emulator")
     pins = manifest()
     version = pins["version"]
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version):
         raise ValueError("Invalid suite version")
-    folder = OUT / f"device-{version}"
-    folder.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         shell = integrated_shell(tree, Path(tmp) / "desktop")
         run(sys.executable, "test-panel", cwd=PANEL,
             env={"OMARCHY_SHELL": str(tree.resolve() / SHELL / "shell")})
-        apps(jobs)
-        payload = Path(tmp) / "payload"
-        stage(payload, standalone=True)
-        stage_surfaces(shell, payload)
-        archive = Path(tmp) / f"phone-suite-{version}-device.tar.gz"
-        archive_tree(payload, archive, "phone-suite")
-        template = (DEVICE / "PKGBUILD.in").read_text()
-        recipe = template.replace("@version@", version).replace(
-            "@sha256@", hashlib.sha256(archive.read_bytes()).hexdigest())
-        file = Path(tmp) / "PKGBUILD"
-        file.write_text(recipe)
-        scriptlet = Path(tmp) / "phone-suite.install"
-        shutil.copyfile(DEVICE / scriptlet.name, scriptlet)
-        for item in (archive, file, scriptlet):
-            item.replace(folder / item.name)
-    print("Run makepkg --nodeps in", folder)
+        apps(jobs, cross=cross)
+        for tablet in (False, True):
+            device_recipe(Path(tmp), shell, version, arch, tablet)
+
+
+def device_recipe(work, shell, version, arch, tablet):
+    name = "phone-suite-tablet" if tablet else "phone-suite"
+    folder = OUT / (("tablet-" if tablet else "device-") + version)
+    folder.mkdir(parents=True, exist_ok=True)
+    payload = work / name
+    stage(payload, standalone=True, tablet=tablet)
+    programs = ["bin/contacts", "bin/messages"]
+    programs += (["lib/phone-suite/messages-agent"] if tablet else
+                 ["bin/phone", "bin/phone-voice", "bin/phone-recording"])
+    for program in programs:
+        with (payload / "usr" / program).open("rb") as stream:
+            if not matches_abi(stream.read(64), arch):
+                raise ValueError(f"Expected {arch} binary for {program}")
+    stage_surfaces(shell, payload)
+    archive = work / f"{name}-{version}-device.tar.gz"
+    archive_tree(payload, archive, name)
+    values = {"name": name, "version": version, "arch": arch,
+              "description": ("Messages, Contacts and Mobile Data for Omarchy A tablets" if tablet else
+                              "Phone, Messages, Contacts and Mobile Data for Omarchy A"),
+              "sha256": hashlib.sha256(archive.read_bytes()).hexdigest()}
+    recipe = re.sub(r"@([a-z0-9]+)@", lambda m: values[m[1]], (DEVICE / "PKGBUILD.in").read_text())
+    (folder / "PKGBUILD").write_text(recipe)
+    shutil.copyfile(DEVICE / "phone-suite.install", folder / "phone-suite.install")
+    archive.replace(folder / archive.name)
+    print("Run makepkg in", folder)
+
+
+def matches_abi(elf, arch):
+    if len(elf) < 52 or not elf.startswith(b"\x7fELF") or elf[5] != 1:
+        return False
+    machine = int.from_bytes(elf[18:20], "little")
+    if arch == "aarch64":
+        return elf[4] == 2 and machine == 183
+    flags = int.from_bytes(elf[36:40], "little")
+    return (arch == "armv7h" and elf[4] == 1 and machine == 40
+            and flags >> 24 == 5 and flags & 0x600 == 0x400)
 
 
 def recipes(dest):
@@ -369,19 +412,28 @@ def package(tree, jobs, panel_only=False):
 
 
 def main():
+    global OUT
     parser = argparse.ArgumentParser(description=__doc__)
     needs_dir = ("stage", "prepare", "package", "panel", "recipes", "device")
     parser.add_argument("command", choices=("verify", "build", *needs_dir))
     parser.add_argument("directory", type=Path, nargs="?")
     parser.add_argument("-j", "--jobs", type=int, default=2)
+    parser.add_argument("--armv7h", nargs=2, type=Path, metavar=("TOOLCHAIN", "EMULATOR"),
+                        help="Cross-build the device package and run its tests with an ARMv7 emulator")
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("Specify a positive job count")
     if (args.command in needs_dir) != bool(args.directory):
         parser.error("Commands requiring a directory are " + ", ".join(needs_dir))
+    cross = None
+    if args.armv7h:
+        if args.command != "device":
+            parser.error("--armv7h is for device packages")
+        cross = [path.resolve(strict=True) for path in args.armv7h]
+        OUT = OUT / "armv7h"
     verify()
     if args.command == "device":
-        device(args.directory, args.jobs)
+        device(args.directory, args.jobs, cross)
     elif args.command in ("package", "panel"):
         package(args.directory, args.jobs, panel_only=args.command == "panel")
     elif args.command == "recipes":

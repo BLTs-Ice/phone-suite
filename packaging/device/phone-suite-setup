@@ -12,7 +12,7 @@ fail() {
 usage() {
   echo "Usage: phone-suite-setup [--apps-only | --cellular]"
   echo "Enable the user services and add Mobile Data to this Omarchy bar."
-  echo "On a provisioned device this also enables data, VoLTE and Wi-Fi Calling where supported."
+  echo "This enables mobile data where supported. VoLTE and Wi-Fi Calling apply only to iPhones."
   echo "Carrier charges may apply. --apps-only skips the modem. --cellular requires it."
 }
 
@@ -40,22 +40,32 @@ for ((i=0; i<16; i++)); do
 done
 [[ $reply == ok ]] || fail "Could not add Mobile Data. Check the Omarchy A version and retry setup."
 
+tablet=false
+service=phone-agent.service
+if [[ -x /usr/lib/phone-suite/messages-agent ]]; then
+  tablet=true
+  service=messages-agent.service
+  # A previous combined installation may still own the bus name.
+  for unit in phone-agent.service phone-voice.service; do
+    systemctl --user disable --now "$unit" >/dev/null 2>&1 || :
+  done
+fi
 systemctl --user daemon-reload
-systemctl --user enable --now phone-agent.service
+systemctl --user enable --now "$service"
 # After an update the replaced program would run until the next login. Leave it
 # alone during a call.
-agent=$(systemctl --user show -P MainPID phone-agent.service)
+agent=$(systemctl --user show -P MainPID "$service")
 if [[ $(readlink "/proc/$agent/exe") == *' (deleted)' ]]; then
   call=$(jq -r '.call // "idle"' /run/cellular/status.json 2>/dev/null) || call=idle
   if [[ $call == idle ]]; then
-    systemctl --user restart phone-agent.service
+    systemctl --user restart "$service"
   else
-    echo "The updated phone agent starts at your next login, or when you run setup again after the call."
+    echo "The updated background service starts at your next login, or when you run setup again after the call."
   fi
 fi
 # The optional legacy audio helper knows only the D211 PCM path. Other
 # providers own their audio even if the board exposes a baseband sound node.
-if [[ -d /proc/device-tree/sound/baseband ]] && grep -Fzxq 'apple,d211' /proc/device-tree/compatible; then
+if ! $tablet && [[ -d /proc/device-tree/sound/baseband ]] && grep -Fzxq 'apple,d211' /proc/device-tree/compatible; then
   systemctl --user enable --now phone-voice.service
   # One that still runs would play the sound of a call a second time.
   if [[ -e /usr/lib/cellular/out/voice/cellular-voice ]]; then
@@ -128,6 +138,7 @@ modem_available() {
 # An already running provider may have any unit name. Do not start a second
 # service or ask for Intel provisioning when the shared endpoint is present.
 if [[ ! -S /run/cellular/control.sock ]] && ! systemctl is-active --quiet cellular.service; then
+  if $tablet; then unavailable "Start a compatible data or SMS provider for this iPad."; fi
   # Only the packaged Intel service has this provisioning and start procedure.
   unit=/usr/lib/systemd/system/cellular.service
   [[ -x /usr/lib/cellular/cellulard && -f $unit ]] || unavailable "Start your cellular provider first."
@@ -166,7 +177,11 @@ fi
 
 # Use the same unprivileged client and advertised capabilities as the widget.
 # Never write settings files, submit SIM credentials or toggle an existing choice.
-echo "Enabling mobile data, VoLTE and Wi-Fi Calling where supported. Carrier charges may apply."
+if $tablet; then
+  echo "Enabling mobile data where supported. Carrier charges may apply."
+else
+  echo "Enabling mobile data, VoLTE and Wi-Fi Calling where supported. Carrier charges may apply."
+fi
 state=
 read_state() {
   state=$(timeout -k 2 4 cellular status 2>/dev/null | jq -ce '
@@ -224,6 +239,11 @@ if matches '.capabilities.data and .data_wanted == false'; then
   wait_for_modem 75
 fi
 matches '.modem and .sim_lock == "ready"' || unavailable "The modem is not ready."
+if $tablet; then
+  jq -r '"Mobile data: " + (if .capabilities.data != true then "unavailable" elif .data then "connected" elif .data_wanted then "enabled, waiting for network" else "off" end)' <<<"$state"
+  matches '.capabilities.data != true or .data_wanted == true' || fail "Mobile data was not enabled."
+  exit 0
+fi
 if matches '.ims_supported != false and .capabilities.volte and .ims_volte == false'; then
   enable ims volte
   wait_for_modem 15

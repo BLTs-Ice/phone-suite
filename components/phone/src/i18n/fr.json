@@ -14,6 +14,8 @@
   "This sound can't be played.": "Impossible de lire ce son.",
   "Not available during a call or while the modem is busy": "Indisponible pendant un appel ou quand le modem est occupé",
   "Not available with this SIM or modem": "Indisponible avec cette SIM ou ce modem",
+  "Enter the SIM PIN in Mobile Data": "Saisissez le code PIN de la SIM dans Données mobiles",
+  "Enter the PUK in Mobile Data": "Saisissez le code PUK dans Données mobiles",
   "Enter the SIM PIN in Phone settings": "Saisissez le PIN de la SIM dans les réglages de Téléphone",
   "Enter the PUK in Phone settings": "Saisissez le PUK dans les réglages de Téléphone",
   "SIM security": "Sécurité SIM",

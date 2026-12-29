@@ -11,6 +11,8 @@ if [[ ${0##*/} == check-upgrade ]]; then
   suite=$(cd "$(dirname "$0")/.." && pwd)
   root=$(realpath -e -- "$1") new=$(realpath -e -- "$2"); shift 2
   [[ ! -L "$root/usr" && ! "$root/usr" -ef /usr && ! "$root/etc" -ef /etc ]]
+  board=d211
+  if [[ ${new##*/} == phone-suite-tablet-* ]]; then board=j97; fi
   way=packages; if [[ ${1:-} == --local ]]; then way=local; shift; fi
   old=(); for file; do old+=(--ro-bind "$(realpath -e -- "$file")" "/probe/old/${file##*/}"); done
   exec timeout -k 3 55 bwrap --unshare-all --new-session --die-with-parent --clearenv \
@@ -20,6 +22,7 @@ if [[ ${0##*/} == check-upgrade ]]; then
     --tmpfs /usr/share/libalpm/hooks --setenv LANG C.UTF-8 --setenv PATH /usr/bin:/bin \
     --setenv HOME /home/tablet --setenv XDG_RUNTIME_DIR /tmp/rt --setenv QT_QPA_PLATFORM offscreen \
     --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/run/no-system-bus \
+    --file 7 /sys/firmware/devicetree/base/compatible \
     --dir /probe/old "${old[@]}" --ro-bind "$suite/install.sh" /probe/install.sh \
     --ro-bind "$new" /probe/package --ro-bind "$0" /probe/test \
     --ro-bind "$suite/components/phone/tools/demo-bus.conf" /probe/bus.conf \
@@ -28,7 +31,7 @@ if [[ ${0##*/} == check-upgrade ]]; then
     --ro-bind "$0" /usr/bin/runuser \
     --ro-bind "$0" /usr/share/omarchy/bin/omarchy-shell --chdir /home/tablet \
     /usr/bin/dbus-run-session --config-file=/probe/bus.conf -- \
-    /usr/bin/bash /probe/test "$way"
+    /usr/bin/bash /probe/test "$way" 7< <(printf 'apple,%s\0apple,soc\0' "$board")
 fi
 test -f /probe/package && test -f /probe/test && test ! -e /run/systemd
 as_root() { unshare --user --map-root-user "$@"; }
@@ -53,6 +56,9 @@ case "$0" in
 esac
 
 way=$1 data=$HOME/.local/share
+edition=$(bsdtar -xOf /probe/package .PKGINFO | sed -n 's/^pkgname = //p')
+apps=(messages contacts)
+if [[ $edition == phone-suite ]]; then apps+=(phone); fi
 trap 'echo "Failed at line $LINENO" >&2; tail -n 40 /tmp/log /tmp/start.log /tmp/agent.log >&2 2>/dev/null' ERR
 mkdir -p -m 700 /tmp/rt
 mkdir -p /var/lib/pacman/local /var/log /var/cache/pacman/pkg .config/phone
@@ -71,10 +77,12 @@ done | sort -u | grep -vxE 'phone|messages|contacts|mobile-data' | while read -r
 done
 
 agent() {
-  "$1" agent >>/tmp/agent.log 2>&1 &
+  local cmd=("$1" agent)
+  if [[ ${1##*/} == messages-agent ]]; then cmd=("$1"); fi
+  "${cmd[@]}" >>/tmp/agent.log 2>&1 &
   local pid=$! i
   for ((i = 0; i < 60; i++)); do
-    if calls=$(busctl --user --json=short call org.omarchy.Phone /org/omarchy/Phone org.omarchy.Phone Calls 2>/dev/null); then break; fi
+    if calls=$(busctl --user --json=short call org.omarchy.Phone /org/omarchy/Phone org.omarchy.Phone RadioState 2>/dev/null); then break; fi
     sleep 0.1
   done
   kill "$pid"; wait "$pid" 2>/dev/null || :
@@ -95,7 +103,7 @@ first_start() {
 }
 drawn() {
   local app icon
-  for app in phone messages contacts; do
+  for app in "${apps[@]}"; do
     icon=$(sed -n "s/^Icon=//p" "/usr/share/applications/$app.desktop").svg
     [[ $(readlink "$links/$icon") == "$HOME/$state/icons/$icon" ]] && grep -q "<svg" "$links/$icon" &&
       ! grep -qF "{{" "$links/$icon" || { echo "The icon of $app is not drawn" >&2; return 1; }
@@ -109,6 +117,7 @@ if compgen -G '/probe/old/*' >/dev/null; then
     mkdir -p /tmp/old .local/bin "$data/systemd/user"
     for file in /probe/old/*; do bsdtar -xf "$file" -C /tmp/old; done
     cp /tmp/old/usr/bin/{phone,messages,contacts,phone-voice} .local/bin/
+    if [[ -x /tmp/old/usr/bin/phone-recording ]]; then cp /tmp/old/usr/bin/phone-recording .local/bin/; fi
     cp -r /tmp/old/usr/share/{applications,dbus-1,icons} "$data/"
     cp /tmp/old/usr/lib/systemd/user/phone-*.service "$data/systemd/user/"
     programs=$HOME/.local/bin
@@ -146,8 +155,17 @@ answers() {
 answers | script -qec 'bash -s -- --apps-only </probe/install.sh' /dev/null >/tmp/log 2>&1
 sums | diff /tmp/before - || { echo 'The installer changed user data' >&2; exit 1; }
 version=$(sed -n 's/^version=//p' /probe/install.sh)
-[[ $(pacman -Q | grep -E '^(phone|messages|contacts|mobile-data|phone-suite) ') == "phone-suite $version-1" ]]
-pacman -Qkq phone-suite
+[[ $(pacman -Q | grep -E '^(phone|messages|contacts|mobile-data|phone-suite(-tablet)?) ') == "$edition $version-1" ]]
+pacman -Qkq "$edition"
+if [[ $edition == phone-suite-tablet ]]; then
+  test -x /usr/lib/phone-suite/messages-agent
+  grep -Fxq -- '--user enable --now messages-agent.service' /tmp/services
+  ! grep -Eq 'enable .*phone-(agent|voice)' /tmp/services || exit 1
+  for file in /usr/bin/{phone,phone-recording,phone-voice} /usr/share/applications/phone.desktop \
+              /usr/lib/systemd/user/phone-{voice,agent}.service /usr/share/dbus-1/services/org.omarchy.PhoneApp.service; do
+    test ! -e "$file"
+  done
+fi
 if ! compgen -G "/probe/old/*" >/dev/null; then
   # A desktop that has never started keeps that for its first start.
   test ! -e "$state/icons.revision"
@@ -155,12 +173,17 @@ if ! compgen -G "/probe/old/*" >/dev/null; then
 fi
 drawn
 test ! -e .local/bin/phone && test ! -e "$data/systemd/user/phone-agent.service"
+test ! -e .local/bin/phone-voice && test ! -e .local/bin/phone-recording
 if [[ $way == local ]]; then
   test -x .local/state/phone-suite/replaced-*/.local/bin/phone
   grep -Fxq -- '--user disable --now phone-agent.service' /tmp/services
 fi
 if [[ -n $before ]]; then
-  agent /usr/bin/phone
+  if [[ $edition == phone-suite-tablet ]]; then
+    agent /usr/lib/phone-suite/messages-agent
+  else
+    agent /usr/bin/phone
+  fi
   [[ $(rows) == "$before" ]] || { echo 'The new agent changed the history' >&2; exit 1; }
   # The new windows show the old data: they look different in an empty profile.
   for app in contacts messages; do
@@ -174,7 +197,7 @@ grep -E '^(Updating|Installing|Phone Suite .* replaces|Older)' /tmp/log | tr -d 
 echo "Kept $people contact files, $(grep -c '+1202555' <<<"$before" || :) calls and texts, and the settings."
 
 # The drawn icons leave with the package, and nothing else does.
-as_root pacman -R --noconfirm phone-suite >/tmp/log 2>&1
+as_root pacman -R --noconfirm "$edition" >/tmp/log 2>&1
 for name in org.omarchy.Phone phone messages contacts; do
   [[ ! -L $links/$name.svg && ! -e $links/$name.svg && ! -e $state/icons/$name.svg ]]
 done

@@ -4,16 +4,49 @@ set -euo pipefail
 export PATH=/usr/bin:/bin
 umask 077
 
-version=0.1.15
-sha256=f5036d17cc2b8dda679ec05a45d961b5214df5ff8f93eb8e116676bbe8e545ce
+version=0.2.0
 
 fail() {
   printf 'Phone Suite: %s\n' "$*" >&2
   exit 1
 }
 
+# Identify the board locally before contacting GitHub. Device tree properties
+# contain NUL-separated strings. Older boards often carry an "ap" suffix.
+device_package() {
+  local tree entry board phone=false
+  for tree in "$@"; do
+    for entry in "$tree/model" "$tree/compatible"; do
+      [[ -r $entry ]] || continue
+      while IFS= read -r -d '' board || [[ -n $board ]]; do
+        board=${board,,}
+        case $board in
+          *ipad*) echo phone-suite-tablet; return ;;
+          *iphone*) phone=true ;;
+          apple,*) board=${board#apple,} ;;
+          *) continue ;;
+        esac
+        case ${board%ap} in
+          j1|j120|j121|j127|j128|j171|j171a|j172|j172a|j181|\
+          j182|j2|j207|j208|j210|j211|j217|j218|j2a|j317|\
+          j317x|j318|j318x|j320|j320x|j321|j321x|j417|j418|j420|\
+          j421|j71|j71b|j71s|j71t|j72|j72b|j72s|j72t|j73|\
+          j81|j82|j85|j85m|j86|j86m|j87|j87m|j96|j97|\
+          j98a|j99a|k93|k93a|k94|k95|p101|p102|p103|p105|\
+          p106|p107) echo phone-suite-tablet; return ;;
+          d10|d101|d11|d111|d20|d201|d21|d211|d22|d221|\
+          d321|d331|d331p|d421|d431|d79|n104|n41|n42|n48|\
+          n49|n51|n53|n56|n61|n66|n66m|n69|n69u|n71|\
+          n71m|n841|n94) phone=true ;;
+        esac
+      done <"$entry"
+    done
+  done
+  if $phone; then echo phone-suite; else return 1; fi
+}
+
 install_package() {
-  local name="phone-suite-$version-1-aarch64.pkg.tar.zst"
+  local name="$package-$version-1-$arch.pkg.tar.zst"
   local url="https://github.com/BLTs-Ice/phone-suite/releases/download/v$version/$name"
   work=$(mktemp -d /tmp/phone-suite.XXXXXXXX)
   trap 'rm -f -- "$work/$archive"; rmdir -- "$work"' EXIT
@@ -25,12 +58,12 @@ install_package() {
   echo '[2/4] Checking package digest and version...'
   printf '%s  %s\n' "$sha256" "$work/$name" | sha256sum -c --quiet - ||
     fail "Package checksum mismatch."
-  [[ $(pacman -Qp "$work/$name") == "phone-suite $version-1" ]] ||
+  [[ $(pacman -Qp "$work/$name") == "$package $version-1" ]] ||
     fail "Unexpected package name or version."
-  echo '[3/4] Installing Contacts, Messages, Phone and Mobile Data together...'
+  echo '[3/4] Installing the suite for this device...'
   # Keep pacman prompts on the terminal even when the script arrives via stdin.
   sudo /usr/bin/pacman -U "$work/$name" </dev/tty
-  [[ $(pacman -Q phone-suite) == "phone-suite $version-1" ]] ||
+  [[ $(pacman -Q "$package") == "$package $version-1" ]] ||
     fail "Installation was cancelled or did not finish."
 }
 
@@ -38,7 +71,7 @@ install_package() {
 # settings are in the home directory, which no package touches.
 announce() {
   local name line singles=()
-  for name in phone messages contacts mobile-data; do
+  for name in phone-suite phone-suite-tablet phone messages contacts mobile-data; do
     line=$(pacman -Q "$name" 2>/dev/null || :)
     # pacman also answers with a package that provides the name.
     [[ ${line%% *} != "$name" ]] || singles+=("$line")
@@ -74,7 +107,7 @@ set_copies_aside() {
     systemctl --user disable --now "phone-$name.service" >/dev/null 2>&1 || :
     found+=("$data/systemd/user/phone-$name.service")
   done
-  if ((${#units[@]})); then found+=("$HOME/.local/bin/phone-voice"); fi
+  if ((${#units[@]})); then found+=("$HOME/.local/bin/phone-voice" "$HOME/.local/bin/phone-recording"); fi
   target=${XDG_STATE_HOME:-$HOME/.local/state}/phone-suite/replaced-$(date +%Y%m%d-%H%M%S)
   for file in "${found[@]}"; do
     [[ -e $file || -L $file ]] || continue
@@ -100,7 +133,8 @@ main() {
   case ${1:-} in
     -h|--help)
       echo 'Usage: bash install.sh [--apps-only]'
-      echo 'Installs or updates Phone Suite and enables mobile data, VoLTE and Wi-Fi Calling where supported.'
+      echo 'Detects your iPhone or iPad and installs or updates its edition of Phone Suite.'
+      echo 'Enables mobile data where supported. VoLTE and Wi-Fi Calling are for iPhones only.'
       echo 'Contacts, messages, call history and settings are kept.'
       echo 'Carrier charges may apply. Use --apps-only to leave the modem alone.'
       return ;;
@@ -109,21 +143,42 @@ main() {
   esac
   [[ $# -le 1 ]] || fail "Too many arguments."
   [[ $EUID != 0 ]] || fail "Run this from an Omarchy A terminal without sudo."
-  [[ $(uname -m) == aarch64 && -x /usr/bin/omarchy-shell &&
-     -f /usr/share/omarchy/shell/shell.qml ]] || fail "An ARM64 Omarchy A desktop is required."
-  for tool in curl sha256sum pacman sudo vercmp; do
+  [[ -x /usr/bin/omarchy-shell && -f /usr/share/omarchy/shell/shell.qml ]] ||
+    fail "An Omarchy A desktop is required."
+  for tool in curl sha256sum pacman pacman-conf sudo vercmp; do
     command -v "$tool" >/dev/null || fail "Missing $tool."
   done
+  # Match the userspace ABI, including 32-bit systems with a 64-bit kernel.
+  local arch sha256 package
+  package=$(device_package /sys/firmware/devicetree/base /proc/device-tree) ||
+    fail "Could not identify an iPhone or iPad in the device tree. No package downloaded."
+  arch=$(pacman-conf Architecture)
+  case $package:$arch in
+    phone-suite:aarch64) sha256=4ba4c4ab47ff2e337cdde776ca0c9e657ada9da0a6f2c2597c72caf8867e34e1 ;;
+    phone-suite:armv7h) sha256=ce12cf96d8fc69149e57baffe51f21845245f8201c35a33d2a0cd49afcadec14 ;;
+    phone-suite-tablet:aarch64) sha256=f5de457c791fdf8a855b41572bd9229f2a76bebc68fec7eb7e83aa9d5dc58027 ;;
+    phone-suite-tablet:armv7h) sha256=4287084cfc475aeb3966b72ae92c3a12ba8d3e16e862a0516c84c9b1ba688da2 ;;
+    *) fail "Phone Suite requires aarch64 or armv7h. Pacman reports $arch." ;;
+  esac
+  if [[ $package == phone-suite-tablet ]]; then
+    echo "Detected an iPad ($arch). Installing Messages, Contacts and Mobile Data."
+  else
+    echo "Detected an iPhone ($arch). Installing Phone, Messages, Contacts and Mobile Data."
+  fi
   export OMARCHY_PATH=/usr/share/omarchy
   timeout -k 2 6 omarchy-shell shell ping >/dev/null 2>&1 ||
     fail "Open a terminal in the running Omarchy A desktop and try again."
   if [[ ${1:-} != --apps-only ]]; then
-    echo 'Mobile data, VoLTE and Wi-Fi Calling will be enabled where supported.'
+    if [[ $package == phone-suite-tablet ]]; then
+      echo 'Mobile data will be enabled where supported.'
+    else
+      echo 'Mobile data, VoLTE and Wi-Fi Calling will be enabled where supported.'
+    fi
     echo 'Carrier charges may apply. Use --apps-only to leave the modem alone.'
   fi
   local installed
-  installed=$(pacman -Q phone-suite 2>/dev/null || :)
-  if [[ $installed == "phone-suite $version-1" ]] && pacman -Qkq phone-suite >/dev/null 2>&1; then
+  installed=$(pacman -Q "$package" 2>/dev/null || :)
+  if [[ $installed == "$package $version-1" ]] && pacman -Qkq "$package" >/dev/null 2>&1; then
     echo "Phone Suite $version is already installed. Checking setup..."
   else
     if [[ -n $installed && $(vercmp "${installed#* }" "$version-1") -gt 0 ]]; then

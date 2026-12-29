@@ -1,5 +1,7 @@
 {
   "name": "iPad Pro 4 (12.9-inch, Wi-Fi)",
-  "compatible": [],
+  "compatible": [
+    "apple,j420"
+  ],
   "provider": "external"
 }

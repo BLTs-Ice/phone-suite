@@ -66,6 +66,10 @@ def catalog():
         if set(board) - {"compatible", "name", "provider", "limits"} or set(board.get("limits", {})) - OPTIONS:
             raise ValueError(f"Unknown field in {path}")
         config = {**providers[board["provider"]], **board.get("limits", {})}
+        if board["name"].startswith("iPad "):
+            config["tablet"] = True
+            if "status" in config:
+                config["sim_socket"] = "/run/cellular/control.sock"
         check(config)
         for key in board["compatible"]:
             if key in result or not re.fullmatch(r"apple,[a-z0-9-]+", key):
@@ -76,16 +80,19 @@ def catalog():
     return result
 
 
-def generate(target):
+def generate(target, tablet=False):
     # The known boards carry overrides, not an allowlist. Keep the executable
     # and the status path in the package even on boards added after its release.
     external = json.loads((ROOT / "providers/external.json").read_text())
+    if tablet:
+        external.update(tablet=True, sim_socket="/run/cellular/control.sock")
     check(external)
     # A board without an internal modem can still have an external one.
     overrides = {board: spec for board, spec in catalog().items()
                  if "status" in spec and spec != external}
     table = json.dumps(overrides, sort_keys=True, indent=2)
     target.write_text(".pragma library\n\n// Generated from devices/ and providers/ by devices.py.\n"
+                      "var tabletPackage = " + json.dumps(tablet) + "\n\n"
                       "var boards = " + table + "\n\n"
                       "var external = " + json.dumps(external, sort_keys=True, indent=2) + "\n\n"
                       "function lookup(text) {\n"

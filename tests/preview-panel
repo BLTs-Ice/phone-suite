@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Capture the Mobile Data page with real Omarchy A controls and a simulated provider."""
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+
+base = Path(__file__).resolve().parents[1] / "components/mobile-data"
+sys.path.insert(0, str(base))
+fixture = runpy.run_path(str(base / "test-panel"))
+
+
+def render(work, theme, out, tablet):
+    fixture["prepare"](work, tablet)
+    palette = tomllib.loads((theme / "colors.toml").read_text())
+    # The panel harness supplies shell tokens in place of the running desktop.
+    colors = {"#a9b1d6": "foreground", "#7aa2f7": "accent", "#f7768e": "red",
+              "#1a1b26": "background", "#414868": "muted", "#515971": "muted",
+              "#252525": "lighter_background", "#363636": "selection",
+              "#334675": "selection", "#3e4866": "selection", "#424766": "selection",
+              "#384263": "selection", "return \"white\"": "accent"}
+    for file in (work / "qs").rglob("*.qml"):
+        if file.stem not in {"Panel", "Style", "Color", "Border"}:
+            continue
+        text = file.read_text()
+        for old, name in colors.items():
+            value = palette[name]
+            text = text.replace(old, 'return "' + value + '"' if old.startswith("return") else value)
+        file.write_text(text)
+    dest = out / ("mobile-tablet.png" if tablet else "mobile-phone.png")
+    state = {"hardware": True, "modem": True, "registered": True, "call": "idle",
+             "ims_supported": True, "ims": "volte", "ims_volte": True, "ims_wifi": False,
+             "bars": 3, "signal": 78, "rat": "4G", "data": True, "data_wanted": True,
+             "max": "4g", "reachable": True, "sim_lock": "ready",
+             "capabilities": {"volte": True, "wifi_calling": True, "data": True,
+                              "networks": ["2g", "3g", "4g"]}}
+    view = """import QtQuick
+import QtTest
+import Quickshell
+import "page" as Phone
+
+Rectangle {
+    id: frame
+    color: @bg@
+    width: 376
+    height: Math.ceil(page.item ? page.item.implicitHeight + 40 : 440)
+    Phone.Panel { id: panel }
+    Loader { id: page; anchors.fill: parent; anchors.margins: 20; sourceComponent: panel.pageContent }
+    TestCase {
+        name: "Preview"
+        when: windowShown && page.status === Loader.Ready
+        property bool saved: false
+        function test_page() {
+            Quickshell.board = @board@
+            Quickshell.state = @state@
+            wait(120)
+            verify(findChild(page.item, "mobileData").visible)
+            verify(findChild(page.item, "network4g").visible)
+            compare(findChild(page.item, "imsVolte").visible, @voice@)
+            compare(findChild(page.item, "imsWifi").visible, @voice@)
+            mouseMove(frame, 2, 2)
+            wait(80)
+            verify(frame.grabToImage(function(image) { saved = image.saveToFile(@dest@) }))
+            tryVerify(function() { return saved })
+            compare(Quickshell.sent.length, 0)
+        }
+    }
+}
+"""
+    for key, value in {"bg": palette["background"], "board": "apple,j97" if tablet else "apple,d211",
+                       "state": json.dumps(state), "voice": not tablet, "dest": str(dest)}.items():
+        view = view.replace("@" + key + "@", json.dumps(value))
+    (work / "tst_preview.qml").write_text(view)
+    subprocess.run([fixture["QT"] / "qmltestrunner", "-input", work, "-import", work], cwd=work,
+                   env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "software",
+                        "QML_DISABLE_DISK_CACHE": "1"}, check=True, timeout=15)
+
+
+if len(sys.argv) < 3:
+    sys.exit("Usage: tests/preview-panel OUTPUT THEME...")
+for name in sys.argv[2:]:
+    target = Path(sys.argv[1]).resolve() / name
+    target.mkdir(parents=True, exist_ok=True)
+    for variant in (False, True):
+        with tempfile.TemporaryDirectory(prefix="panel-") as tmp:
+            render(Path(tmp), Path("/usr/share/omarchy/themes") / name, target, variant)

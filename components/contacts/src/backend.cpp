@@ -42,10 +42,10 @@ QString sectionOf(const QString &name) {
 
 } // namespace
 
-Backend::Backend(ContactBook *book, Launcher *launcher, FilePicker *picker, QObject *parent, SimImport *sim)
+Backend::Backend(ContactBook *book, Launcher *launcher, FilePicker *picker, QObject *parent, SimImport *sim, bool calling)
     : QObject(parent), m_book(book), m_launcher(launcher), m_picker(picker),
       m_sim(sim ? sim : new SimImport(book, "/run/cellular", "/usr/bin/cellular", this)),
-      m_rows({"key", "name", "detail", "section", "photo"}, "key") {
+      m_calling(calling), m_rows({"key", "name", "detail", "section", "photo"}, "key") {
     ContactPhoto::registerType();
     connect(m_sim, &SimImport::imported, this, [this](int count, const QString &error) {
         if (!error.isEmpty())
@@ -59,7 +59,8 @@ Backend::Backend(ContactBook *book, Launcher *launcher, FilePicker *picker, QObj
         connect(m_picker, &FilePicker::failed, this, &Backend::fail);
         connect(m_picker, &FilePicker::unavailable, this, &Backend::filesRequested);
     }
-    QDBusConnection::sessionBus().connect("org.omarchy.Phone", "/org/omarchy/Phone", "org.omarchy.Phone",
+    if (m_calling)
+        QDBusConnection::sessionBus().connect("org.omarchy.Phone", "/org/omarchy/Phone", "org.omarchy.Phone",
                                           "RecordingsChanged", this, SLOT(recount()));
     reload();
 }
@@ -192,6 +193,8 @@ bool Backend::remove(const QString &key) {
 }
 
 void Backend::countRecordings(const QVariantList &phones) {
+    if (!m_calling)
+        return;
     QStringList numbers;
     for (const QVariant &phone : phones)
         numbers << phone.toMap().value("value").toString();
@@ -220,6 +223,8 @@ void Backend::recount() {
 }
 
 bool Backend::showRecordings() {
+    if (!m_calling)
+        return false;
     if (!m_launcher || !m_launcher->showRecordings(m_numbers)) {
         fail(tr("Can't reach the phone app"));
         return false;
@@ -228,6 +233,8 @@ bool Backend::showRecordings() {
 }
 
 bool Backend::call(const QString &number) {
+    if (!m_calling)
+        return false;
     if (!m_launcher || !m_launcher->call(number)) {
         fail(tr("Can't reach the phone app"));
         return false;

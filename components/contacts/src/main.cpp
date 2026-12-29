@@ -2,6 +2,7 @@
 // read by the phone and messages apps for names.
 
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QTextStream>
 #include <QIcon>
@@ -73,7 +74,8 @@ int main(int argc, char *argv[]) {
     ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
     DBusLauncher launcher;
     PortalFilePicker picker;
-    Backend backend(&book, &launcher, &picker);
+    const bool calling = !QFileInfo::exists(QCoreApplication::applicationDirPath() + "/../lib/phone-suite/messages-agent");
+    Backend backend(&book, &launcher, &picker, nullptr, nullptr, calling);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

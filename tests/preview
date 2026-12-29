@@ -1,0 +1,88 @@
+#!/bin/bash
+# Render the real Qt windows with fictitious contacts on an isolated session bus.
+set -euo pipefail
+if [[ $0 != /suite/tests/preview ]]; then
+  [[ $# -ge 5 ]] || { echo "Usage: tests/preview OMARCHY_A OUTPUT THEME phone|tablet VIEW-SIZE..." >&2; exit 2; }
+  repo=$(cd "$(dirname "$0")/.." && pwd)
+  shell=$(realpath -e -- "$1/desktop/shell")
+  [[ $3 =~ ^[a-z0-9-]+$ && -f /usr/share/omarchy/themes/$3/colors.toml ]]
+  [[ $4 == phone || $4 == tablet ]]
+  mkdir -p -- "$2/$3"
+  dest=$(realpath -e -- "$2/$3")
+  bindings=()
+  if [[ $4 == tablet ]]; then
+    bindings=(--ro-bind "$repo/out/phone/messages-agent" /preview/lib/phone-suite/messages-agent)
+  fi
+  exec timeout -k 5 240 bwrap --unshare-all --die-with-parent --new-session --clearenv \
+    --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib \
+    --file 8 /etc/passwd --file 9 /etc/group --ro-bind /etc/fonts /etc/fonts --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run \
+    --ro-bind "$repo/out/contacts/contacts" /preview/bin/contacts \
+    --ro-bind "$repo/out/messages/messages" /preview/bin/messages \
+    --ro-bind "$repo/out/phone/phone" /preview/bin/phone \
+    --ro-bind "$repo" /suite --ro-bind "$shell" /shell --bind "$dest" /previews "${bindings[@]}" \
+    --dir /home/demo --setenv HOME /home/demo --setenv XDG_RUNTIME_DIR /tmp/rt \
+    --setenv LANG en_US.UTF-8 --setenv TZ UTC --setenv PATH /shell/bin:/usr/bin:/bin \
+    --setenv OMARCHY_PATH /shell --setenv QT_QPA_PLATFORM offscreen --setenv QT_QUICK_BACKEND software \
+    --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/run/no-system-bus --chdir /suite \
+    dbus-run-session --config-file=/suite/components/phone/tools/demo-bus.conf -- \
+    /bin/bash /suite/tests/preview "${@:3}" \
+    8< <(printf 'demo:x:%s:%s::/home/demo:/bin/bash\n' "$EUID" "$(id -g)") \
+    9< <(printf 'demo:x:%s:\n' "$(id -g)")
+fi
+
+theme=/usr/share/omarchy/themes/$1
+edition=$2
+shift 2
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+mkdir -p "$HOME/.local/state/omarchy/current" /tmp/icons
+ln -s "$theme" "$HOME/.local/state/omarchy/current/theme"
+export CONTACTS_DIR=/tmp/contacts MESSAGES_STORE=/tmp/messages.sqlite PHONE_STORE=/tmp/phone.sqlite
+export OMARCHY_LOOK_DELAY_MS=400
+/preview/bin/contacts import components/contacts/tools/demo.vcf
+python3 components/messages/tools/demo-store "$MESSAGES_STORE"
+python3 components/phone/tools/demo-store "$PHONE_STORE"
+for name in contacts messages phone; do
+  cp "components/$name/share/$name.svg.tpl" "/tmp/icons/icon-$name.svg.tpl"
+done
+omarchy-theme-set-templates --icons "$theme" /previews /tmp/icons
+for name in contacts messages phone; do
+  test -s "/previews/icon-$name.svg"
+  ! grep -Fq '{{' "/previews/icon-$name.svg" || exit 1
+done
+
+state=
+agent=
+trap 'if [[ -n $agent ]]; then kill "$agent" 2>/dev/null || :; fi' EXIT
+for view; do
+  [[ $view =~ ^([a-z]+)-([0-9]+x[0-9]+)$ ]] || exit 2
+  name=${BASH_REMATCH[1]} size=${BASH_REMATCH[2]}
+  keys= next=none
+  args=()
+  case $name in
+    phone) app=phone; args=(tel:+12025550101) ;;
+    contacts) app=contacts; keys='Down Return' ;;
+    messages) app=messages; args=(sms:+12025550101) ;;
+    recent) app=phone; keys='Tab Tab' ;;
+    incoming|active) app=phone; next=$name ;;
+    tones) app=phone; next=active; keys='5' ;;
+    *) exit 2 ;;
+  esac
+  [[ $edition == phone || $app != phone ]] || exit 2
+  if [[ $state != "$next" ]]; then
+    if [[ -n $agent ]]; then kill "$agent"; wait "$agent" || :; fi
+    python3 components/phone/tools/demo-agent "$next" &
+    agent=$!
+    state=$next
+    timeout 6 gdbus wait --session org.omarchy.Phone
+  fi
+  echo "Rendering $view"
+  export OMARCHY_LOOK_SCREENSHOT="/previews/$view.png" OMARCHY_LOOK_SIZE="$size" OMARCHY_LOOK_KEYS="$keys"
+  timeout -k 2 12 "/preview/bin/$app" "${args[@]}"
+  python3 - "$OMARCHY_LOOK_SCREENSHOT" "$size" <<'PY'
+import struct, sys
+with open(sys.argv[1], "rb") as image:
+    header = image.read(24)
+assert header.startswith(b"\x89PNG\r\n\x1a\n")
+assert "%dx%d" % struct.unpack(">II", header[16:]) == sys.argv[2]
+PY
+done

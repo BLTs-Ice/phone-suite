@@ -22,8 +22,10 @@
 
 namespace {
 
+#ifndef SMS_AGENT_ONLY
 QString callKey(int id) { return QStringLiteral("call-%1").arg(id); }
 
+#endif
 QString shortened(const QString &text, int length = 160) {
     return text.size() <= length ? text : text.left(length - 1) + QChar(0x2026);
 }
@@ -40,8 +42,10 @@ QString Agent::nameOf(const QString &number) const {
     return name.isEmpty() ? number : name;
 }
 
-Agent::Agent(Store *store, Modem *link, Notifier *notifier, Ringer *ringer, const QString &spool, QObject *parent)
-    : QObject(parent), m_store(store), m_link(link), m_notifier(notifier), m_ringer(ringer), m_spool(spool) {
+Agent::Agent(Store *store, Modem *link, Notifier *notifier, Ringer *ringer, const QString &spool, QObject *parent, bool allowCalls)
+    : QObject(parent), m_store(store), m_link(link), m_notifier(notifier), m_ringer(ringer), m_spool(spool),
+      m_allowCalls(allowCalls), m_callsSupported(allowCalls) {
+#ifndef SMS_AGENT_ONLY
     m_openWindow = [this](std::function<void(bool)> done) {
         // The bus starts the window when none is open, so the reply can take
         // as long as the window takes to start.
@@ -56,6 +60,7 @@ Agent::Agent(Store *store, Modem *link, Notifier *notifier, Ringer *ringer, cons
         });
     };
     connect(m_link, &Modem::callEvent, this, &Agent::callEvent);
+#endif
     connect(m_link, &Modem::simEvent, this, &Agent::simEvent);
     // The provider publishes a state event only on a change. A fast swap
     // between two ready cards can generate edges without that last event.
@@ -115,9 +120,11 @@ void Agent::connectedChanged(bool connected) {
 // What was not reported again is over.
 void Agent::settle() {
     m_gone.stop();
+#ifndef SMS_AGENT_ONLY
     const auto held = m_held;
     for (int id : held)
         finishCall(id);
+#endif
 }
 
 bool Agent::registerOnBus() {
@@ -174,8 +181,7 @@ void Agent::setSim(const QString &state, bool baseline) {
         m_presence = Present;
     if (previous != Unset && previous != m_presence) {
         const bool inserted = m_presence == Present;
-        const auto body = state == "pin" ? tr("Enter the SIM PIN in Phone settings")
-                        : state == "puk" ? tr("Enter the PUK in Phone settings") : QString();
+        const auto body = RadioStatus::simPrompt(state, !m_allowCalls);
         m_notifier->show("sim-tray", Notifier::Sim, inserted ? tr("SIM card inserted") : tr("SIM card removed"), body);
     }
     if (m_sim == state)
@@ -246,7 +252,7 @@ void Agent::setModem(const QString &state) {
 void Agent::applyCapabilities(const QJsonObject &caps) {
     // Services predating these flags support both operations. Only a
     // boolean true enables a feature when a provider declares it.
-    const bool calls = !caps.contains("calls") || caps["calls"].toBool();
+    const bool calls = m_allowCalls && (!caps.contains("calls") || caps["calls"].toBool());
     const bool sms = !caps.contains("sms") || caps["sms"].toBool();
     if (m_callsSupported == calls && m_smsSupported == sms)
         return;
@@ -449,7 +455,7 @@ void Agent::sendNext() {
             const bool unknown = reply.code == ModemReply::noAnswer();
             m_notifier->show(QStringLiteral("unsent-%1").arg(message.id), Notifier::Message,
                              unknown ? tr("Message may not have been sent") : tr("Message not sent"),
-                             explain(reply, request) + '\n' + shortened(message.text));
+                             explain(reply, request, !m_allowCalls) + '\n' + shortened(message.text));
         }
         emit MessagesChanged(message.id);
         m_sending = false;
@@ -459,7 +465,10 @@ void Agent::sendNext() {
 
 // ------------------------------------------------------------------ calls
 
+#ifndef SMS_AGENT_ONLY
 void Agent::callEvent(const QJsonObject &event) {
+    if (!m_allowCalls)
+        return;
     const int id = event.value("id").toInt();
     const QString state = event.value("state").toString();
     const QString direction = event.value("direction").toString();
@@ -559,9 +568,11 @@ void Agent::endCall(int id, Call &call) {
     call.state = QStringLiteral("ended");
 }
 
+#endif
+
 // Why a request failed, in the user's language. A reason nobody has translated
 // yet appears in the provider's words.
-QString Agent::explain(const ModemReply &reply, const ModemRequest &request) {
+QString Agent::explain(const ModemReply &reply, const ModemRequest &request, bool tablet) {
     const QString &code = reply.code;
     if (code == ModemReply::notSent()) return RadioStatus::modemText("offline");
     if (code == ModemReply::noAnswer()) return tr("The cellular service did not confirm this. Check before trying again.");
@@ -571,8 +582,8 @@ QString Agent::explain(const ModemReply &reply, const ModemRequest &request) {
     if (code == "modem_not_ready") return RadioStatus::modemText("starting");
     if (code == "no_modem") return RadioStatus::modemText("off");
     if (code == "sim_not_ready" || code == "sim_network") return tr("SIM is not ready");
-    if (code == "sim_pin_required") return tr("Enter the SIM PIN in Phone settings");
-    if (code == "sim_puk_required") return tr("Enter the PUK in Phone settings");
+    if (code == "sim_pin_required") return RadioStatus::simPrompt("pin", tablet);
+    if (code == "sim_puk_required") return RadioStatus::simPrompt("puk", tablet);
     if (code == "sim_blocked") return tr("SIM blocked. Contact your carrier.");
     if (code == "emergency_unsupported") return tr("Emergency calls are unavailable. Use another phone.");
     if (code == "bad_number") return tr("Not a phone number");
@@ -589,7 +600,13 @@ QString Agent::explain(const ModemReply &reply, const ModemRequest &request) {
     return reply.text;
 }
 
+#ifndef SMS_AGENT_ONLY
 QString Agent::forward(const ModemRequest &operation) {
+    if (!m_allowCalls) {
+        if (calledFromDBus())
+            sendErrorReply(QDBusError::NotSupported, RadioStatus::unsupported(RadioStatus::Calls));
+        return {};
+    }
     const bool dial = operation.operation == ModemRequest::Dial;
     if (dial)
         m_dialGuard = QDeadlineTimer(30000);
@@ -720,3 +737,4 @@ void Agent::recordingInterrupted(int id, bool kept, const QString &reason) {
                                   : tr("The recording is saved up to here."))
                           : full ? tr("Storage is almost full.") : tr("The sound of the call could not be recorded."));
 }
+#endif

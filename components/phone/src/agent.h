@@ -30,7 +30,7 @@ class Agent : public QObject, protected QDBusContext {
 
 public:
     Agent(Store *store, Modem *link, Notifier *notifier, Ringer *ringer, const QString &spool,
-          QObject *parent = nullptr);
+          QObject *parent = nullptr, bool allowCalls = true);
 
     // Registers org.omarchy.Phone; false when another agent has it.
     bool registerOnBus();
@@ -66,6 +66,8 @@ public slots:
     Q_SCRIPTABLE bool RetrySms(qlonglong id);
     // Marks a conversation read once the user has seen it.
     Q_SCRIPTABLE void MarkRead(const QString &peer);
+    Q_SCRIPTABLE QString RadioState() const;
+#ifndef SMS_AGENT_ONLY
     Q_SCRIPTABLE QString Dial(const QString &number);
     Q_SCRIPTABLE QString Answer();
     // Without an ID, the most urgent call.
@@ -74,7 +76,6 @@ public slots:
     Q_SCRIPTABLE QString SendDtmf(const QString &digits);
     // The calls in progress, as JSON: [{id, direction, state, number}].
     Q_SCRIPTABLE QString Calls() const;
-    Q_SCRIPTABLE QString RadioState() const;
     // Records this call from now on, or from the moment it is answered.
     Q_SCRIPTABLE void SetRecording(int id, bool on);
     // As JSON: {available, calls: [{id, state, seconds}]}, where the state is
@@ -84,15 +85,18 @@ public slots:
     // How many recordings there are of calls with these numbers.
     Q_SCRIPTABLE int RecordingCount(const QStringList &numbers) const;
 
+#endif
     void scanSpool();
 
 signals:
     Q_SCRIPTABLE void MessagesChanged(qlonglong id);
     Q_SCRIPTABLE void RadioChanged(const QString &state);
+#ifndef SMS_AGENT_ONLY
     Q_SCRIPTABLE void CallStateChanged(int id, const QString &direction, const QString &state, const QString &number);
     Q_SCRIPTABLE void RecordingChanged(const QString &state);
     // One was added or deleted.
     Q_SCRIPTABLE void RecordingsChanged();
+#endif
 
 private:
     struct Call {
@@ -129,7 +133,7 @@ private:
     void sendNext();
     void readNext();
     bool store(const QString &name, const QJsonObject &record);
-    static QString explain(const ModemReply &reply, const ModemRequest &request);
+    static QString explain(const ModemReply &reply, const ModemRequest &request, bool tablet = false);
     // Runs a service command for a D-Bus caller and answers it when done.
     QString forward(const ModemRequest &operation);
 
@@ -146,7 +150,9 @@ private:
     RecordRule m_recordRule;
     QString m_spool;
     QString m_statusPath, m_sim, m_modem, m_bearer;
-    bool m_callsSupported = true, m_smsSupported = true;
+    // A tablet can use the same SMS service without exposing phone calls.
+    const bool m_allowCalls;
+    bool m_callsSupported, m_smsSupported = true;
     int m_bearerId = -1;
     enum Presence { Unset, Empty, Present };
     Presence m_presence = Unset;
