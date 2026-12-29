@@ -257,6 +257,7 @@ Rectangle {
             Keypad {
                 id: tones
                 objectName: "callKeypad"
+                compact: screen.sidePad
                 parent: screen.sidePad ? screen : padSlot
                 anchors.centerIn: parent
                 anchors.horizontalCenterOffset: screen.sidePad ? screen.controlsWidth / 2 : 0

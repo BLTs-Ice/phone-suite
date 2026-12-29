@@ -5,7 +5,8 @@ Release dates use UTC. See the [device support table](README.md#device-support) 
 ## [0.2.1](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.1) — 2026-12-29
 
 - Messages and Contacts now use a continuous two-pixel divider in wide windows. It stays visible beside the message composer on iPads and landscape iPhones in light and dark themes.
-- Updated the [gallery](docs/gallery/) and the [visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.1/Phone-Suite-0.2.1.pdf). The sensor cutouts on all seven notched iPhone models now follow the inside edge of the glass.
+- Phone uses smaller circles in landscape for the dialer and in-call keypad. The full touch areas remain available. The tab bar no longer freezes when the phone rotates back to a 414-pixel portrait view.
+- The [gallery](docs/gallery/) and [visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.1/Phone-Suite-0.2.1.pdf) now show the Omarchy A top bar with signal strength and a 3G or 4G label. The sensor cutouts on all seven notched iPhone models now follow the inside edge of the glass.
 - Tests check the divider after rotation, including its contrast at the bottom of a conversation. The upgrade test can now start from a previous tablet package.
 
 ## [0.2.0](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.0) — 2026-12-29

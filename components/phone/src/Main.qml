@@ -256,7 +256,9 @@ ApplicationWindow {
                     objectName: "keypadPage"
                     readonly property bool split: width >= 420 && width > height
                     readonly property real infoWidth: split ? Math.round(width * 0.48) : width
-                    readonly property real buttonSize: Math.min(78 * win.u, Math.max(52, height * (split ? 0.29 : 0.135)))
+                    readonly property real buttonSize: split
+                        ? Math.min(64 * win.u, Math.max(52, height * 0.22))
+                        : Math.min(78 * win.u, Math.max(52, height * 0.135))
                     readonly property real gap: Math.max(5, Math.min(22 * win.u, height * 0.026))
                     readonly property real keySpace: height - (split ? 2 * gap : number.height + buttonSize + 4 * gap)
 
@@ -295,6 +297,7 @@ ApplicationWindow {
                     Keypad {
                         id: keys
                         objectName: "dialPad"
+                        compact: dialer.split
                         unit: Math.max(0.32, Math.min(win.u, dialer.keySpace / 362,
                               ((dialer.split ? dialer.width - dialer.infoWidth : dialer.width) - 16) / 296))
                         x: (dialer.width + (dialer.split ? dialer.infoWidth : 0) - width) / 2
@@ -378,13 +381,17 @@ ApplicationWindow {
                 Layout.preferredHeight: 1
                 color: Qt.alpha(theme.foreground, 0.12)
             }
-            RowLayout {
+            Item {
+                id: tabStrip
                 Layout.fillWidth: true
-                Layout.fillHeight: false
-                Layout.preferredHeight: (win.shortWindow ? 54 : 68) * win.u
-                uniformCellSizes: true
-                spacing: 0
+                Layout.preferredHeight: Math.round((win.shortWindow ? 54 : 68) * win.u)
+
+                // Give each tab its share before fitting the label. A RowLayout
+                // can otherwise keep measuring its own labels at 414 px.
+                function edge(index) { return Math.round(width * index / tabs.model.length) }
+
                 Repeater {
+                    id: tabs
                     model: [
                         { glyph: "\u{F02DA}", label: qsTr("Recents"), name: "recentsTab" }, // md-history
                         { glyph: "\u{F06CB}", label: qsTr("Contacts"), name: "contactsTab" }, // md-contacts
@@ -399,8 +406,9 @@ ApplicationWindow {
                         Accessible.name: modelData.label
                         Accessible.role: Accessible.PageTab
                         Accessible.selected: win.tab === index
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
+                        x: tabStrip.edge(index)
+                        width: tabStrip.edge(index + 1) - x
+                        height: tabStrip.height
                         focusPolicy: Qt.NoFocus
                         onClicked: {
                             if (index === win.contactsTab && book.selected)

@@ -4,6 +4,16 @@
 
 These captures show the English Qt windows and the Mobile Data panel in Omarchy A. The contacts and conversations are fictitious. The network, signal, calls and SIM state come from a simulated service. Phone Suite follows the system palette and uses the selected Omarchy icon set.
 
+## Top bar
+
+The Phone Suite widget shows signal strength and network type beside Wi-Fi. These 320-pixel examples use Omarchy A’s Quickshell controls with simulated readings. The clock moves to the centre on wider screens.
+
+| 3G · Tokyo Night | 4G · Catppuccin Latte |
+| :---: | :---: |
+| <img src="tokyo-night/top-bar-3g.png" width="420" alt="Omarchy A top bar with three signal bars and a 3G label"> | <img src="catppuccin-latte/top-bar-4g.png" width="420" alt="Omarchy A top bar with three signal bars and a 4G label"> |
+
+The images below show the app windows on their own. The [visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.1/Phone-Suite-0.2.1.pdf) shows the full display with the bar and the app at the remaining height. See page 7 for both landscape keypads and page 27 for the compact bar around a camera cutout.
+
 ## iPhone Plus in landscape
 
 Rotate a Plus model to keep the contact list or inbox on the left. The right pane shows the selected card or conversation. Turning back keeps your selection and the draft you were typing. The divider extends to the bottom of the message composer. These examples show Tokyo Night at 768 × 432 and Catppuccin Latte at 736 × 414.
@@ -72,7 +82,7 @@ The tablet package includes an SMS service. It omits Phone, the call buttons and
 
 ## Small phones
 
-The 320 × 480 layout uses one pane. The keypad and in-call tones also fit short landscape windows.
+The 320 × 480 layout uses one pane. In short landscape windows, the dialer and in-call keypad use smaller circles without reducing the touch area for each digit.
 
 | Phone | Messages | Contacts |
 | :---: | :---: | :---: |

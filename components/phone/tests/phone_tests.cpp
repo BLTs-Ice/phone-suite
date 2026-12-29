@@ -1191,6 +1191,9 @@ private slots:
         QTest::newRow("large") << QSize(1080,1920) << QString("en");
         QTest::newRow("small-portrait") << QSize(320,440) << QString("en");
         QTest::newRow("landscape-short") << QSize(480,280) << QString("de");
+        QTest::newRow("landscape-4s-bar") << QSize(480,294) << QString("en");
+        QTest::newRow("landscape-5-bar") << QSize(568,294) << QString("tr");
+        QTest::newRow("landscape-Plus-bar") << QSize(768,406) << QString("en");
         QTest::newRow("landscape-4s") << QSize(480,320) << QString("tr");
         QTest::newRow("landscape-5") << QSize(568,320) << QString("fr");
         QTest::newRow("landscape-8") << QSize(667,375) << QString("en");
@@ -1301,6 +1304,12 @@ private slots:
         if (split) {
             QTRY_VERIFY(bounds(keys).left() > bounds(record).right());
             QTRY_VERIFY(bounds(keys).left() > bounds(hang).right());
+            auto *five = item(keys, "key5");
+            auto *face = item(keys, "keyFace5");
+            QVERIFY(five && face);
+            QTRY_VERIFY(face->width() < five->width());
+            QCOMPARE(face->width(), face->height());
+            QVERIFY(five->width() >= 44);
         } else {
             QTRY_VERIFY(bounds(keys).bottom() < bounds(mute).top());
             QTRY_VERIFY(qAbs(bounds(item(keys, "key5")).center().x() - size.width()/2) < 2);
@@ -2237,7 +2246,9 @@ private slots:
         // Resize the same window in both directions. Keep the current selection and actions.
         for (const auto &panel : {QSize(320, 440), QSize(320, 480), QSize(320, 568), QSize(375, 667),
                                   QSize(414, 736), QSize(432, 768), QSize(375, 812), QSize(414, 896)}) {
-            for (const auto &size : {panel, panel.transposed()}) {
+            const auto landscape = panel.transposed();
+            // The top bar takes 26 logical pixels on a standard display.
+            for (const auto &size : {panel, landscape, landscape - QSize(0, 26), panel - QSize(0, 26)}) {
                 window->resize(size);
                 QTRY_COMPARE(window->size(), size);
                 QTest::qWait(35);
@@ -2255,7 +2266,30 @@ private slots:
                 QVERIFY(!call.intersects(keys) && !call.intersects(back) && !back.intersects(keys));
                 QVERIFY(!bounds("entry").intersects(keys));
                 QVERIFY(bounds("key5").width() >= 42 && call.width() >= 44);
+                for (const auto digit : QStringLiteral("123456789*0#")) {
+                    const auto hit = bounds("key" + QString(digit));
+                    const auto face = bounds("keyFace" + QString(digit));
+                    const auto geometry = QDebug::toString(QVariantList{size, digit, hit, face});
+                    QVERIFY2(!face.isEmpty() && hit.contains(face), qPrintable(geometry));
+                    QCOMPARE(face.width(), face.height());
+                    if (size.width() > size.height()) {
+                        QVERIFY(hit.width() >= 44 && hit.height() >= 44);
+                        QVERIFY(face.width() >= 40 && face.width() < hit.width());
+                        QVERIFY(call.width() <= 64);
+                    } else {
+                        QVERIFY(qAbs(hit.width() - face.width()) <= 1);
+                    }
+                }
                 QVERIFY(bounds("keypadTab").top() >= std::max(keys.bottom(), call.bottom()));
+                qreal edge = 0;
+                for (const auto *id : {"recentsTab", "contactsTab", "keypadTab", "settingsTab"}) {
+                    const auto tab = bounds(id);
+                    QVERIFY(view.contains(tab));
+                    QCOMPARE(tab.left(), edge);
+                    QVERIFY(qAbs(tab.width() - size.width() / 4.0) < 1);
+                    edge = tab.right();
+                }
+                QCOMPARE(edge, qreal(size.width()));
                 QCOMPARE(backend.entry(), QString("05555550102"));
             }
         }

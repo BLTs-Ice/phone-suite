@@ -9,6 +9,7 @@ GridLayout {
 
     required property real unit
     property bool plus: true
+    property bool compact: false
 
     signal key(string key)
 
@@ -37,9 +38,18 @@ GridLayout {
             onClicked: keypad.key(modelData.key)
             onPressAndHold: if (modelData.key === "0" && keypad.plus) keypad.key("+")
 
-            background: Rectangle {
-                radius: width / 2
-                color: button.down ? Qt.alpha(theme.foreground, 0.22) : Qt.alpha(theme.foreground, 0.08)
+            // Leave the touch target intact when the visible circles shrink.
+            background: Item {
+                Rectangle {
+                    objectName: "keyFace" + button.modelData.key
+                    x: (parent.width - width) / 2
+                    y: (parent.height - height) / 2
+                    readonly property real diameter: Math.min(parent.width, parent.height)
+                    width: keypad.compact ? Math.min(diameter, Math.max(40, Math.round(0.85 * diameter))) : diameter
+                    height: width
+                    radius: width / 2
+                    color: button.down ? Qt.alpha(theme.foreground, 0.22) : Qt.alpha(theme.foreground, 0.08)
+                }
             }
             // A digit sits over its letters, at the same height in every key,
             // "1" with no letters too. "*" and "#" have none: they are drawn as
@@ -63,7 +73,7 @@ GridLayout {
                         id: letters
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: button.modelData.key === "0" && !keypad.plus ? "" : button.modelData.letters
-                        font.pixelSize: Math.round(11 * keypad.unit)
+                        font.pixelSize: Math.max(keypad.compact ? 8 : 0, Math.round(11 * keypad.unit))
                         font.letterSpacing: 1.5 * keypad.unit
                         color: Qt.alpha(theme.foreground, 0.65)
                     }

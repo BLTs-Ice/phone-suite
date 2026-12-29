@@ -16,7 +16,7 @@
     "phone": {
       "repository": "https://github.com/BLTs-Ice/phone",
       "commit": "a2f4a514217df424788f51a63741a40a974609ee",
-      "sha256": "8fbb74d4c8005436163a8ac53338d8ae35489fd169a5a7be0f548f9f238933c0",
+      "sha256": "33d605cc283bb0d9126c6b4b7ad2bcc9799e41bb610d14963d7d8100c48c14da",
       "upstream_sha256": "ef940abafdbaa487c4750e36daa5b914692d235f16a5ad7203dab970d7339eba"
     },
     "mobile-data": {
