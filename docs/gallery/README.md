@@ -1,16 +1,17 @@
 # Phone Suite gallery
 
-[Install Phone Suite](../../README.md#install) · [Device list](../devices.md) · [Download the 54-page visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.0/Phone-Suite-0.2.0.pdf)
+[Install Phone Suite](../../README.md#install) · [Device list](../devices.md) · [Download the 54-page visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.1/Phone-Suite-0.2.1.pdf)
 
 These captures show the English Qt windows and the Mobile Data panel in Omarchy A. The contacts and conversations are fictitious. The network, signal, calls and SIM state come from a simulated service. Phone Suite follows the system palette and uses the selected Omarchy icon set.
 
 ## iPhone Plus in landscape
 
-Rotate a Plus model to keep the contact list or inbox on the left. The right pane shows the selected card or conversation. Turning back keeps your selection and the draft you were typing. These two windows measure 768 × 432 each. The layout also works at 736 × 414.
+Rotate a Plus model to keep the contact list or inbox on the left. The right pane shows the selected card or conversation. Turning back keeps your selection and the draft you were typing. The divider extends to the bottom of the message composer. These examples show Tokyo Night at 768 × 432 and Catppuccin Latte at 736 × 414.
 
 | Contacts | Messages |
 | :---: | :---: |
 | <img src="tokyo-night/contacts-768x432.png" width="420" alt="Contacts list and selected card in landscape"> | <img src="tokyo-night/messages-768x432.png" width="420" alt="Inbox and open conversation in landscape"> |
+| <img src="catppuccin-latte/contacts-736x414.png" width="420" alt="Contacts in landscape with a light theme"> | <img src="catppuccin-latte/messages-736x414.png" width="420" alt="Light inbox and conversation with a divider beside the message field"> |
 
 ## App icons
 
@@ -97,7 +98,7 @@ Build the [device packages](../../README.md#build-from-source) first. On a Linux
 for theme in tokyo-night gruvbox catppuccin-latte; do
   tests/preview ../omarchy-a out/gallery "$theme" phone \
     phone-432x768 messages-432x768 contacts-432x768 \
-    contacts-768x432 messages-768x432 phone-568x320 \
+    contacts-768x432 messages-768x432 contacts-736x414 messages-736x414 phone-568x320 \
     phone-320x480 messages-320x480 contacts-320x480 \
     incoming-432x768 active-432x768 tones-480x320
   tests/preview ../omarchy-a out/gallery "$theme" tablet \

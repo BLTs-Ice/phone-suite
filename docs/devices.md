@@ -1,8 +1,8 @@
 # iPhone and cellular iPad coverage
 
-[Installer](../README.md#install) · [Hardware tests](../README.md#tested-on-hardware) · [Screenshots](gallery/) · [Visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.0/Phone-Suite-0.2.0.pdf)
+[Installer](../README.md#install) · [Hardware tests](../README.md#tested-on-hardware) · [Screenshots](gallery/) · [Visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.1/Phone-Suite-0.2.1.pdf)
 
-Phone Suite 0.2.0 targets all 21 iPhone models and 21 cellular iPad models marked `supported` in this [Orchard catalogue](https://github.com/OrchardLinux/orchard/blob/79eb948a211f4feb2e408afb9e58b85033396edb/docs/compatibility.md). Several models have different boards or modems. Select the board code to check its hardware status.
+Phone Suite 0.2.1 targets all 21 iPhone models and 21 cellular iPad models marked `supported` in this [Orchard catalogue](https://github.com/OrchardLinux/orchard/blob/79eb948a211f4feb2e408afb9e58b85033396edb/docs/compatibility.md). Several models have different boards or modems. Select the board code to check its hardware status.
 
 **What “supported” means here.** Orchard builds the desktop for these boards. The table lists the package architecture and screen layout used to test Phone Suite. An operating system image alone cannot provide calls, SMS or mobile data. The kernel, modem service, SIM, carrier and, for calls, audio routing all matter. On iPad, SMS and data require a compatible provider. A data-only SIM may lack SMS.
 

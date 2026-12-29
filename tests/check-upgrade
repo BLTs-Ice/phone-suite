@@ -126,7 +126,11 @@ if compgen -G '/probe/old/*' >/dev/null; then
   fi
   # The old programs create the files. The rows are made up.
   "$programs/contacts" import /probe/demo.vcf >/dev/null
-  agent "$programs/phone"
+  if [[ -x /usr/lib/phone-suite/messages-agent ]]; then
+    agent /usr/lib/phone-suite/messages-agent
+  else
+    agent "$programs/phone"
+  fi
   sqlite3 "$data/phone/phone.sqlite" "
     insert into calls (peer, direction, started, answered, ended) values
       ('+12025550101', 'outgoing', 1766000000000, 1766000005000, 1766000090000),

@@ -2,7 +2,7 @@
 
 Calls, SMS, contacts and mobile data for iPhone and cellular iPad on **Omarchy A**. One installer selects the device and the 32-bit or 64-bit package.
 
-[Install](#install) · [Device list](docs/devices.md) · [Hardware tests](#tested-on-hardware) · [Gallery](docs/gallery/) · [Visual guide (PDF)](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.0/Phone-Suite-0.2.0.pdf) · [Changelog](CHANGELOG.md)
+[Install](#install) · [Device list](docs/devices.md) · [Hardware tests](#tested-on-hardware) · [Gallery](docs/gallery/) · [Visual guide (PDF)](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.1/Phone-Suite-0.2.1.pdf) · [Changelog](CHANGELOG.md)
 
 [![Phone Suite on an iPhone and a cellular iPad in two Omarchy themes](docs/gallery/cover.png)](docs/gallery/)
 
@@ -45,18 +45,18 @@ Local transcription and assistant features from the 0.1.16.2 preview remain on t
 
 ### Manual installation
 
-Use `pacman-conf Architecture` to identify your system. Download the matching file and `SHA256SUMS-0.2.0` from [v0.2.0](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.0).
+Use `pacman-conf Architecture` to identify your system. Download the matching file and `SHA256SUMS-0.2.1` from [v0.2.1](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.1).
 
 | System | iPhone | Cellular iPad |
 | --- | --- | --- |
-| `aarch64` | `phone-suite-0.2.0-1-aarch64.pkg.tar.zst` | `phone-suite-tablet-0.2.0-1-aarch64.pkg.tar.zst` |
-| `armv7h` | `phone-suite-0.2.0-1-armv7h.pkg.tar.zst` | `phone-suite-tablet-0.2.0-1-armv7h.pkg.tar.zst` |
+| `aarch64` | `phone-suite-0.2.1-1-aarch64.pkg.tar.zst` | `phone-suite-tablet-0.2.1-1-aarch64.pkg.tar.zst` |
+| `armv7h` | `phone-suite-0.2.1-1-armv7h.pkg.tar.zst` | `phone-suite-tablet-0.2.1-1-armv7h.pkg.tar.zst` |
 
 In the download directory, replace the example filename below with the file for your device.
 
 ```sh
-file=phone-suite-tablet-0.2.0-1-aarch64.pkg.tar.zst
-grep -F "  $file" SHA256SUMS-0.2.0 | sha256sum -c - &&
+file=phone-suite-tablet-0.2.1-1-aarch64.pkg.tar.zst
+grep -F "  $file" SHA256SUMS-0.2.1 | sha256sum -c - &&
   sudo pacman -U "./$file" &&
   phone-suite-setup --apps-only
 ```
@@ -97,7 +97,7 @@ SIM contact import requires provider support. It skips duplicates and discards a
 
 The [device list](docs/devices.md) covers the 21 iPhone and 21 cellular iPad models for which Orchard builds an Omarchy A desktop at the linked revision. It distinguishes image availability from installation and modem support. Local contacts and saved messages work offline. Calls require compatible audio routing. The iPad edition can use SMS if the provider and SIM allow it.
 
-We tested 0.2.0 in isolated ARM64 desktop sessions and under ARMv7 emulation. The physical Phone Suite tests below were on earlier versions on the Intel iPhone 8 Plus. Provider reports cover the modem service alone.
+We tested 0.2.1 in isolated ARM64 desktop sessions and under ARMv7 emulation. The physical Phone Suite tests below were on earlier versions on the Intel iPhone 8 Plus. Provider reports cover the modem service alone.
 
 ### Tested on hardware
 
@@ -134,7 +134,7 @@ On iPhone Plus in landscape and on large iPad windows, the list stays on the lef
 |:---:|:---:|
 | <img src="docs/gallery/tokyo-night/contacts-768x432.png" width="424" alt="Contacts in landscape on iPhone Plus"> | <img src="docs/gallery/tokyo-night/messages-768x432.png" width="424" alt="Messages in landscape on iPhone Plus"> |
 
-[See the apps, icons and Mobile Data in three themes](docs/gallery/) · [Download the 54-page PDF](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.0/Phone-Suite-0.2.0.pdf)
+[See the apps, icons and Mobile Data in three themes](docs/gallery/) · [Download the 54-page PDF](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.1/Phone-Suite-0.2.1.pdf)
 
 ### Notifications
 
@@ -192,9 +192,9 @@ Build both editions on an `aarch64` or `armv7h` Arch Linux system with `base-dev
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.2.0 && makepkg)
-(cd out/tablet-0.2.0 && makepkg)
-for pkg in out/{device,tablet}-0.2.0/*.pkg.tar.zst; do
+(cd out/device-0.2.1 && makepkg)
+(cd out/tablet-0.2.1 && makepkg)
+for pkg in out/{device,tablet}-0.2.1/*.pkg.tar.zst; do
   python3 tests/check_device.py "$pkg"
 done
 ```
@@ -208,7 +208,7 @@ Each package has its own update file. Run `packaging/device/make-update PACKAGE`
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.2.0-$(uname -m).tar.gz out/mobile-data-0.2.0-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.2.1-$(uname -m).tar.gz out/mobile-data-0.2.1-any.tar.gz
 ```
 
 Use the tablet device package above for an iPad installation. The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -260,15 +260,17 @@ tests/check-edge ../iphone-root unlisted --external
 tests/check-edge ../ipad-root j97 --external
 tests/check-setup ../iphone-root
 tests/check-setup ../ipad-root
-phone=out/device-0.2.0/phone-suite-0.2.0-1-aarch64.pkg.tar.zst
-tablet=out/tablet-0.2.0/phone-suite-tablet-0.2.0-1-aarch64.pkg.tar.zst
+phone=out/device-0.2.1/phone-suite-0.2.1-1-aarch64.pkg.tar.zst
+tablet=out/tablet-0.2.1/phone-suite-tablet-0.2.1-1-aarch64.pkg.tar.zst
 old=../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
+old_tablet=../phone-suite-tablet-0.2.0-1-aarch64.pkg.tar.zst
 tests/check-installer ../iphone-root "$phone"
 tests/check-installer ../ipad-root "$tablet"
 tests/check-upgrade ../clean-root "$phone" "$old"
 tests/check-upgrade ../clean-root "$tablet" "$old"
+tests/check-upgrade ../clean-root "$tablet" "$old_tablet"
 tests/check-update ../clean-root "$phone" "$old"
-tests/check-update ../clean-root "$tablet"
+tests/check-update ../clean-root "$tablet" "$old_tablet"
 ```
 
 The default desktop test uses the image’s Intel client. External mode hides the Intel service and substitutes a separate provider. The test uses a private session bus, temporary home, simulated modem and headless Wayland display. It exercises window activation, SMS in both directions, data and network settings, SIM security and the bar. The iPhone test also checks synthetic calls and IMS preferences. The tablet test checks that voice methods are absent. The package tests measure Control Center cells in both orientations.

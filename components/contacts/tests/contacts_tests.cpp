@@ -1054,7 +1054,14 @@ private slots:
                 const QRectF view(QPointF(), size);
                 QVERIFY(view.contains(bounds("editButton")) && view.contains(bounds("detailsPage")));
                 QCOMPARE(item(window->contentItem(), "listPage")->isVisible(), size.width() >= 720);
+                QCOMPARE(item(window->contentItem(), "paneDivider")->isVisible(), size.width() >= 720);
                 if (size.width() >= 720) {
+                    const auto line = bounds("paneDivider");
+                    QCOMPARE(line.top(), bounds("listPage").top());
+                    QCOMPARE(line.bottom(), bounds("listPage").bottom());
+                    QCOMPARE(line.left(), bounds("listPage").right());
+                    QCOMPARE(line.right(), bounds("detailsPage").left());
+                    QVERIFY(line.width() >= 2);
                     QVERIFY(view.contains(bounds("contacts")));
                     QVERIFY(!bounds("contacts").intersects(bounds("detailsPage")));
                 }

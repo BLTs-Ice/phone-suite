@@ -2,6 +2,12 @@
 
 Release dates use UTC. See the [device support table](README.md#device-support) for compatibility and [Phone's update instructions](README.md#update) for installation.
 
+## [0.2.1](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.1) — 2026-12-29
+
+- Messages and Contacts now use a continuous two-pixel divider in wide windows. It stays visible beside the message composer on iPads and landscape iPhones in light and dark themes.
+- Updated the [gallery](docs/gallery/) and the [visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.1/Phone-Suite-0.2.1.pdf). The sensor cutouts on all seven notched iPhone models now follow the inside edge of the glass.
+- Tests check the divider after rotation, including its contrast at the bottom of a conversation. The upgrade test can now start from a previous tablet package.
+
 ## [0.2.0](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.0) — 2026-12-29
 
 - One [installer](README.md#install) reads the iPhone or iPad device tree and selects the matching `aarch64` or `armv7h` package before downloading it. Both editions have their own update feeds for each architecture.

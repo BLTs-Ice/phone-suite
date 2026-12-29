@@ -1,5 +1,6 @@
 #include <QDir>
 #include <QFile>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -701,6 +702,11 @@ private slots:
         QTemporaryDir dir;
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
+        // A light palette where the previous divider matched the input area.
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        QVERIFY(write(dir.filePath("theme/colors.toml"), "background = \"#eff1f5\"\n"
+                                                         "lighter_background = \"#dce0e8\"\n"
+                                                         "foreground = \"#4c4f69\"\n"));
         Theme theme(dir.path());
         QVERIFY(addRows(dir.filePath("phone.sqlite"), Conversations));
         MessageStore store(dir.filePath("phone.sqlite"));
@@ -760,6 +766,31 @@ private slots:
                 QVERIFY(view.contains(bounds("sendButton")));
                 QVERIFY(!bounds("thread").intersects(bounds("sendButton")));
                 QCOMPARE(item(root, "listPage")->isVisible(), size.width() >= 720);
+                QCOMPARE(item(root, "paneDivider")->isVisible(), size.width() >= 720);
+                if (size.width() >= 720) {
+                    const auto line = bounds("paneDivider");
+                    QCOMPARE(line.top(), bounds("listPage").top());
+                    QCOMPARE(line.bottom(), bounds("listPage").bottom());
+                    QCOMPARE(line.left(), bounds("listPage").right());
+                    QCOMPARE(line.right(), bounds("threadPage").left());
+                    if (size.width() == 768) {
+                        // The composer and the sidebar share a background. A full-height
+                        // rectangle can still disappear if its tint matches that surface.
+                        const auto image = window->grabWindow();
+                        QVERIFY(!image.isNull());
+                        const auto scale = image.devicePixelRatio();
+                        const int x = qFloor(line.center().x() * scale);
+                        const int left = qFloor((line.left() - 2) * scale);
+                        const int right = qFloor((line.right() + 2) * scale);
+                        const int bottom = image.height() - 1;
+                        const auto ink = image.pixel(x, bottom);
+                        for (int y = qCeil(line.top() * scale); y < bottom; ++y)
+                            QCOMPARE(image.pixel(x, y), ink);
+                        for (int neighbour : {left, right})
+                            QVERIFY(qAbs(qGray(ink) - qGray(image.pixel(neighbour, bottom))) >= 24);
+                    }
+                    QVERIFY(line.width() >= 2);
+                }
                 QCOMPARE(field->property("text").toString(), QString("On my way"));
             }
         }

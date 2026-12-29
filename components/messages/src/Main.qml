@@ -216,10 +216,14 @@ ApplicationWindow {
             }
 
             Rectangle {
+                objectName: "paneDivider"
                 visible: win.wide
                 Layout.fillHeight: true
-                Layout.preferredWidth: 1
-                color: Qt.alpha(theme.foreground, 0.12)
+                Layout.minimumWidth: 2
+                Layout.maximumWidth: 2
+                // Keep one solid edge beside the selection, content and bottom controls.
+                color: Qt.tint(theme.colors.lighter_background || theme.background,
+                               Qt.alpha(theme.foreground, 0.30))
             }
 
             // ------------------------------------------- the conversation side

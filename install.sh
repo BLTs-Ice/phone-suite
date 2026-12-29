@@ -4,7 +4,7 @@ set -euo pipefail
 export PATH=/usr/bin:/bin
 umask 077
 
-version=0.2.0
+version=0.2.1
 
 fail() {
   printf 'Phone Suite: %s\n' "$*" >&2
@@ -154,10 +154,10 @@ main() {
     fail "Could not identify an iPhone or iPad in the device tree. No package downloaded."
   arch=$(pacman-conf Architecture)
   case $package:$arch in
-    phone-suite:aarch64) sha256=4ba4c4ab47ff2e337cdde776ca0c9e657ada9da0a6f2c2597c72caf8867e34e1 ;;
-    phone-suite:armv7h) sha256=ce12cf96d8fc69149e57baffe51f21845245f8201c35a33d2a0cd49afcadec14 ;;
-    phone-suite-tablet:aarch64) sha256=f5de457c791fdf8a855b41572bd9229f2a76bebc68fec7eb7e83aa9d5dc58027 ;;
-    phone-suite-tablet:armv7h) sha256=4287084cfc475aeb3966b72ae92c3a12ba8d3e16e862a0516c84c9b1ba688da2 ;;
+    phone-suite:aarch64) sha256=4e4dedca95f45f549724126b32de94de94939812ee0a047459c1c143790d6ec2 ;;
+    phone-suite:armv7h) sha256=18b42639c5683d964b83bccb7783c3b48c83ed64e4cb5e90b2d8bee614e86125 ;;
+    phone-suite-tablet:aarch64) sha256=c989aea487c1056fe643a9c352c5a5a91374d0f99d060a7d7e88d17c4fded370 ;;
+    phone-suite-tablet:armv7h) sha256=cbe4b07805db805300737a1fccc20ddd081a024787d0e96fc03d5e0dfba27cd6 ;;
     *) fail "Phone Suite requires aarch64 or armv7h. Pacman reports $arch." ;;
   esac
   if [[ $package == phone-suite-tablet ]]; then
