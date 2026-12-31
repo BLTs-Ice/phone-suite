@@ -188,14 +188,15 @@ void Backend::reloadContacts() {
                      || searchText(person.organization).contains(filter);
         QStringList numbers;
         for (const auto &phone : person.phones) {
-            const QString number = PhoneNumber::normalize(phone.value);
+            const QString number = PhoneNumber::dialString(phone.value);
             if (number.isEmpty() || number == "+" || numbers.contains(number))
                 continue;
             numbers << number;
             if (!match && !digits.isEmpty()) {
-                // +90 5xx and 05xx, including partial searches.
-                match = number.contains(digits) || QString(phone.value).remove(nonDigit).contains(digits)
-                        || (number.startsWith("+90") && ("0" + number.mid(3)).contains(digits));
+                // Local aliases help searches but must never become the dialled number.
+                const QString alias = PhoneNumber::normalize(phone.value);
+                match = number.contains(digits) || alias.contains(digits)
+                        || (alias.startsWith("+90") && ("0" + alias.mid(3)).contains(digits));
             }
         }
         if (!match)
@@ -280,7 +281,7 @@ bool Backend::callEntry() {
 bool Backend::call(const QString &number) {
     if (inCall() || !m_calls.isEmpty() || !m_dialGuard.hasExpired())
         return false;
-    const QString peer = PhoneNumber::normalize(number);
+    const QString peer = PhoneNumber::dialString(number);
     if (peer.isEmpty())
         return false;
     if (isEmergency(peer)) {

@@ -2,6 +2,12 @@
 
 Release dates use UTC. See the [device support table](README.md#device-support) for compatibility and [Phone's update instructions](README.md#update) for installation.
 
+## [0.2.3](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.3) — 2026-12-31
+
+- Phone leaves national numbers to the modem service by default. If a service requests international format and supplies the SIM’s home country, Phone can add the country code. The desktop language and the former `PHONE_COUNTRY_CODE` setting no longer affect outgoing calls.
+- Switching SIMs or reconnecting clears the previous dialling plan. International prefixes, short numbers and service codes keep their original digits. A contact search can still match local and international forms.
+- Open **Mobile Data → Signal** to see the current network name when the modem reports it. On iPhone, “WiFi” beside the name indicates Wi-Fi Calling. During a call the label follows the reported connection. The top bar and lock screen keep their existing indicators.
+
 ## [0.2.2](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.2) — 2026-12-29
 
 - Restored the Mobile Data tile in Control Center and cellular signal bars on the lock screen on Omarchy A Edge. If the screen was locked during the update, unlock it once to load the controls.

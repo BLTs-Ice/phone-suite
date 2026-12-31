@@ -11,6 +11,10 @@
 #include <QTimer>
 #include <functional>
 
+#ifndef SMS_AGENT_ONLY
+#include "dialplan.h"
+#endif
+
 class Modem;
 struct ModemReply;
 struct ModemRequest;
@@ -150,6 +154,9 @@ private:
     RecordRule m_recordRule;
     QString m_spool;
     QString m_statusPath, m_sim, m_modem, m_bearer;
+#ifndef SMS_AGENT_ONLY
+    DialPlan m_dialPlan;
+#endif
     // A tablet can use the same SMS service without exposing phone calls.
     const bool m_allowCalls;
     bool m_callsSupported, m_smsSupported = true;

@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell.Io
 
-// A fresh Unix connection for each half of the provider's single-use
+// One connection per private request, including each half of the SIM PIN
 // exchange. Never send a secret in argv, through D-Bus or to the shell log.
 Socket {
   id: wire

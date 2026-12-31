@@ -2,7 +2,7 @@
 
 Calls, SMS, contacts and mobile data for iPhone and cellular iPad on **Omarchy A**. One installer selects the device and the 32-bit or 64-bit package.
 
-[Install](#install) · [Device list](docs/devices.md) · [Hardware tests](#tested-on-hardware) · [Gallery](docs/gallery/) · [Visual guide (PDF)](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.2/Phone-Suite-0.2.2.pdf) · [Changelog](CHANGELOG.md)
+[Install](#install) · [Device list](docs/devices.md) · [Hardware tests](#tested-on-hardware) · [Gallery](docs/gallery/) · [Visual guide (PDF)](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.3/Phone-Suite-0.2.3.pdf) · [Changelog](CHANGELOG.md)
 
 [![Phone Suite on an iPhone and a cellular iPad in two Omarchy themes](docs/gallery/cover.png)](docs/gallery/)
 
@@ -47,18 +47,18 @@ Local transcription and assistant features from the 0.1.16.2 preview remain on t
 
 ### Manual installation
 
-Use `pacman-conf Architecture` to identify your system. Download the matching file and `SHA256SUMS-0.2.2` from [v0.2.2](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.2).
+Use `pacman-conf Architecture` to identify your system. Download the matching file and `SHA256SUMS-0.2.3` from [v0.2.3](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.3).
 
 | System | iPhone | Cellular iPad |
 | --- | --- | --- |
-| `aarch64` | `phone-suite-0.2.2-1-aarch64.pkg.tar.zst` | `phone-suite-tablet-0.2.2-1-aarch64.pkg.tar.zst` |
-| `armv7h` | `phone-suite-0.2.2-1-armv7h.pkg.tar.zst` | `phone-suite-tablet-0.2.2-1-armv7h.pkg.tar.zst` |
+| `aarch64` | `phone-suite-0.2.3-1-aarch64.pkg.tar.zst` | `phone-suite-tablet-0.2.3-1-aarch64.pkg.tar.zst` |
+| `armv7h` | `phone-suite-0.2.3-1-armv7h.pkg.tar.zst` | `phone-suite-tablet-0.2.3-1-armv7h.pkg.tar.zst` |
 
 In the download directory, replace the example filename below with the file for your device.
 
 ```sh
-file=phone-suite-tablet-0.2.2-1-aarch64.pkg.tar.zst
-grep -F "  $file" SHA256SUMS-0.2.2 | sha256sum -c - &&
+file=phone-suite-tablet-0.2.3-1-aarch64.pkg.tar.zst
+grep -F "  $file" SHA256SUMS-0.2.3 | sha256sum -c - &&
   sudo pacman -U "./$file" &&
   phone-suite-setup --apps-only
 ```
@@ -74,6 +74,7 @@ Run `sudo pacman -R phone-suite` on iPhone or `sudo pacman -R phone-suite-tablet
 | Feature | What you can do |
 | --- | --- |
 | Voice calls | Dial a number or a contact, answer or decline incoming calls, end a call and see recent and missed calls. Phone supports one call at a time. |
+| National numbers | Dial in your usual home format. A compatible modem service can ask Phone to use your SIM’s home country. International numbers, short codes and service codes keep their prefixes. |
 | VoLTE and Wi-Fi Calling | Make and receive calls over LTE or Wi-Fi. The call screen shows the active connection when the provider reports it. Switching between the two during a call depends on the provider and carrier. |
 | In-call controls | Mute the microphone, switch between the earpiece and speaker, and send keypad tones (DTMF). The speaker path supports echo cancellation with compatible audio hardware. |
 | [Call recording](components/phone/README.md#recording) | Tap **Record** during a call or use **Settings → Call recording** for all calls, selected contacts or exceptions. Automatic recording is off by default. |
@@ -124,6 +125,8 @@ We also tested a model absent from the device list. On both that model and N61, 
 
 ## Desktop controls
 
+Open **Mobile Data → Signal** to see the current network name. If the modem service does not supply a name, the panel shows the radio technology or the existing no-signal message. The name can change while roaming. On iPhone, “WiFi” beside the name means Wi-Fi Calling is registered. During a call the label follows the reported call connection.
+
 Tap **Mobile Data** in Control Center to switch data on or off. Hold the tile to open the network settings. The top bar and lock screen show the signal and connection type reported by the provider. With a mouse, click the signal bars to open the panel. The phone edition notifies you of missed calls. Both editions notify you of new texts. **Answering a call still requires unlocking the session.**
 
 The Control Center and lock screen integrations use the [pinned Omarchy A shell](https://github.com/OrchardLinux/omarchy-a/tree/98c4209ffe2dd78ee6353dba0fd3e4c77b21c256/desktop/shell). The device packages also support the [previous shell](https://github.com/OrchardLinux/omarchy-a/tree/c7b732b9128c90419fb51db8053d6e664dd5d4d3/desktop/shell). Each supported revision must match a complete set of three QML files. If an update introduces an unknown set, the stock controls take over and the top bar popup remains available with a mouse. Setup waits for an unlocked session before refreshing the desktop.
@@ -136,7 +139,7 @@ On iPhone Plus in landscape and on large iPad windows, the list stays on the lef
 |:---:|:---:|
 | <img src="docs/gallery/tokyo-night/contacts-768x432.png" width="424" alt="Contacts in landscape on iPhone Plus"> | <img src="docs/gallery/tokyo-night/messages-768x432.png" width="424" alt="Messages in landscape on iPhone Plus"> |
 
-[See the apps, icons and Mobile Data in three themes](docs/gallery/) · [Download the 54-page PDF](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.2/Phone-Suite-0.2.2.pdf)
+[See the apps, icons and Mobile Data in three themes](docs/gallery/) · [Download the 54-page PDF](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.3/Phone-Suite-0.2.3.pdf)
 
 ### Notifications
 
@@ -174,13 +177,15 @@ When the installer recognises the device family, the agents can discover a provi
 
 Report `calls`, `sms`, `data`, `networks`, `volte` and `wifi_calling` in the `capabilities` object. Older services that omit `calls` and `sms` keep both features. An SMS-only service should explicitly disable the other features. SIM PIN controls and SIM contacts are separate capabilities.
 
+Cellular Intel handles national numbers itself. A provider that needs Phone to expand them can send `national_dialing: false` in its live capabilities and provide the SIM’s two-letter home country. See the [dialling protocol](components/phone/docs/modems.md#national-dialling) and the [network name interface](components/mobile-data/README.md). The package keeps the numbering tables on the device. This update leaves the modem service, its preferences and carrier registration unchanged.
+
 A kernel driver, a QMI device or a custom command-line tool alone needs an adapter to this interface. See the [modem setup guide](components/phone/docs/modems.md) and the [simulated provider](tests/edge/provider.py).
 
 ## Build from source
 
 Download the [source ZIP](https://github.com/BLTs-Ice/phone-suite/archive/refs/heads/main.zip) or clone the repository. Both include the four components without submodules.
 
-Use a native Linux system with Python 3.11+, Git, CMake, a C++17 compiler, Make, pkg-config, D-Bus, Qt 6 Base, Declarative, SVG, Image Formats and an SQLite Qt driver. The optional D211 call audio helper uses ALSA, libpulse, libsystemd and webrtc-audio-processing-1. Recording calls also uses libsndfile. The panel tests use the Qt tools under `/usr/lib/qt6/bin` on Arch Linux.
+Use a native Linux system with Python 3.11+, Git, CMake, Rust 1.88 or later with Cargo, a C++17 compiler, Make, pkg-config, D-Bus, Qt 6 Base, Declarative, SVG, Image Formats and an SQLite Qt driver. The optional D211 call audio helper uses ALSA, libpulse, libsystemd and webrtc-audio-processing-1. Recording calls also uses libsndfile. The panel tests use the Qt tools under `/usr/lib/qt6/bin` on Arch Linux.
 
 ```sh
 ./suite verify
@@ -194,14 +199,14 @@ Build both editions on an `aarch64` or `armv7h` Arch Linux system with `base-dev
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.2.2 && makepkg)
-(cd out/tablet-0.2.2 && makepkg)
-for pkg in out/{device,tablet}-0.2.2/*.pkg.tar.zst; do
+(cd out/device-0.2.3 && makepkg)
+(cd out/tablet-0.2.3 && makepkg)
+for pkg in out/{device,tablet}-0.2.3/*.pkg.tar.zst; do
   python3 tests/check_device.py "$pkg"
 done
 ```
 
-For an ARMv7 cross-build, pass `--armv7h /path/to/toolchain.cmake /path/to/emulator` to `./suite device`. Provide a hard-float ARMv7 sysroot with matching Qt host tools and an emulator that can run the test binaries with a private session bus. This writes recipes to `out/armv7h/`. Use an ARMv7 Arch configuration for makepkg. The build checks ELF class, machine and hard-float flags.
+For an ARMv7 cross-build, pass `--armv7h /path/to/toolchain.cmake /path/to/emulator` to `./suite device`. Provide the Rust target `armv7-unknown-linux-gnueabihf`, a hard-float ARMv7 sysroot with matching Qt host tools and an emulator that can run the test binaries with a private session bus. Preserve the locale that CTest sets for each test. This writes recipes to `out/armv7h/`. Use an ARMv7 Arch configuration for makepkg. The build checks ELF class, machine and hard-float flags.
 
 Each package has its own update file. Run `packaging/device/make-update PACKAGE` to print its metadata. The 64-bit iPhone keeps `update.json` for existing installations. The other files are `update-armv7h.json`, `update-tablet-aarch64.json` and `update-tablet-armv7h.json`.
 
@@ -210,7 +215,7 @@ Each package has its own update file. Run `packaging/device/make-update PACKAGE`
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.2.2-$(uname -m).tar.gz out/mobile-data-0.2.2-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.2.3-$(uname -m).tar.gz out/mobile-data-0.2.3-any.tar.gz
 ```
 
 Use the tablet device package above for an iPad installation. The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -252,6 +257,14 @@ Run `orchard build ../omarchy-a --platform apple-16k --packages ../packages`. Th
 
 ## Test an Edge image offline
 
+After a native build, run the dialling checks against a private bus and simulated modem. These checks use `busctl` and the [example numbering data](tests/dialling/fixtures/NOTICE.md). They never contact a carrier.
+
+```sh
+cargo test --manifest-path components/phone/numbering/Cargo.toml --locked --target-dir out/numbering-tests
+tests/dialling/run components/phone out/phone/phone full en_US.UTF-8
+tests/dialling/run components/phone out/phone/phone full swaps
+```
+
 On ARM64 Linux with Bubblewrap, extract an Omarchy A image into a disposable directory. Pass the root containing `usr/` and `etc/`. Keep a clean copy for the upgrade simulations. For the desktop test use a copy with the matching device package installed, including its shell import links.
 
 ```sh
@@ -262,10 +275,10 @@ tests/check-edge ../iphone-root unlisted --external
 tests/check-edge ../ipad-root j97 --external
 tests/check-setup ../iphone-root
 tests/check-setup ../ipad-root
-phone=out/device-0.2.2/phone-suite-0.2.2-1-aarch64.pkg.tar.zst
-tablet=out/tablet-0.2.2/phone-suite-tablet-0.2.2-1-aarch64.pkg.tar.zst
+phone=out/device-0.2.3/phone-suite-0.2.3-1-aarch64.pkg.tar.zst
+tablet=out/tablet-0.2.3/phone-suite-tablet-0.2.3-1-aarch64.pkg.tar.zst
 old=../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
-old_tablet=../phone-suite-tablet-0.2.1-1-aarch64.pkg.tar.zst
+old_tablet=../phone-suite-tablet-0.2.2-1-aarch64.pkg.tar.zst
 tests/check-installer ../iphone-root "$phone"
 tests/check-installer ../ipad-root "$tablet"
 tests/check-upgrade ../clean-root "$phone" "$old"
@@ -280,5 +293,7 @@ The default desktop test uses the image’s Intel client. External mode hides th
 The installer tests reject corrupt downloads and downgrades. The upgrade test runs pacman in a private namespace and compares contact files, conversations, call history and settings. Without an older package, `check-update` simulates a previous version in the private pacman database to exercise a new edition’s update feed. Live registration, network traffic, SMS and audio need hardware tests.
 
 ## Licenses
+
+The iPhone build includes [numbering data and Rust libraries](components/phone/numbering/LICENSE.numbering) under Apache 2.0 and MIT. The tablet messaging service omits these libraries.
 
 Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/98c4209ffe2dd78ee6353dba0fd3e4c77b21c256) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.

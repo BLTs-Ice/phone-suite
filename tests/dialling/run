@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Exercise a local Phone build through a private agent, isolated bus and mock modem.
+set -euo pipefail
+if [[ $# -lt 3 || $# -gt 4 || ( $3 != full && $3 != plain ) ]]; then
+    echo "Usage: tests/dialling/run PHONE_SOURCE_DIR PHONE_BINARY full|plain [tr_TR.UTF-8|en_US.UTF-8|C.UTF-8|swaps]" >&2
+    exit 2
+fi
+dir=$(cd "$(dirname "$0")" && pwd)
+source_dir=$(realpath -e "$1")
+phone=$(realpath -e "$2")
+mode=$3
+test -x "$phone"
+test -r "$source_dir/tools/demo-bus.conf"
+private=$(mktemp -d "${TMPDIR:-/tmp}/phone.XXXXXXXX")
+trap 'rm -rf -- "$private"' EXIT
+rustc --edition 2021 -D warnings "$dir/check-agent.rs" -o "$private/check-agent"
+export HOME="$private" XDG_RUNTIME_DIR="$private"
+export XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config"
+export XDG_STATE_HOME="$HOME/state" XDG_CACHE_HOME="$HOME/cache"
+export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS LC_ALL
+unset PHONE_COUNTRY_CODE
+suite=${4:-tr_TR.UTF-8}
+args=("$dir/fixtures")
+case "$suite" in
+    tr_TR.UTF-8) export LANG="$suite" PHONE_COUNTRY_CODE=90 ;;
+    C.UTF-8|en_US.UTF-8) export LANG="$suite" ;;
+    swaps) export LANG=C.UTF-8; args=() ;;
+    *) echo "Unknown test selection" >&2; exit 2 ;;
+esac
+timeout -k 4 220 dbus-run-session --config-file="$source_dir/tools/demo-bus.conf" -- \
+    "$private/check-agent" "$phone" "$mode" "${args[@]}"

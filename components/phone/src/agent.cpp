@@ -69,7 +69,13 @@ Agent::Agent(Store *store, Modem *link, Notifier *notifier, Ringer *ringer, cons
     setDelays(16000, 20000);
     connect(&m_trayCheck, &QTimer::timeout, this, &Agent::checkCard);
     connect(&m_callWatch, &QFileSystemWatcher::directoryChanged, this, [this] { applyStatus(snapshot()); });
-    connect(m_link, &Modem::statusEvent, this, &Agent::applyStatus);
+    connect(m_link, &Modem::statusEvent, this, [this](const QJsonObject &status) {
+#ifndef SMS_AGENT_ONLY
+        // Only a live event can delegate dialling to this agent.
+        m_dialPlan.setCapabilities(status["capabilities"].toObject());
+#endif
+        applyStatus(status);
+    });
     connect(m_link, &Modem::ready, this, &Agent::settle);
     connect(&m_gone, &QTimer::timeout, this, [this] {
         settle();
@@ -90,6 +96,9 @@ Agent::Agent(Store *store, Modem *link, Notifier *notifier, Ringer *ringer, cons
 }
 
 void Agent::connectedChanged(bool connected) {
+#ifndef SMS_AGENT_ONLY
+    m_dialPlan = {};
+#endif
     if (connected) {
         const auto state = snapshot();
         applyCapabilities(state["capabilities"].toObject());
@@ -193,6 +202,9 @@ void Agent::setSim(const QString &state, bool baseline) {
 }
 
 void Agent::simEvent(const QJsonObject &event) {
+#ifndef SMS_AGENT_ONLY
+    m_dialPlan.simEvent(event);
+#endif
     const QString kind = event["kind"].toString();
     if (kind == "snapshot" || kind == "state") {
         setSim(event["state"].toString(), kind == "snapshot");
@@ -639,7 +651,7 @@ QString Agent::Dial(const QString &number) {
             sendErrorReply(QDBusError::Failed, tr("Cannot start another call right now"));
         return {};
     }
-    const QString peer = PhoneNumber::normalize(number);
+    const QString peer = m_dialPlan.destination(number);
     if (peer.isEmpty()) {
         if (calledFromDBus())
             sendErrorReply(QDBusError::InvalidArgs, tr("Not a phone number"));

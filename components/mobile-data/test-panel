@@ -46,6 +46,8 @@ def prepare(work, tablet=False):
         "Quickshell":"""!QtObject {
           property var simWire: []
           property var simReply: []
+          property string carrierReply: ""
+          property int carrierRequests: 0
           property var sent: []
           readonly property var catalogs: ("""+json.dumps(catalogs)+""")
           property string state: "{}"
@@ -66,15 +68,26 @@ def prepare(work, tablet=False):
         QtObject {
           property string path
           property bool connected
+          property bool carrier: false
           property QtObject parser
           signal connectionStateChanged()
           signal error()
           onConnectedChanged: connectionStateChanged()
           function write(line) {
             if (path !== "/run/cellular/control.sock" || !line.endsWith("\\n")) throw Error("bad socket")
+            if (line === "network\\n") {
+              carrier = true
+              Quickshell.carrierRequests++
+              return
+            }
             Quickshell.simWire = Quickshell.simWire.concat([line.trim()])
           }
           function flush() {
+            if (carrier) {
+              const line = Quickshell.carrierReply
+              if (line) Qt.callLater(function() { if (connected) parser.read(line) })
+              return
+            }
             const answer = Quickshell.simReply.shift()
             if (answer === undefined) return
             Qt.callLater(function() {
@@ -189,12 +202,103 @@ Rectangle {
             Quickshell.phone = ""
             Quickshell.unit = ""
             Quickshell.oldState = ""
+            Quickshell.carrierReply = ""
+            Quickshell.carrierRequests = 0
             setState({})
             panel.cursor = -1
             volte = findChild(page.item,"imsVolte")
             wifi = findChild(page.item,"imsWifi")
             verify(volte && wifi)
             Quickshell.sent = []
+        }
+        function test_signal_operator() {
+            const line = findChild(page.item, "signalNetwork")
+            verify(!!line)
+            const ready = {sim_lock:"ready", bars:3, signal:71, network_revision:1, ims:"volte"}
+            const technology = status.t("technology") + "  4G"
+            Quickshell.carrierReply = 'ok {"revision":1,"name":"Example Mobile"}'
+            page.visible = false
+            setState(ready)
+            compare(Quickshell.carrierRequests,0)
+            page.visible = true
+            tryCompare(line,"text","Example Mobile")
+            compare(Quickshell.carrierRequests,1)
+            setState(Object.assign({}, ready, {bars:4, signal:96, rat:"3G", data:false}))
+            compare(line.text,"Example Mobile")
+            compare(status.rat,"3G")
+            compare(Quickshell.carrierRequests,1)
+            Quickshell.carrierReply = 'ok {"revision":1,"name":"Late Reply"}'
+            setState(Object.assign({},ready,{network_revision:2,roaming:true}))
+            compare(line.text,technology)
+            Quickshell.carrierReply = 'ok {"revision":3,"name":"Visited Network"}'
+            setState(Object.assign({},ready,{network_revision:3,roaming:true}))
+            tryCompare(line,"text","Visited Network")
+            setState(Object.assign({}, ready, {registered:false}))
+            compare(line.text,technology)
+            Quickshell.carrierReply = 'ok {"revision":4,"name":"New Network"}'
+            setState(Object.assign({},ready,{network_revision:4}))
+            tryCompare(line,"text","New Network")
+            setState({sim_lock:"pin",capabilities:{sim_pin:true},bars:3})
+            compare(line.text,status.t("noSignal"))
+            compare(Quickshell.carrierRequests,4)
+            compare(Quickshell.sent.length,0)
+        }
+        function test_signal_wifi_registration() {
+            const line = findChild(page.item, "signalNetwork")
+            const ready = {sim_lock:"ready", bars:3, network_revision:3, ims_wifi:true, ims:""}
+            Quickshell.carrierReply = 'ok {"revision":3,"name":"Example Mobile"}'
+            setState(ready)
+            tryCompare(line,"text","Example Mobile")
+            setState(Object.assign({},ready,{ims:"volte",ims_pending:"wificalling"}))
+            compare(line.text,"Example Mobile")
+            setState(Object.assign({},ready,{ims:"wificalling"}))
+            compare(line.text,"Example Mobile WiFi")
+            setState(Object.assign({},ready,{ims:"wificalling",ims_stopping:true}))
+            compare(line.text,"Example Mobile")
+            setState(Object.assign({},ready,{ims:"volte",call:"active",ims_call:"wificalling"}))
+            compare(line.text,"Example Mobile WiFi")
+            setState(Object.assign({},ready,{ims:"wificalling",call:"active",ims_call:"volte"}))
+            compare(line.text,"Example Mobile")
+            setState(Object.assign({},ready,{ims:"volte"}))
+            compare(line.text,"Example Mobile")
+            compare(Quickshell.carrierRequests,1)
+            setState({network_name:"Example Wi-Fi",ims:"wificalling"})
+            compare(line.text,"Example Wi-Fi")
+            setState({network_name:"Example WiFi",ims:"wificalling"})
+            compare(line.text,"Example WiFi")
+            setState({network_name:"Example",ims:"wificalling",registered:false,bars:0})
+            compare(line.text,status.t("noSignal"))
+        }
+        function test_signal_operator_fallbacks() {
+            const line = findChild(page.item, "signalNetwork")
+            verify(!!line)
+            const ready = {sim_lock:"ready",bars:4,network_revision:1}
+            const technology = status.t("technology") + "  4G"
+            for (const reply of ["bad", 'error: unavailable', 'ok {"revision":1,"spn":"Home"}',
+                                 'ok {"revision":1,"name":null}', 'ok {"revision":1,"name":17}',
+                                 'ok {"revision":1,"name":" "}', 'ok {"name":"Missing revision"}']) {
+                setState({bars:4})
+                Quickshell.carrierReply = reply
+                setState(ready)
+                compare(line.text,technology)
+            }
+            Quickshell.carrierReply = 'ok {"revision":1,"name":"Hidden"}'
+            setState({bars:4})
+            const before = Quickshell.carrierRequests
+            setState(Object.assign({}, ready, {call:"active"}))
+            setState(Object.assign({}, ready, {modem_state:"restarting"}))
+            setState(Object.assign({}, ready, {network_revision:null}))
+            setState({sim_lock:"ready",roaming:true,bars:4})
+            setState({sim_lock:"ready",bars:4})
+            compare(Quickshell.carrierRequests,before)
+            compare(line.text,technology)
+            setState(Object.assign({},ready,{network_name:"<b>Visited Network</b> ".repeat(8)}))
+            compare(Quickshell.carrierRequests,before)
+            compare(line.textFormat,Text.PlainText)
+            verify(line.text.startsWith("<b>Visited Network"))
+            verify(line.truncated)
+            setState({bars:0})
+            compare(line.text,status.t("noSignal"))
         }
         function test_translation_data() {
             return Object.keys(Quickshell.catalogs).map(path => ({

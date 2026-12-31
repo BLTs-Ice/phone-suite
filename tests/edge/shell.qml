@@ -175,6 +175,9 @@ ShellRoot {
             if (root.integrated !== hasSignal || root.integrated !== !!tile) return
             if (root.integrated && (tile.page !== "mobile.data" || tile.title !== "Mobil Veri")) return
             if (root.step === 0 && state.canChange && !state.requested && !state.connected) {
+                const network = root.findItem(content, "signalNetwork")
+                const expected = state.s.ims === "wificalling" ? "Example Mobile WiFi" : "Example Mobile"
+                if (!network || network.text !== expected) return
                 console.log("Ready", Quickshell.env("SUITE_TEST_BOARD"), state.t("title"), state.maximumTechnology, state.bars)
                 if (!root.integrated) {
                     panel.cursor = 0

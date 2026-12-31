@@ -72,6 +72,51 @@ Panel {
         onLoaded: item.forceActiveFocus()
       }
 
+      // The open page alone needs a name. A SIM's home provider can be
+      // different from the network serving this phone.
+      Loader {
+        id: carrier
+        readonly property string network: cellular.registered && typeof cellular.s.network_name === "string"
+          ? cellular.s.network_name.trim() : ""
+        readonly property double revision: keys.visible && !security.active && cellular.registered && !network
+          && cellular.s.sim_lock === "ready" && !!cellular.profile.sim_socket
+          && Number.isSafeInteger(cellular.s.network_revision) && cellular.s.network_revision > 0
+          ? cellular.s.network_revision : 0
+        readonly property string name: network || (item && item.requested === revision ? item.providerName : "")
+        readonly property bool onWifi: cellular.s.call && cellular.s.call !== "idle" && cellular.s.ims_call
+          ? cellular.s.ims_call === "wificalling"
+          : cellular.s.ims === "wificalling" && !cellular.s.ims_stopping
+        readonly property string label: name && onWifi && !/(^|\s)wi[-‐‑ ]?fi$/i.test(name) ? name + " WiFi" : name
+        active: false
+        onRevisionChanged: {
+          // Retire an outstanding socket before accepting a different identity.
+          active = false
+          active = revision > 0
+        }
+        sourceComponent: SimRequest {
+          path: cellular.profile.sim_socket || ""
+          property string providerName: ""
+          property double requested: 0
+          onReply: function(result) {
+            if (result && result.revision === requested && typeof result.name === "string")
+              providerName = result.name.trim()
+          }
+        }
+        Timer {
+          interval: 1
+          running: !!carrier.item && !carrier.item.requested && cellular.controlsReady
+          onTriggered: {
+            carrier.item.requested = carrier.revision
+            carrier.item.send("network")
+          }
+        }
+        Timer {
+          interval: 5000
+          running: !!carrier.item && carrier.item.requested && !carrier.item.done
+          onTriggered: carrier.item.cancel()
+        }
+      }
+
       Flickable {
         id: scroll
         visible: !security.active
@@ -246,7 +291,7 @@ Panel {
             }
           }
 
-          // Signal: four bars, the technology and the strength.
+          // The signal row falls back to the radio technology for unnamed networks.
           PanelSeparator { foreground: root.bar.foreground; visible: cellular.modem }
 
           Column {
@@ -285,12 +330,17 @@ Panel {
 
               Column {
                 anchors.verticalCenter: barsRow.verticalCenter
+                width: Math.max(0, parent.width - barsRow.width - parent.spacing)
                 spacing: Style.space(2)
                 Text {
+                  objectName: "signalNetwork"
+                  width: parent.width
                   textFormat: Text.PlainText
-                  text: cellular.bars > 0
+                  elide: Text.ElideRight
+                  maximumLineCount: 1
+                  text: carrier.label || (cellular.bars > 0
                     ? cellular.t("technology") + "  " + (cellular.rat !== "" ? cellular.rat : "—")
-                    : cellular.t("noSignal")
+                    : cellular.t("noSignal"))
                   color: root.bar.foreground
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall

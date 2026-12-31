@@ -23,6 +23,29 @@ Declare outgoing calls and SMS submission separately in the status file and the 
 
 Both fields are optional for older providers that already implement both operations. When present, each needs the boolean value `true` to enable the feature. Use a complete capability object on each update.
 
+### National dialling
+
+A provider that handles national numbers sets `capabilities.national_dialing` to
+`true`. Phone passes the user's digits through. The same applies to older
+providers that omit this flag.
+
+To ask the agent to expand national numbers for an international-only modem,
+set the flag to `false` and send the SIM's two-letter home region on every
+ready SIM snapshot and state change. For a German SIM, send both events below.
+
+```json
+{"event":"status","status":{"modem_state":"ready","capabilities":{"calls":true,"national_dialing":false}}}
+{"event":"sim","kind":"snapshot","state":"ready","home_country":"DE"}
+```
+
+Use the home subscription even when roaming. Omit the region if it is
+uncertain. Keep subscriber identifiers private. The agent forgets the
+region on a SIM change or disconnect. With this home region,
+`030123456` then becomes `+4930123456`. Explicit international numbers,
+access prefixes, short numbers, service codes and unrecognised input keep
+their dialled digits. Without regional data, Phone passes
+the original digits to the provider.
+
 ### Other socket locations
 
 1. Start the provider for your hardware. Check its supported operations and set its socket permissions for the logged-in user.

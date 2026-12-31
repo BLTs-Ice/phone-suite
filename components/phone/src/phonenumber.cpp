@@ -4,24 +4,24 @@
 
 namespace PhoneNumber {
 
-QString countryCode() {
-    return qEnvironmentVariable("PHONE_COUNTRY_CODE", QLocale::system().territory() == QLocale::Turkey
-                              ? QStringLiteral("90") : QString());
-}
-
-QString normalize(const QString &text, const QString &countryCode) {
+QString dialString(const QString &text) {
     QString kept;
     for (const QChar c : text.trimmed()) {
         if (c.isDigit() || c == '*' || c == '#' || (c == '+' && kept.isEmpty()))
             kept += c;
     }
+    return kept;
+}
+
+QString normalize(const QString &text) {
+    const QString kept = dialString(text);
     // Service codes (*100#) and short numbers stay as they are.
     if (kept.contains('*') || kept.contains('#') || kept.startsWith('+'))
         return kept;
     if (kept.startsWith("00"))
         return '+' + kept.mid(2);
     // Turkish mobile and landline numbers have ten national digits.
-    if (countryCode == QLatin1String("90")) {
+    if (QLocale::system().territory() == QLocale::Turkey) {
         if (kept.size() == 11 && kept.startsWith('0'))
             return "+90" + kept.mid(1);
         if (kept.size() == 12 && kept.startsWith("90"))
@@ -32,17 +32,17 @@ QString normalize(const QString &text, const QString &countryCode) {
     return kept;
 }
 
-bool same(const QString &a, const QString &b, const QString &countryCode) {
-    const QString x = normalize(a, countryCode);
-    return !x.isEmpty() && x == normalize(b, countryCode);
+bool same(const QString &a, const QString &b) {
+    const QString x = normalize(a);
+    return !x.isEmpty() && x == normalize(b);
 }
 
-QString key(const QString &peer, const QString &countryCode) {
+QString key(const QString &peer) {
     for (const QChar c : peer) {
         if (c.isLetter())
             return peer.trimmed();
     }
-    const QString number = normalize(peer, countryCode);
+    const QString number = normalize(peer);
     return number.isEmpty() ? peer.trimmed() : number;
 }
 

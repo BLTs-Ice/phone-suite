@@ -25,6 +25,35 @@ target_link_libraries(phone_core PUBLIC phone_modem
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql)
 target_compile_options(phone_core PUBLIC -Wall -Wextra)
 
+# Link the numbering data into the phone only. A single release serves both
+# stable and Edge, even when their system protobuf versions differ.
+find_program(CARGO_EXECUTABLE cargo REQUIRED)
+set(numbering_dir "${CMAKE_CURRENT_SOURCE_DIR}/numbering")
+set(cargo_dir "${CMAKE_CURRENT_BINARY_DIR}/numbering")
+set(numbering_target "")
+if(CMAKE_CROSSCOMPILING)
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "^armv7")
+    set(default_rust_target armv7-unknown-linux-gnueabihf)
+  elseif(CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
+    set(default_rust_target aarch64-unknown-linux-gnu)
+  endif()
+  set(PHONE_RUST_TARGET "${default_rust_target}" CACHE STRING "Target triple for the numbering library")
+  if(NOT PHONE_RUST_TARGET)
+    message(FATAL_ERROR "Set PHONE_RUST_TARGET for this cross build")
+  endif()
+  set(numbering_target --target "${PHONE_RUST_TARGET}")
+  set(numbering_subdir "${PHONE_RUST_TARGET}/")
+endif()
+set(numbering_lib "${cargo_dir}/${numbering_subdir}release/libphone_numbering.a")
+add_custom_command(OUTPUT "${numbering_lib}"
+  COMMAND "${CARGO_EXECUTABLE}" build --locked --release --target-dir "${cargo_dir}" ${numbering_target}
+  WORKING_DIRECTORY "${numbering_dir}"
+  DEPENDS "${numbering_dir}/Cargo.toml" "${numbering_dir}/Cargo.lock" "${numbering_dir}/src/lib.rs"
+  VERBATIM)
+add_custom_target(phone_numbering DEPENDS "${numbering_lib}")
+add_dependencies(phone_core phone_numbering)
+target_link_libraries(phone_core PRIVATE "${numbering_lib}" ${CMAKE_DL_LIBS})
+
 add_executable(phone src/main.cpp src/resources.qrc)
 target_link_libraries(phone PRIVATE phone_core)
 
@@ -77,12 +106,13 @@ enable_testing()
 add_executable(phone_tests tests/phone_tests.cpp src/resources.qrc)
 target_link_libraries(phone_tests PRIVATE phone_core Qt6::Test)
 add_test(NAME phone_tests COMMAND phone_tests)
-set_tests_properties(phone_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PHONE_COUNTRY_CODE=90")
+# Exercise Turkish contact and SMS fixtures while calls keep the dialled digits.
+set_tests_properties(phone_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LC_ALL=;LANG=tr_TR.UTF-8")
 
 add_executable(agent_tests tests/agent_tests.cpp)
 target_link_libraries(agent_tests PRIVATE phone_core Qt6::Test)
 add_test(NAME agent_tests COMMAND agent_tests)
-set_tests_properties(agent_tests PROPERTIES ENVIRONMENT PHONE_COUNTRY_CODE=90)
+set_tests_properties(agent_tests PROPERTIES ENVIRONMENT "LC_ALL=;LANG=tr_TR.UTF-8")
 
 add_executable(voice_tests tests/voice_tests.cpp)
 target_include_directories(voice_tests PRIVATE voice)
@@ -114,6 +144,7 @@ add_test(NAME voice_tests COMMAND voice_tests)
 # before it is packaged; a package installs the same files under /usr.
 include(GNUInstallDirs)
 install(TARGETS phone RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES numbering/LICENSE.numbering DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/phone)
 install(FILES profiles/d211.json profiles/external.json DESTINATION ${CMAKE_INSTALL_DATADIR}/phone/profiles)
 # The prefix can still change with cmake --install --prefix. Generate
 # the launcher and service paths together, without the staging DESTDIR.

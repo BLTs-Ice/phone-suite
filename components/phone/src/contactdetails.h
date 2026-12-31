@@ -14,7 +14,7 @@ inline QVariantMap contactDetails(const ContactBook::Entry *entry) {
     const auto fields = [](const QList<Contact::Field> &items, bool phones) {
         QVariantList result;
         for (const auto &field : items) {
-            const QString display = phones ? PhoneNumber::display(PhoneNumber::key(field.value)) : field.value;
+            const QString display = phones ? PhoneNumber::display(PhoneNumber::dialString(field.value)) : field.value;
             result << QVariantMap{{"type", field.type}, {"value", field.value}, {"display", display}};
         }
         return result;

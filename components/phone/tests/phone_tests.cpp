@@ -391,7 +391,7 @@ private slots:
         for (const QChar c : QString("05555550100"))
             backend.press(c);
         QVERIFY(backend.callEntry());
-        QCOMPARE(client.dialled, QStringList{"+905555550100"});
+        QCOMPARE(client.dialled, QStringList{"05555550100"});
         QCOMPARE(backend.entry(), QString());
     }
 
@@ -558,7 +558,7 @@ private slots:
             QCOMPARE(model->property("count").toInt(), 1);
             QCOMPARE(row(model, 0).value("name").toString(), first.name);
             QCOMPARE(row(model, 0).value("numbers").toStringList(),
-                     QStringList({"+90 555 555 01 01", "+90 555 555 01 02"}));
+                     QStringList({"05555550101", "+90 555 555 01 02", "+90 555 555 01 01"}));
         }
         backend.filterContacts(" cIgdem ");
         QCOMPARE(row(model, 0).value("name").toString(), third.name);
@@ -2300,7 +2300,7 @@ private slots:
         QCOMPARE(backend.entry(), QString("0555555010"));
         QTest::keyClick(window, '3');
         QTest::keyClick(window, Qt::Key_Return);
-        QCOMPARE(client.dialled, QStringList{"+905555550103"});
+        QCOMPARE(client.dialled, QStringList{"05555550103"});
 
         // A key on the screen types too.
         auto *five = item(window->contentItem(), "key5");

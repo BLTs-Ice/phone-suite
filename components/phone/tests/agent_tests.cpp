@@ -455,12 +455,8 @@ void AgentTests::modemSwapDoesNotReuseSpool() {
 }
 
 void AgentTests::numbersAreNormalized() {
-    QCOMPARE(PhoneNumber::normalize("202 555 0100", ""), "2025550100");
-    QCOMPARE(PhoneNumber::normalize("+1 202 555 0100", "90"), "+12025550100");
-    qputenv("PHONE_COUNTRY_CODE", "1");
-    const auto reset = qScopeGuard([] { qputenv("PHONE_COUNTRY_CODE", "90"); });
-    QCOMPARE(PhoneNumber::normalize("202 555 0100"), "2025550100");
-    qputenv("PHONE_COUNTRY_CODE", "90");
+    QCOMPARE(PhoneNumber::dialString("202 555 0100"), "2025550100");
+    QCOMPARE(PhoneNumber::dialString("+1 202 555 0100"), "+12025550100");
     QCOMPARE(PhoneNumber::normalize("0532 123 45 67"), QStringLiteral("+905321234567"));
     QCOMPARE(PhoneNumber::normalize("(532) 123-45-67"), QStringLiteral("+905321234567"));
     QCOMPARE(PhoneNumber::normalize("90 532 123 45 67"), QStringLiteral("+905321234567"));
@@ -709,7 +705,7 @@ void AgentTests::refusesConcurrentDialRequests() {
     auto r = rig();
     started(*r);
     QSignalSpy states(r->agent.get(), &Agent::CallStateChanged);
-    const QString number = QStringLiteral("+15550100");
+    const QString number = QStringLiteral("0171 1234567");
     r->agent->Dial(number);
     r->agent->Dial(number);
     QTRY_COMPARE(r->service->commands.size(), 1);
@@ -720,7 +716,7 @@ void AgentTests::refusesConcurrentDialRequests() {
     QTRY_COMPARE(states.size(), 2);
     r->agent->Dial(number);
     QTRY_COMPARE(r->service->commands.size(), 2);
-    QCOMPARE(r->service->commands, QStringList({"dial +15550100", "dial +15550100"}));
+    QCOMPARE(r->service->commands, QStringList({"dial 01711234567", "dial 01711234567"}));
 }
 
 void AgentTests::withoutAWindowTheCallIsANotification() {

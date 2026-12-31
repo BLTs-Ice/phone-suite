@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Install dependencies
         run: |
-          pacman -Syu --noconfirm --needed git base-devel cmake dbus qt6-base qt6-declarative \
+          pacman -Syu --noconfirm --needed git rust base-devel cmake dbus qt6-base qt6-declarative \
             qt6-svg qt6-imageformats ttf-dejavu alsa-lib libpulse libsndfile systemd-libs webrtc-audio-processing-1
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

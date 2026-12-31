@@ -91,7 +91,7 @@ def swap_and_unlock(server, subscriber, status):
         respond(stream, {"token": "a" * 32, "state": "pin", "attempts": 3})
     # Nobody types here. The card is unlocked elsewhere, and Phone must not
     # send anything more. Its own tests cover the code itself.
-    status.update(sim_lock="ready", registered=True, rat="4G", bars=3)
+    status.update(sim_lock="ready", registered=True, rat="4G", bars=3, network_name="Next Mobile")
     publish(status)
     subscriber.sendall(b'{"event":"sim","kind":"state","state":"ready"}\n')
 
@@ -112,6 +112,10 @@ def main():
     external = os.environ.get("SUITE_TEST_EXTERNAL") == "1"
     if external:
         status["capabilities"]["sim_contacts"] = False
+    if external or os.environ.get("SUITE_TEST_BOARD") != "d211":
+        status["network_name"] = "Example Mobile"
+    else:
+        status["network_revision"] = 1
     publish(status)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
         server.bind(str(BASE / "control.sock"))
@@ -128,6 +132,18 @@ def main():
             if not external:
                 phonebook(server)
             calls_and_messages(server, subscriber, status)
+            if "network_name" not in status:
+                # The first lookup can finish after the page has opened.
+                stream, _ = server.accept()
+                with stream:
+                    assert request(stream) == b"network"
+                    respond(stream, {"revision": 1, "name": None})
+                status.update(network_revision=2, ims="wificalling")
+                publish(status)
+                stream, _ = server.accept()
+                with stream:
+                    assert request(stream) == b"network"
+                    respond(stream, {"revision": 2, "name": "Example Mobile"})
             requests = [b"data on", b"data off", b"max 3g", b"max 4g"]
             if os.environ.get("SUITE_TEST_TABLET") != "1":
                 requests.extend([b"ims volte on", b"ims wifi on"])

@@ -101,6 +101,8 @@ On the session bus the agent offers `SetRecording(id, on)`, `RecordingState()`, 
 
 Use a C++17 compiler, CMake 3.21 or newer, Qt 6 with Quick Controls, QML, Network, D-Bus, SVG, image formats, SQLite and Qt Test. The [test workflow](.github/workflows/test.yml) lists the Arch Linux packages.
 
+Phone Suite uses Cargo and the [locked Rust numbering library](numbering/) to build the national dialling tables into Phone. It needs no extra runtime package for these tables. The tablet messaging service omits them.
+
 The tests use a private session bus provided by `dbus-run-session`. Run `bash tests/check-install` after building to check both the system and relocated launchers in a temporary directory.
 
 For the D211 voice helper, add the development files for ALSA, libpulse, libsystemd and webrtc-audio-processing-1. Recording also needs libsndfile. On another device pass `-DPHONE_BUILD_VOICE=OFF` to leave out the PCM helper. The UI and command/event adapter build without these audio libraries.
@@ -123,7 +125,7 @@ Use a temporary home and an isolated session bus for demos. The examples use the
 (
   dir="$(mktemp -d)"
   export HOME="$dir" XDG_DATA_HOME="$dir/data" XDG_CONFIG_HOME="$dir/config" XDG_STATE_HOME="$dir/state"
-  export PHONE_COUNTRY_CODE=1 CONTACTS_DIR="$dir/people"
+  export CONTACTS_DIR="$dir/people"
   mkdir -p "$CONTACTS_DIR"
   # Optionally import the sample names from a sibling Contacts checkout.
   if [ -x ../contacts/build/contacts ]; then ../contacts/build/contacts import ../contacts/tools/demo.vcf; fi
@@ -138,7 +140,7 @@ Phone includes eight languages. Choose [English](src/i18n/en.json), [French](src
 
 To add a language, place the translated JSON in [src/i18n](src/i18n) and register it in [resources.qrc](src/resources.qrc). The entry `English` holds the name of the language in itself, for the list in the settings. Preserve placeholders and plural categories. Run the catalog tests before submitting a change.
 
-All three apps honor `PHONE_COUNTRY_CODE`. A Turkish system locale or the value `90` enables Turkish national number formatting. In other regions national numbers pass through as dialled. An explicit international prefix is preserved. Use the same setting for the agent and all three apps.
+Phone keeps the digits you dial, including a leading `+` or access prefix. The calling service normally handles national numbers. If the service asks Phone to do this and reports the SIM's home country, the agent can use the local numbering plan. See [modem support](docs/modems.md). The system language and region do not select the country of an outgoing call. A Turkish system region still helps address SMS messages and match contacts.
 
 Omarchy A packages can set `-DOMARCHY_ICON_SETS=ON` when configuring CMake with the system prefix. This installs theme templates in the Papercraft and Arcade sets. The Original set uses the standard hicolor SVG. For an existing per-user installation, use the [theme icon helper](https://github.com/BLTs-Ice/phone/blob/main/tools/theme-icons) from Phone.
 

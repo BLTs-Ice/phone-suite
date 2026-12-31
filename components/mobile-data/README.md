@@ -2,6 +2,10 @@
 
 Signal bars in the Omarchy A top bar and on the lock screen, plus a Mobile Data tile and a Control Center page. Tap the bar indicator or long-press the tile to open the page. The tile switches data on and off. The page uses the Wi-Fi panel's button style for radio limits and can show separate VoLTE and Wi-Fi Calling switches.
 
+The Signal section shows the serving network. A provider can supply `network_name` directly. On supported Intel phones, the open page reads `network` from the board's private socket when `network_revision` changes. It discards stale replies and falls back to the radio technology if the network name is unavailable. A SIM's home provider may differ from the serving network while roaming.
+
+The page adds “WiFi” while Wi-Fi Calling is registered or carries the current call. Choosing Wi-Fi Calling or connecting to Wi-Fi alone leaves the name unchanged. The top bar and lock screen never request a network name.
+
 ## Install on Omarchy A
 
 Run as your desktop user in a terminal on the ARM64 phone. **Setup turns on mobile data, VoLTE and Wi-Fi Calling where supported. Your carrier may charge for data, including roaming.**

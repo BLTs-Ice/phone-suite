@@ -15,6 +15,7 @@ if [[ $pkgname == phone-suite-tablet ]]; then
 else
   conflicts+=(phone-suite-tablet)
   provides+=("phone=$pkgver")
+  license+=(Apache-2.0)
   depends+=(alsa-lib libpulse libsndfile systemd-libs webrtc-audio-processing-1)
   optdepends=('cellular-intel: cellular service for supported Intel iPhones'
               'pipewire-pulse: session audio for voice calls')
