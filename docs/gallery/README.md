@@ -1,6 +1,6 @@
 # Phone Suite gallery
 
-[Install Phone Suite](../../README.md#install) · [Device list](../devices.md) · [Download the 54-page visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.4/Phone-Suite-0.2.4.pdf)
+[Install Phone Suite](../../README.md#install) · [Device list](../devices.md) · [Download the 54-page visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.5/Phone-Suite-0.2.5.pdf)
 
 These captures show the English Qt windows and the Mobile Data panel in Omarchy A. The contacts and conversations are fictitious. The network, signal, calls and SIM state come from a simulated service. Phone Suite follows the system palette and uses the selected Omarchy icon set.
 
@@ -12,7 +12,7 @@ The Phone Suite widget shows signal strength and network type beside Wi-Fi. Thes
 | :---: | :---: |
 | <img src="tokyo-night/top-bar-3g.png" width="420" alt="Omarchy A top bar with three signal bars and a 3G label"> | <img src="catppuccin-latte/top-bar-4g.png" width="420" alt="Omarchy A top bar with three signal bars and a 4G label"> |
 
-The images below show the app windows on their own. The [visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.4/Phone-Suite-0.2.4.pdf) shows the full display with the bar and the app at the remaining height. See page 7 for both landscape keypads and page 27 for the compact bar around a camera cutout.
+The images below show the app windows on their own. The [visual guide](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.5/Phone-Suite-0.2.5.pdf) shows the full display with the bar and the app at the remaining height. See page 7 for both landscape keypads and page 27 for the compact bar around a camera cutout.
 
 ## iPhone Plus in landscape
 

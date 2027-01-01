@@ -2,6 +2,11 @@
 
 Release dates use UTC. See the [device support table](README.md#device-support) for compatibility and [Phone's update instructions](README.md#update) for installation.
 
+## [0.2.5](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.5) — 2027-01-01
+
+- Mobile Data now distinguishes 4G connectivity from VoLTE registration.
+- If the last VoLTE attempt reported a connection ID conflict (CID), the panel shows it. This update does not change modem settings. It does not fix the underlying IMS registration failure.
+
 ## [0.2.4](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.4) — 2027-01-01
 
 - Mobile Data and the lock screen signal bars work with the updated Omarchy A Edge Control Center. On supported iPhones the torch shares the two rows of shortcuts.

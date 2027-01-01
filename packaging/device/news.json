@@ -1,10 +1,34 @@
 {
-  "en": ["Mobile Data and the lock screen signal bars work on Omarchy A Edge with the new torch control.", "Earlier supported desktops keep their controls. Unlock once after updating if the screen was locked."],
-  "de": ["Mobile Daten und die Empfangsanzeige auf dem Sperrbildschirm funktionieren in Omarchy A Edge mit der neuen Taschenlampentaste.", "Bisher unterstützte Oberflächen behalten ihre Bedienelemente. War das Gerät beim Update gesperrt, entsperre es einmal."],
-  "es-MX": ["Los datos móviles y las barras de señal de la pantalla de bloqueo funcionan en Omarchy A Edge con el nuevo botón de la linterna.", "Las versiones compatibles anteriores conservan sus controles. Si el dispositivo estaba bloqueado al actualizar, desbloquéalo una vez."],
-  "fr": ["Les données mobiles et les barres de signal sur l’écran verrouillé fonctionnent avec la nouvelle commande de lampe torche d’Omarchy A Edge.", "Les versions précédentes compatibles conservent leurs commandes. Si l’appareil était verrouillé lors de la mise à jour, déverrouillez-le une fois."],
-  "it": ["I dati mobili e le barre del segnale nella schermata di blocco funzionano con il nuovo comando torcia di Omarchy A Edge.", "Le versioni precedenti supportate mantengono i loro comandi. Se il dispositivo era bloccato durante l’aggiornamento, sbloccalo una volta."],
-  "pt": ["Os dados móveis e as barras de sinal no ecrã bloqueado funcionam com o novo botão da lanterna do Omarchy A Edge.", "As versões anteriores compatíveis mantêm os seus controlos. Se o dispositivo estava bloqueado durante a atualização, desbloqueie-o uma vez."],
-  "ru": ["Мобильные данные и индикатор сигнала на экране блокировки работают в Omarchy A Edge с новой кнопкой фонарика.", "Предыдущие поддерживаемые версии сохраняют свои элементы управления. Если во время обновления экран был заблокирован, разблокируйте его один раз."],
-  "tr": ["Omarchy A Edge’in yeni el feneri düğmesiyle birlikte Mobil Veri düğmesi ve kilit ekranındaki sinyal çubukları da çalışıyor.", "Önceki desteklenen sürümlerde düğmeler korunuyor. Güncelleme sırasında ekran kilitliyse kilidi bir kez açın."]
+  "en": [
+    "Mobile Data now distinguishes 4G connectivity from VoLTE registration.",
+    "If the last VoLTE attempt reported a connection ID conflict (CID), the panel shows it. This update does not change modem settings."
+  ],
+  "tr": [
+    "Mobil Veri artık 4G bağlantısıyla VoLTE kaydını ayrı gösteriyor.",
+    "Son VoLTE denemesinde bağlantı kimliği (CID) çakıştıysa panel bunu gösterir. Modem ayarları değişmez."
+  ],
+  "de": [
+    "Mobile Daten unterscheidet jetzt zwischen 4G und VoLTE-Registrierung.",
+    "Ein CID-Konflikt beim letzten VoLTE-Versuch wird angezeigt. Die Modemeinstellungen bleiben unverändert."
+  ],
+  "es-MX": [
+    "Datos móviles distingue la conexión 4G del registro VoLTE.",
+    "Se muestra si hubo un conflicto de CID en el último intento de VoLTE. No se modifican los ajustes del módem."
+  ],
+  "fr": [
+    "Les données mobiles distinguent la connexion 4G de l’enregistrement VoLTE.",
+    "Le panneau signale un conflit de CID lors du dernier essai VoLTE. Les réglages du modem restent inchangés."
+  ],
+  "it": [
+    "Dati mobili distingue la connessione 4G dalla registrazione VoLTE.",
+    "Viene mostrato un eventuale conflitto CID dell’ultimo tentativo VoLTE. Le impostazioni del modem non cambiano."
+  ],
+  "pt": [
+    "Os dados móveis distinguem a ligação 4G do registo VoLTE.",
+    "O painel indica conflitos de CID na última tentativa VoLTE. As definições do modem não mudam."
+  ],
+  "ru": [
+    "Мобильные данные различают подключение к 4G и регистрацию VoLTE.",
+    "Если при последней попытке VoLTE возник конфликт CID, панель сообщит об этом. Настройки модема не меняются."
+  ]
 }

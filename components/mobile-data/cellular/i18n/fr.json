@@ -39,6 +39,8 @@
   "imsInCall": "En cours d’utilisation pour cet appel",
   "imsRejected": "Inscription suspendue. Désactivez puis réactivez l’option pour réessayer.",
   "imsWifiWait": "En attente d’inscription via Wi‑Fi",
+  "imsNotRegistered": "4G active. VoLTE non enregistrée",
+  "imsCidConflict": "Dernier essai : conflit de CID",
   "imsLteWait": "En attente d’inscription en 4G",
   "imsStandby": "Wi‑Fi prioritaire",
   "noService": "Service à l’arrêt",

@@ -39,6 +39,8 @@
   "imsInCall": "In use for this call",
   "imsRejected": "Registration paused. Switch off and on to retry.",
   "imsWifiWait": "Waiting for Wi‑Fi registration",
+  "imsNotRegistered": "4G connected. VoLTE not registered",
+  "imsCidConflict": "Last attempt: connection ID conflict (CID)",
   "imsLteWait": "Waiting for 4G registration",
   "imsStandby": "Wi‑Fi preferred",
   "noService": "Service not running",

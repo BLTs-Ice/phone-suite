@@ -124,7 +124,8 @@ Item {
     const checked = key === "volte" ? volteOn : wifiCallingOn
     send(["ims", key, checked ? "off" : "on"])
   }
-  function voiceText(key) {
+  readonly property bool onLte: registered && rat === "4G"
+  function voiceText(key, lastCidConflict) {
     if (waitingForSim) return t("sim." + simState)
     const access = key === "volte" ? "volte" : "wificalling"
     if (s.ims_stopping && (s.ims === access || s.ims_pending === access)) return t("busy.closing")
@@ -135,7 +136,9 @@ Item {
     if (!(key === "volte" ? volteOn : wifiCallingOn)) return t("off")
     if (Array.isArray(s.ims_blocked) && s.ims_blocked.includes(access)) return t("imsRejected")
     if (key === "wifi") return t("imsWifiWait")
-    return t(s.ims === "wificalling" ? "imsStandby" : "imsLteWait")
+    if (s.ims === "wificalling") return t("imsStandby")
+    if (!onLte) return t("imsLteWait")
+    return t(lastCidConflict ? "imsCidConflict" : "imsNotRegistered")
   }
   readonly property bool requested: dataSupported && (typeof s.data_wanted === "boolean" ? s.data_wanted : connected)
   onDataSupportedChanged: if (!dataSupported) pending = ""

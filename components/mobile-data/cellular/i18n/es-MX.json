@@ -39,6 +39,8 @@
   "imsInCall": "En uso en esta llamada",
   "imsRejected": "Registro en pausa. Desactiva y vuelve a activar la opción para reintentar.",
   "imsWifiWait": "Esperando el registro por Wi‑Fi",
+  "imsNotRegistered": "4G activo. VoLTE sin registro",
+  "imsCidConflict": "Último intento: conflicto de CID",
   "imsLteWait": "Esperando el registro en 4G",
   "imsStandby": "Se prefiere Wi‑Fi",
   "noService": "Servicio inactivo",

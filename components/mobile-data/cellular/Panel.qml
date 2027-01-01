@@ -72,6 +72,29 @@ Panel {
         onLoaded: item.forceActiveFocus()
       }
 
+      // Only the visible panel reads the last IMS result. Never retry registration.
+      Loader {
+        id: diagnosis
+        active: keys.visible && !security.active && cellular.onLte && cellular.volteOn
+          && cellular.controlsReady && cellular.s.sim_lock === "ready" && !cellular.s.ims
+          && !cellular.s.ims_pending && !cellular.s.ims_stopping && !!cellular.profile.sim_socket
+        sourceComponent: SimRequest {
+          id: query
+          path: cellular.profile.sim_socket || ""
+          property bool conflict: false
+          onReply: function(result) {
+            conflict = !!result && !result.registered && !result.pending && !!result.last
+              && result.last.access === "volte" && result.last.result === "cid-conflict"
+          }
+        }
+        onLoaded: item.send("ims status")
+        Timer {
+          interval: 3000
+          running: !!diagnosis.item && !diagnosis.item.done
+          onTriggered: diagnosis.item.cancel()
+        }
+      }
+
       // The open page alone needs a name. A SIM's home provider can be
       // different from the network serving this phone.
       Loader {
@@ -255,7 +278,7 @@ Panel {
               visible: cellular.volteSupported
               width: parent.width
               label: cellular.t("volte")
-              description: cellular.voiceText("volte")
+              description: cellular.voiceText("volte", !!diagnosis.item && diagnosis.item.conflict)
               checked: cellular.volteOn
               enabled: visible && cellular.canSetIms("volte")
               opacity: enabled ? 1 : 0.7

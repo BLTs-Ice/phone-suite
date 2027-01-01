@@ -39,6 +39,8 @@
   "imsInCall": "Görüşmede kullanılıyor",
   "imsRejected": "Kayıt durdu. Tekrar denemek için kapatıp açın.",
   "imsWifiWait": "Wi‑Fi üzerinden kayıt bekleniyor",
+  "imsNotRegistered": "4G bağlı. VoLTE kaydı yok",
+  "imsCidConflict": "Son deneme: bağlantı kimliği çakıştı (CID)",
   "imsLteWait": "4G üzerinden kayıt bekleniyor",
   "imsStandby": "Wi‑Fi öncelikli",
   "noService": "Hizmet çalışmıyor",

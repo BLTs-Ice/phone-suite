@@ -46,6 +46,7 @@ def prepare(work, tablet=False):
         "Quickshell":"""!QtObject {
           property var simWire: []
           property var simReply: []
+          property string imsReply: ""
           property string carrierReply: ""
           property int carrierRequests: 0
           property var sent: []
@@ -68,6 +69,7 @@ def prepare(work, tablet=False):
         QtObject {
           property string path
           property bool connected
+          property bool diagnostic: false
           property bool carrier: false
           property QtObject parser
           signal connectionStateChanged()
@@ -80,9 +82,15 @@ def prepare(work, tablet=False):
               Quickshell.carrierRequests++
               return
             }
+            if (line.trim() === "ims status") { diagnostic = true; return }
             Quickshell.simWire = Quickshell.simWire.concat([line.trim()])
           }
           function flush() {
+            if (diagnostic) {
+              const line = Quickshell.imsReply
+              if (line) Qt.callLater(function() { if (connected) parser.read(line) })
+              return
+            }
             if (carrier) {
               const line = Quickshell.carrierReply
               if (line) Qt.callLater(function() { if (connected) parser.read(line) })
@@ -560,6 +568,23 @@ Rectangle {
             compare(status.networks, ["3g"])
             verify(!status.volteSupported && !status.wifiCallingSupported)
             compare(Quickshell.sent.length, 0)
+        }
+        function test_imsDiagnostic() {
+            const state = {ims:"",sim_lock:"ready"}
+            Quickshell.imsReply = 'ok {"last":{"access":"volte","result":"cid-conflict"}}'
+            setState(state)
+            tryCompare(volte,"description",status.t("imsCidConflict"))
+            setState({ims:"",rat:"3G"})
+            compare(volte.description,status.t("imsLteWait"))
+            Quickshell.imsReply = 'ok {"last":{"access":"wificalling","result":"cid-conflict"}}'
+            setState(state)
+            compare(volte.description,status.t("imsNotRegistered"))
+            setState({ims:"volte"})
+            compare(volte.description,status.t("imsReady"))
+            Quickshell.imsReply = "error: unsupported"
+            setState(state)
+            compare(volte.description,status.t("imsNotRegistered"))
+            Quickshell.imsReply = ""
         }
         function test_stable() {
             setState({ims_supported:false})

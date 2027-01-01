@@ -39,6 +39,8 @@
   "imsInCall": "Für diesen Anruf aktiv",
   "imsRejected": "Anmeldung pausiert. Zum erneuten Versuch aus- und einschalten.",
   "imsWifiWait": "Anmeldung über WLAN ausstehend",
+  "imsNotRegistered": "4G aktiv. VoLTE nicht registriert",
+  "imsCidConflict": "Letzter Versuch: CID-Konflikt",
   "imsLteWait": "Anmeldung im 4G-Netz ausstehend",
   "imsStandby": "WLAN bevorzugt",
   "noService": "Dienst läuft nicht",
