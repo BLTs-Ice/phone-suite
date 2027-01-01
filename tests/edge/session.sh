@@ -189,7 +189,9 @@ WAYLAND_DISPLAY=wayland-0 QT_QPA_PLATFORM=wayland \
     exit 1
   }
 if [[ ${SUITE_SURFACES:-} == 1 ]]; then
-  grep -F 'Control Center sizes OK' /tmp/qs.log || { cat /tmp/qs.log >&2; exit 1; }
+  for torch in false true; do
+    grep -F "Control Center sizes OK 24 torch $torch" /tmp/qs.log || { cat /tmp/qs.log >&2; exit 1; }
+  done
   grep -F 'Control Center released input' /tmp/qs.log || { cat /tmp/qs.log >&2; exit 1; }
 fi
 grep -F 'Mobile Data integration OK' /tmp/qs.log || { cat /tmp/qs.log >&2; exit 1; }

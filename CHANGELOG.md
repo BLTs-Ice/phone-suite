@@ -2,6 +2,11 @@
 
 Release dates use UTC. See the [device support table](README.md#device-support) for compatibility and [Phone's update instructions](README.md#update) for installation.
 
+## [0.2.4](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.4) — 2027-01-01
+
+- Mobile Data and the lock screen signal bars work with the updated Omarchy A Edge Control Center. On supported iPhones the torch shares the two rows of shortcuts.
+- Both earlier desktop layouts remain supported. The suite checks the whole set of shell files before enabling its controls and leaves the desktop's own files intact.
+
 ## [0.2.3](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.3) — 2026-12-31
 
 - Phone leaves national numbers to the modem service by default. If a service requests international format and supplies the SIM’s home country, Phone can add the country code. The desktop language and the former `PHONE_COUNTRY_CODE` setting no longer affect outgoing calls.

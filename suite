@@ -200,6 +200,15 @@ def fit_phone_controls(text):
     # Short phones use smaller cells. In landscape, put each group on one row.
     half = "(content.width - root.gap) / 2"
     edits = [
+        # Older desktops do not install the torch helper. Skip its probe
+        # quietly there and keep the original two rows of four toggles.
+        ('command: [root.torchScript, "status"]',
+         """command: ["/bin/sh", "-c", 'if [ -x "$1" ]; then exec "$1" status; fi', "torch-status", root.torchScript]""", 1),
+        ("          columns: 4\n", """          id: switches
+          columns: root.torchAvailable ? 5 : 4
+          readonly property real cellWidth: Math.floor((content.width - root.gap * (columns - 1)) / columns)
+""", 1),
+        ("width: (content.width - root.gap * 3) / 4", "width: switches.cellWidth", 2),
         ("        id: content\n", """        id: content
         readonly property bool wide: root.phone && root.screenWidth > root.screenHeight
         readonly property bool compact: root.phone && root.screenHeight - root.barInset < Style.space(wide ? 312 : 528)

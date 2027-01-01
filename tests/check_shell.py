@@ -1,4 +1,4 @@
-"""Exercise the packaged shell selector on private copies of both supported desktops."""
+"""Exercise the packaged shell selector on private copies of the supported desktops."""
 
 import argparse
 import runpy
@@ -46,8 +46,12 @@ def check(current, previous, work):
             for file in src.glob("*.qml"):
                 shutil.copyfile(file, dest / file.name)
 
-    previous_manifest, = lib.glob("stock-*.sha256")
-    for tree, manifest in ((previous, previous_manifest), (current, lib / "stock.sha256")):
+    # Check the previous revisions in the same order as components.lock.
+    profiles = suite["manifest"]()["omarchy_a"]["compatible_shells"]
+    cases = [(tree, lib / f"stock-{commit}.sha256")
+             for tree, commit in zip(previous, profiles, strict=True)]
+    previous_manifest = cases[0][1]
+    for tree, manifest in [*cases, (current, lib / "stock.sha256")]:
         install_stock(tree)
         expect(True)
         for path in ("controlcenter/ControlCenter.qml", "controlcenter/ControlCenterModules.qml",
@@ -94,13 +98,13 @@ def check(current, previous, work):
     run("--disable")
     assert not selector.is_symlink()
     expect(True)
-    print("Both shells and versioned imports passed. Unknown, partial and mixed sets fell back safely.")
+    print("All shells and versioned imports passed. Unknown, partial and mixed sets fell back safely.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("current", type=Path)
-    parser.add_argument("previous", type=Path)
+    parser.add_argument("previous", type=Path, nargs="+", help="Older desktops in components.lock order")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        check(args.current.resolve(), args.previous.resolve(), Path(tmp))
+        check(args.current.resolve(), [tree.resolve() for tree in args.previous], Path(tmp))

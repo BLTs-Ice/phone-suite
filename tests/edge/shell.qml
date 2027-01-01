@@ -32,6 +32,7 @@ ShellRoot {
             [414, 736], [736, 414], [414, 896], [896, 414], [768, 1024], [1024, 768], [810, 1080], [1080, 810],
             [834, 1112], [1112, 834], [834, 1194], [1194, 834], [1024, 1366], [1366, 1024]]
         property int index: 0
+        property bool withTorch: false
         property bool done: false
         interval: 55
         repeat: true
@@ -41,7 +42,13 @@ ShellRoot {
             if (!control.opened) { control.open(); return }
             const box = control.measuredCard
             const cells = control.focusables.filter(c => c && c.visible)
-            if (cells.length !== 14) return
+            if (control.torchAvailable !== withTorch) {
+                control.torchAvailable = withTorch
+                return
+            }
+            if (cells.length !== (withTorch ? 15 : 14)) return
+            if (cells.some(c => c.focusKey === "torch") !== withTorch ||
+                    !cells.some(c => c.focusKey === "cellular")) return
             const size = screens[index]
             for (const cell of cells) {
                 const pos = cell.mapToItem(box, 0, 0)
@@ -53,7 +60,15 @@ ShellRoot {
                 }
             }
             if (++index === screens.length) {
-                console.log("Control Center sizes OK", screens.length)
+                console.log("Control Center sizes OK", screens.length, "torch", withTorch)
+                if (!withTorch) {
+                    withTorch = true
+                    control.torchAvailable = true
+                    index = 0
+                    control.screenWidth = screens[0][0]
+                    control.screenHeight = screens[0][1]
+                    return
+                }
                 done = true
                 if (!(control.inputHeight > 0)) {
                     console.error("Control Center did not accept input while open")

@@ -2,7 +2,7 @@
 
 Calls, SMS, contacts and mobile data for iPhone and cellular iPad on **Omarchy A**. One installer selects the device and the 32-bit or 64-bit package.
 
-[Install](#install) · [Device list](docs/devices.md) · [Hardware tests](#tested-on-hardware) · [Gallery](docs/gallery/) · [Visual guide (PDF)](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.3/Phone-Suite-0.2.3.pdf) · [Changelog](CHANGELOG.md)
+[Install](#install) · [Device list](docs/devices.md) · [Hardware tests](#tested-on-hardware) · [Gallery](docs/gallery/) · [Visual guide (PDF)](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.4/Phone-Suite-0.2.4.pdf) · [Changelog](CHANGELOG.md)
 
 [![Phone Suite on an iPhone and a cellular iPad in two Omarchy themes](docs/gallery/cover.png)](docs/gallery/)
 
@@ -47,18 +47,18 @@ Local transcription and assistant features from the 0.1.16.2 preview remain on t
 
 ### Manual installation
 
-Use `pacman-conf Architecture` to identify your system. Download the matching file and `SHA256SUMS-0.2.3` from [v0.2.3](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.3).
+Use `pacman-conf Architecture` to identify your system. Download the matching file and `SHA256SUMS-0.2.4` from [v0.2.4](https://github.com/BLTs-Ice/phone-suite/releases/tag/v0.2.4).
 
 | System | iPhone | Cellular iPad |
 | --- | --- | --- |
-| `aarch64` | `phone-suite-0.2.3-1-aarch64.pkg.tar.zst` | `phone-suite-tablet-0.2.3-1-aarch64.pkg.tar.zst` |
-| `armv7h` | `phone-suite-0.2.3-1-armv7h.pkg.tar.zst` | `phone-suite-tablet-0.2.3-1-armv7h.pkg.tar.zst` |
+| `aarch64` | `phone-suite-0.2.4-1-aarch64.pkg.tar.zst` | `phone-suite-tablet-0.2.4-1-aarch64.pkg.tar.zst` |
+| `armv7h` | `phone-suite-0.2.4-1-armv7h.pkg.tar.zst` | `phone-suite-tablet-0.2.4-1-armv7h.pkg.tar.zst` |
 
 In the download directory, replace the example filename below with the file for your device.
 
 ```sh
-file=phone-suite-tablet-0.2.3-1-aarch64.pkg.tar.zst
-grep -F "  $file" SHA256SUMS-0.2.3 | sha256sum -c - &&
+file=phone-suite-tablet-0.2.4-1-aarch64.pkg.tar.zst
+grep -F "  $file" SHA256SUMS-0.2.4 | sha256sum -c - &&
   sudo pacman -U "./$file" &&
   phone-suite-setup --apps-only
 ```
@@ -129,7 +129,7 @@ Open **Mobile Data → Signal** to see the current network name. If the modem se
 
 Tap **Mobile Data** in Control Center to switch data on or off. Hold the tile to open the network settings. The top bar and lock screen show the signal and connection type reported by the provider. With a mouse, click the signal bars to open the panel. The phone edition notifies you of missed calls. Both editions notify you of new texts. **Answering a call still requires unlocking the session.**
 
-The Control Center and lock screen integrations use the [pinned Omarchy A shell](https://github.com/OrchardLinux/omarchy-a/tree/98c4209ffe2dd78ee6353dba0fd3e4c77b21c256/desktop/shell). The device packages also support the [previous shell](https://github.com/OrchardLinux/omarchy-a/tree/c7b732b9128c90419fb51db8053d6e664dd5d4d3/desktop/shell). Each supported revision must match a complete set of three QML files. If an update introduces an unknown set, the stock controls take over and the top bar popup remains available with a mouse. Setup waits for an unlocked session before refreshing the desktop.
+The [current Omarchy A shell](https://github.com/OrchardLinux/omarchy-a/tree/86a513d7f456857497103816f85a0d437eecd04b/desktop/shell) shows the torch on supported iPhones. The shortcuts fit in two rows with or without the torch. Device packages also support the [previous Edge layout](https://github.com/OrchardLinux/omarchy-a/tree/98c4209ffe2dd78ee6353dba0fd3e4c77b21c256/desktop/shell) and the [earlier layout](https://github.com/OrchardLinux/omarchy-a/tree/c7b732b9128c90419fb51db8053d6e664dd5d4d3/desktop/shell). Each supported revision must match a complete set of three QML files. If an update introduces an unknown set, the stock controls take over and the top bar popup remains available with a mouse. Setup waits for an unlocked session before refreshing the desktop.
 
 ## Preview
 
@@ -139,7 +139,7 @@ On iPhone Plus in landscape and on large iPad windows, the list stays on the lef
 |:---:|:---:|
 | <img src="docs/gallery/tokyo-night/contacts-768x432.png" width="424" alt="Contacts in landscape on iPhone Plus"> | <img src="docs/gallery/tokyo-night/messages-768x432.png" width="424" alt="Messages in landscape on iPhone Plus"> |
 
-[See the apps, icons and Mobile Data in three themes](docs/gallery/) · [Download the 54-page PDF](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.3/Phone-Suite-0.2.3.pdf)
+[See the apps, icons and Mobile Data in three themes](docs/gallery/) · [Download the 54-page PDF](https://github.com/BLTs-Ice/phone-suite/releases/download/v0.2.4/Phone-Suite-0.2.4.pdf)
 
 ### Notifications
 
@@ -190,7 +190,7 @@ Use a native Linux system with Python 3.11+, Git, CMake, Rust 1.88 or later with
 ```sh
 ./suite verify
 git clone https://github.com/OrchardLinux/omarchy-a.git ../omarchy-a
-git -C ../omarchy-a checkout --detach 98c4209ffe2dd78ee6353dba0fd3e4c77b21c256
+git -C ../omarchy-a checkout --detach 86a513d7f456857497103816f85a0d437eecd04b
 ```
 
 The [component lock](components.lock) records the upstream commit and original tree digest (`upstream_sha256`) for each component. The `sha256` value covers the source in this repository, including the suite’s changes.
@@ -199,9 +199,9 @@ Build both editions on an `aarch64` or `armv7h` Arch Linux system with `base-dev
 
 ```sh
 ./suite device ../omarchy-a -j 2
-(cd out/device-0.2.3 && makepkg)
-(cd out/tablet-0.2.3 && makepkg)
-for pkg in out/{device,tablet}-0.2.3/*.pkg.tar.zst; do
+(cd out/device-0.2.4 && makepkg)
+(cd out/tablet-0.2.4 && makepkg)
+for pkg in out/{device,tablet}-0.2.4/*.pkg.tar.zst; do
   python3 tests/check_device.py "$pkg"
 done
 ```
@@ -215,7 +215,7 @@ Each package has its own update file. Run `packaging/device/make-update PACKAGE`
 ```sh
 ./suite package ../omarchy-a -j 2
 ./suite panel ../omarchy-a
-python3 tests/check_package.py out/phone-suite-0.2.3-$(uname -m).tar.gz out/mobile-data-0.2.3-any.tar.gz
+python3 tests/check_package.py out/phone-suite-0.2.4-$(uname -m).tar.gz out/mobile-data-0.2.4-any.tar.gz
 ```
 
 Use the tablet device package above for an iPad installation. The `package` command verifies [the four source snapshots](components.lock), runs tests and builds a combined staging archive under `out/`. The optional `panel` command runs the panel tests and builds just Mobile Data. Both use temporary copies of the pinned desktop sources. They leave the checkout and the running desktop intact.
@@ -275,8 +275,8 @@ tests/check-edge ../iphone-root unlisted --external
 tests/check-edge ../ipad-root j97 --external
 tests/check-setup ../iphone-root
 tests/check-setup ../ipad-root
-phone=out/device-0.2.3/phone-suite-0.2.3-1-aarch64.pkg.tar.zst
-tablet=out/tablet-0.2.3/phone-suite-tablet-0.2.3-1-aarch64.pkg.tar.zst
+phone=out/device-0.2.4/phone-suite-0.2.4-1-aarch64.pkg.tar.zst
+tablet=out/tablet-0.2.4/phone-suite-tablet-0.2.4-1-aarch64.pkg.tar.zst
 old=../phone-suite-0.1.15-1-aarch64.pkg.tar.zst
 old_tablet=../phone-suite-tablet-0.2.2-1-aarch64.pkg.tar.zst
 tests/check-installer ../iphone-root "$phone"
@@ -296,4 +296,4 @@ The installer tests reject corrupt downloads and downgrades. The upgrade test ru
 
 The iPhone build includes [numbering data and Rust libraries](components/phone/numbering/LICENSE.numbering) under Apache 2.0 and MIT. The tablet messaging service omits these libraries.
 
-Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/98c4209ffe2dd78ee6353dba0fd3e4c77b21c256) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.
+Each snapshot retains its own license. Phone, Contacts and Messages use MIT. The suite tooling and the Mobile Data integration use GPL-2.0-or-later. The shell files come from [Omarchy A](https://github.com/OrchardLinux/omarchy-a/tree/86a513d7f456857497103816f85a0d437eecd04b) with the [shell license](LICENSE.shell) included. Omarchy A itself is distributed under GPL-2.0-or-later.
